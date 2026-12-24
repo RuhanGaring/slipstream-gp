@@ -496,6 +496,7 @@
       if (m.auto != null) this.wheel(m.auto);
       if (m.drop != null) this.drop(m.drop);
       if (m.join != null) this.join(m.join);
+      if (m.grid && !this.race.time && m.grid.length === this.race.cars.length) this.grid(m.grid); // (somebody has to start from the back after all, js/net.js behind)
     }
     // the AI takes this machine's car (a menu is open, the window is not in front), or gives it back
     wheel(auto) {

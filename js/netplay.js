@@ -114,9 +114,9 @@
     for (const p of ses.players.values()) {
       if (!p.d) continue;
       if (p.watching && p.watching === ses.rn && !p.away) { p.watching = 0; p.racing = false; if (R) R.mail({ drop: p.id }); continue; } // (back in the lobby: the race has forgotten them)
-      if (p.watching && R && p.loaded && !p.sent) { p.sent = true; p.d.event(['go', ses.rn]); }
+      if (p.watching && R && p.loaded && !p.sent) { p.sent = true; p.d.event(R.back ? ['go', ses.rn, R.back] : ['go', ses.rn]); }
       if (!on || p.racing || p.away || p.watched === ses.rn || p.trk !== 'ok' || (p.prep | 0) < 100) continue;
-      p.watching = p.watched = ses.rn; p.away = true; p.loaded = p.sent = false; p.d.event(['start', Object.assign({}, R.o, { watch: 1 })]); ses.tell();
+      p.watching = p.watched = ses.rn; p.away = true; p.loaded = p.sent = false; p.d.event(['start', Object.assign({}, R.o, { watch: 1, grid: R.grid0 || R.o.grid })]); ses.tell();
     }
   }
   function here(ses, p, rn) { if (!ses.race || rn !== ses.rn || p.watching !== rn || p.racing) return; p.racing = true; ses.race.mail({ join: p.id }); }
@@ -129,8 +129,8 @@
     const q = of(ses), t = now(); if (ses.over || ses.players.get(p.id) !== p || p.key === key || !q.keys.has(key) || p.claimed && !t0) return; p.claimed = true;
     const o = [...ses.players.values()].find(o => o !== p && o.key === key);
     // (the connection they had may not have been given up yet; if it still talks, it is another window with the same key)
-    if (o && t - o.heard < 2500) { if (t - (t0 || t) < P.held * 1000) setTimeout(() => claim(ses, p, key, t0 || t), 400); return; }
-    if (o) { o.d.close(); ses.lost(o, true); }
+    if (o && t - o.heard < 2500) { if (t - (t0 || t) < P.held * 1000) { p.asks = t; setTimeout(() => claim(ses, p, key, t0 || t), 400); } return; }
+    if (o) { o.d.close(); ses.lost(o, true); } p.asks = 0;
     q.keys.delete(p.key); p.key = key; q.keys.set(key, p.name); ses.tellOne(p.id, 'play', ['key', q.sid, key]); if (q.last) tellAfter(ses); told(ses);
   }
   // the guest's side: the keys of the last twenty rooms
@@ -327,13 +327,17 @@
     clearTimeout(q.nextT); q.nextT = setTimeout(() => race2(ses, q, R), P.read);
   }
   // The grid: valid times first; equal ones by who set theirs first, a player before an AI driver; then those without one, in
-  // the order they would have had. Whoever has left is not in it. Whoever came in on the way, or lost the connection and is
-  // back, starts from the very back, whatever time they had, and the race does not wait for them (js/net.js go)
+  // the order they would have had. Whoever has left is not in it. Whoever lost the connection and is
+  // back keeps the lap the host had seen, and gets no other; without one, or in for the first time, they start from the very
+  // back. The race does not wait for either: not ready when the grid has been shown, the car goes to the back (js/net.js go)
   function race2(ses, q, R) {
-    if (ses.over || !ses.host || ses.race !== R || q.R !== R || R.over || R.go) return; // (in the lobby: whoever went back there on their own stays, whoever has only just come in drives)
+    if (ses.over || !ses.host || ses.race !== R || q.R !== R || R.over || R.go) return;
+    // (somebody is just back, and not known yet as who they were: js claim, a few seconds at most)
+    if ([...ses.players.values()].some(p => now() - (p.asks || 0) < 1000)) { q.nextT = setTimeout(() => race2(ses, q, R), 300); return; }
+    // (in the lobby: whoever went back there on their own stays, whoever has only just come in drives)
     const L = ses.list().filter(p => !p.d || p.trk === 'ok' && (p.away || !p.racing && p.watched !== ses.rn)), e = ses.entry(L), tail = new Set(L.filter(p => p.d && (!p.racing || p.watching)).map(p => p.id)); if (e.cars.length < 2) { R.lobby(); return; } // (all the others have gone, and no AI drivers)
     const ai = new Map((q.ai || []).map(r => [seat(r[0], r[1]), r[2]])), was = new Map(e.grid.map((c, k) => [c, k]));
-    const got = e.cars.map((c, i) => { const p = e.who[i] != null ? ses.players.get(e.who[i]) : null, b = p ? q.best.get(p.key) : null; return p ? (tail.has(p.id) ? [2e9, 0] : b ? [b[0], b[1]] : [1e9, 0]) : [ai.has(seat(c[0], c[1])) ? Math.round(ai.get(seat(c[0], c[1])) * 1000) / 1000 : 1e9, 99]; });
+    const got = e.cars.map((c, i) => { const p = e.who[i] != null ? ses.players.get(e.who[i]) : null, b = p ? q.best.get(p.key) : null; return p ? (b ? [b[0], b[1]] : [tail.has(p.id) ? 2e9 : 1e9, 0]) : [ai.has(seat(c[0], c[1])) ? Math.round(ai.get(seat(c[0], c[1])) * 1000) / 1000 : 1e9, 99]; });
     e.grid.sort((a, b) => got[a][0] - got[b][0] || got[a][1] - got[b][1] || was.get(a) - was.get(b));
     const best = got.map(g => (g[0] < 1e9 ? g[0] : 0)); q.pole = best[e.grid[0]] ? (e.who[e.grid[0]] != null ? clean(e.names[e.grid[0]], 16) : driver(...e.cars[e.grid[0]])) : null; ses.follow(L, e, best, tail);
   }
@@ -409,7 +413,7 @@
     if (o.q && ses.host) { const f = R.cfg; R.cfg = function (c) { times(ses, q, o); f.call(R, c); }; }
     if (o.best) grids(ses, R, o);
     if (o.set.kind === 'attack' || o.q) { const f = R.cfg; R.cfg = function (c) { f.call(R, c); c.net.ghost = true; }; }
-    if (o.q) R.word = race => (race.chequered ? 'QUALIFYING IS OVER, P' : 'YOUR LAP IS IN, P'); else if (o.set.kind === 'knockout') R.word = race => (race.chequered ? 'FINISHED P' : 'YOU ARE OUT, P');
+    if (o.q) R.word = race => { const p = race.player; return !(p.bestLap > 0) ? 'NO LAP THAT COUNTS' : (race.chequered ? 'QUALIFYING IS OVER, P' : 'YOUR LAP IS IN, P') + p.pos; }; else if (o.set.kind === 'knockout') R.word = race => (race.chequered ? 'FINISHED P' : 'YOU ARE OUT, P') + race.player.pos;
     if (o.watch) R.wheel = () => {}; // (nobody's car to hand to the AI)
     const cfg = R.cfg, ru = rules(o.set, o.q); if (ru) R.cfg = function (c) { cfg.call(R, c); c.net.rules = ru; };
     const asked = R.asked; R.asked = function (n) { asked.call(R, n); frame(ses, q); };

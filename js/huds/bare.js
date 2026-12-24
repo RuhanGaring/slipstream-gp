@@ -36,7 +36,7 @@
     update(m) {
       const { text, on, style, cls } = F1.HUD.set, t = e.t;
       text(t.speed, m.speed); text(t.gear, m.gear);
-      text(t.lap, m.tt ? 'LAP ' + m.lap : `P${m.pos}/${m.cars}  LAP ${m.lap}/${m.laps}`);
+      text(t.lap, m.tt ? 'LAP ' + m.lap : `P${m.pos}/${m.cars}  LAP ${m.lap}${m.of}`);
       text(t.cur, F1.U.fmtTime(m.time.cur)); text(t.last, F1.U.fmtTime(m.time.last)); text(t.best, F1.U.fmtTime(m.time.best));
       text(t.delta, m.time.delta == null ? '' : F1.U.fmtGap(m.time.delta)); on(t.delta, 'up', m.time.delta > 0);
       m.sectors.forEach((s, k) => cls(e.sec[k], s));

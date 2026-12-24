@@ -82,7 +82,7 @@
     const R = ses.race; if (!ses.host || !R || !R.print) return;
     for (const p of [...ses.players.values()]) {
       if (!p.d || !p.print || p.loaded) continue; const d = P.differs(R.print, p.print); p.print = null;
-      if (d && p.redo !== ses.rn) { p.redo = ses.rn; R.redoAt = performance.now(); S.known(ses); if (!p.watching) p.gaveN = 0; console.warn(`net: ${p.name} has another race (${d}), it is built again`); p.d.event(['again', p.watching ? Object.assign({}, R.o, { watch: 1 }) : R.o, ses.track.line || '-']); continue; }
+      if (d && p.redo !== ses.rn) { p.redo = ses.rn; R.redoAt = performance.now(); S.known(ses); if (!p.watching) p.gaveN = 0; console.warn(`net: ${p.name} has another race (${d}), it is built again`); p.d.event(['again', p.watching ? Object.assign({}, R.o, { watch: 1, grid: R.grid0 || R.o.grid }) : R.o, ses.track.line || '-']); continue; }
       if (d) ses.odd.set(p.id, d); else ses.odd.delete(p.id);
       if (d && !ses.anyway && !p.watching) { ses.said = P.say(p.name, d); for (const g of ses.players.values()) if (g.d && g.racing) g.d.event(['odd', ses.rn]); R.stop('odd'); return; }
       p.loaded = true;

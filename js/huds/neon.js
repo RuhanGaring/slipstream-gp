@@ -151,7 +151,7 @@
       style(e.sl, 'opacity', m.spot.l.toFixed(2)); style(e.sr, 'opacity', m.spot.r.toFixed(2));
       if (m.fast) { gauges(m); const n = Math.round(m.rpm / 50) * 50; if (n !== N.rpm) { N.rpm = n; text(t.rpm, n < 1000 ? '' + n : (n / 1000 | 0) + ',' + ('' + (1000 + n % 1000)).slice(1)); } }
       if (m.slow) {
-        text(t.lap, 'Lap ' + m.lap); text(t.laps, m.tt ? '' : '/' + m.laps);
+        text(t.lap, 'Lap ' + m.lap); text(t.laps, m.of);
         text(t.pos, m.tt ? m.lap : m.pos); text(t.cars, m.tt ? 'Lap' : '/' + m.cars); on(t.pos, 'dig2', (m.tt ? m.lap : m.pos) > 9);
         text(t.last, m.time.last ? Ux.fmtTime(m.time.last) : '-'); text(t.best, m.time.best ? Ux.fmtTime(m.time.best) : '-');
         text(t.short, m.tower.full ? 'Full' : ''); on(e.box, 'busy', !!(m.penalty || m.warnings) + !!m.damage.any + !!(m.sim && m.pitOpen) > 1);

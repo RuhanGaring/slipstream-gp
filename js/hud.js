@@ -157,8 +157,10 @@
       else if (c.lapsDown >= 1) { gap = '+' + c.lapsDown + ' LAP'; kind = 'lap'; }
       else gap = race.green ? '+' + Math.max(0, settings.gapMode === 'leader' ? c.gapLeader : c.interval).toFixed(1) : '';
       if (c.finished && k > 0 && race.chequered && !race.byLap) { kind = c.lapsDown >= 1 ? 'lap' : 'gap'; gap = c.lapsDown >= 1 ? '+' + c.lapsDown + ' LAP' : '+' + (c.finishTime - race.order[0].finishTime || 0).toFixed(1); }
+      // (qualifying and the time attack in multiplayer: best laps, and nobody is out for having none)
+      if (race.byLap && !c.inPit) { kind = 'gap'; gap = !(c.bestLap > 0) ? 'NO TIME' : k ? '+' + Math.max(0, settings.gapMode === 'leader' ? c.gapLeader : c.interval).toFixed(1) : U.fmtTime(c.bestLap); }
       r.car = c; r.pos = k + 1; r.code = c.driver.code; r.team = c.team; r.color = teamColor(c.team); r.gap = gap; r.kind = kind;
-      r.tyre = c.compound.id; r.me = c === p; r.pit = !!c.inPit; r.out = !!c.retired; r.fastest = !!(race.fastest && race.fastest.car === c);
+      r.tyre = c.compound.id; r.me = c === p; r.pit = !!c.inPit; r.out = !!c.retired && !race.byLap; r.fastest = !!(race.fastest && race.fastest.car === c);
       r.shown = !t.short || k < 5 || Math.abs(k - t.me) <= 1; r.man = !!race.net && race.net.man(c);
       r.key = c.id + gap + r.me + r.fastest + r.tyre + r.out; // (what it shows: a row whose key is the same needs no writing)
     });
@@ -363,7 +365,7 @@
       }
       e.posOf.textContent = '/' + m.cars;
       e.posBox.style.display = m.tt ? 'none' : '';
-      e.lapOf.textContent = m.tt || m.race.byLap ? '' : '/' + m.laps;
+      e.lapOf.textContent = m.of;
       on(e.tyres, 'show', m.sim);
       e.unit.textContent = m.units;
       on(e.man, 'show', m.manual);
@@ -507,7 +509,7 @@
     m.race = race; m.car = p; m.settings = settings;
     m.tt = race.mode === 'tt'; m.sim = !!race.sim; m.touch = document.body.classList.contains('mobile'); m.pad = !!F1.Game.usingPad;
     m.units = settings.units === 'mph' ? 'MPH' : 'KM/H'; m.track = race.track.name.toUpperCase();
-    m.cars = race.cars.length; m.laps = race.laps; m.manual = !!(race.sim && p.assist.autoGear === false);
+    m.cars = race.cars.length; m.laps = race.laps; m.of = m.tt || race.byLap ? '' : '/' + race.laps; m.manual = !!(race.sim && p.assist.autoGear === false);
     m.tower.rows.length = 0; m.tower.n = m.tt ? 0 : race.cars.length; m.tower.full = false; m.tower.ahead = m.tower.behind = null;
     m.flag.kind = m.flag.text = ''; m.pitTyre = null; m.pitOpen = false; m.pitMenu = null; m.damage.parts = {};
     m.hints = readHints(race); m.hintsOn = true;

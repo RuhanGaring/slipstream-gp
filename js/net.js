@@ -13,6 +13,8 @@
   const CFG = {
     MAX: 8, // players, the host among them
     GRID: 6500, // ms the grid is shown for after a qualifying, at least
+    THREAD: 100000, // ms the race's own thread may take to build the race: less than the others wait for this machine
+    SILENT: 15000, // ms without a word from a machine before that race stops waiting for it (as long as in a race)
     // Who is asked "what is my address as seen from outside?". Needed to connect across the internet, not on one network.
     // The server asked sees the player's address and nothing else. Empty: only players on the same network can connect.
     stun: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'],
@@ -238,7 +240,7 @@
   const PLAYER = is.row(is.int(0, 99), NAME, is.int(0, 99), is.int(0, 1), is.bit, TRK, is.num(0, 60000), is.bit, is.int(0, 100), is.int(0, 1023)), CARNO = is.int(0, 19), BYCAR = f => x => is.obj({})(x) && Object.keys(x).length <= 20 && Object.keys(x).every(k => /^1?\d$/.test(k) && f(x[k]));
   const START = is.obj({ rn: is.int(1, 255), cars: is.list(2, 20, is.row(is.int(0, 99), is.int(0, 1))), who: BYCAR(is.int(0, 99)), names: BYCAR(NAME), codes: OPT(BYCAR(is.text(3))), grid: is.list(2, 20, CARNO), hold: is.num(0.2, 5), seed: is.int(1, 65535), track: IDENT, set: is.obj({}), q: OPT(is.one(0, 1, 5)), best: OPT(is.list(2, 20, is.num(0, 1e5))) }); // (q: this is the qualifying before the race; best: the race after it, and each car's time, 0 none)
   const FROM_HOST = {
-    q: is.row(is.any, is.num(0, 1e12), OPT(is.num(-2000, 1e9))), hi: is.row(is.any, is.int(1, 99)), go: is.row(is.any, RN), late: is.row(is.any, RN), no: is.row(is.any, is.text(20)), end: is.row(is.any),
+    q: is.row(is.any, is.num(0, 1e12), OPT(is.num(-2000, 1e9))), hi: is.row(is.any, is.int(1, 99)), go: is.or(is.row(is.any, RN), is.row(is.any, RN, is.list(1, 20, CARNO))), late: is.row(is.any, RN), no: is.row(is.any, is.text(20)), end: is.row(is.any),
     lobby: is.row(is.any, is.obj({ players: is.list(1, 99, PLAYER), track: OPT(is.obj({ n: NUM, id: IDENT, name: NAME, kind: is.one('import', 'made', 'game'), print: is.text(64), line: is.text(40, /^[a-z0-9-]*$/) })), set: is.obj({}), state: is.text(20), odd: is.list(0, CFG.MAX, is.row(is.int(0, 99), is.one(...Object.keys(NetPrint.PARTS)))) })),
     again: is.row(is.any, START, is.text(40, /^[a-z0-9-]*$/)), line: is.row(is.any, NUM, is.int(0, 30), is.int(1, 30), is.text(MSG)), odd: is.row(is.any, RN),
     start: is.row(is.any, START),
@@ -480,12 +482,14 @@
     go(late) {
       const R = this.race; if (!this.host || !R || R.t0 || !R.ready) return;
       const L = [...this.players.values()].filter(p => p.racing && p.d && !p.loaded);
-      if (!late && L.some(p => !p.tail)) return;
+      if (!late && L.some(p => !p.tail && !(this.race.o.best && now() - p.heard > CFG.SILENT))) return;
       // (the grid after a qualifying is there to be read. That long whoever starts from the back has to be ready, and no longer)
       { const left = this.race.o.best ? CFG.GRID - (now() - this.race.madeT) : 0; if (left > 0) { clearTimeout(this.gridT); this.gridT = setTimeout(() => this.go(late), left + 5); return; } }
+      // (after a qualifying, not ready in time: the car goes behind everybody, on every machine)
+      const last = (R.o.best ? L : []).map(p => +Object.keys(R.o.who).find(k => R.o.who[k] === p.id)), moved = last.length > 0 && R.behind(last);
       for (const p of L) { p.racing = false; R.gone(p.id); p.d.event(['late', this.rn]); }
       this.state = 'racing'; const t = now() + 900; R.begin(t);
-      for (const p of this.players.values()) if (p.d && p.racing) p.d.event(['go', this.rn]);
+      for (const p of this.players.values()) if (p.d && p.racing) p.d.event(moved ? ['go', this.rn, last] : ['go', this.rn]);
       this.tell();
     }
     states(p, b) {
@@ -527,7 +531,7 @@
         case 'again': if (this.race) NetSame.again(this, m[1], m[2]); return;
         case 'line': NetSame.piece(this, m[1], m[2], m[3], m[4]); return;
         case 'odd': if (this.race && m[1] === this.rn && !this.race.t0) this.race.stop('odd'); return;
-        case 'go': if (this.race && m[1] === this.rn) this.race.begin(now() + 900); return;
+        case 'go': if (this.race && m[1] === this.rn) { if (m[2]) this.race.behind(m[2]); this.race.begin(now() + 900); } return;
         case 'shape': if (this.shaped) this.shaped(m[1], m[2]); return;
         case 'late': if (this.race && m[1] === this.rn) { this.note = 'late'; this.race.stop('late'); } return;
         case 'r': if (this.race && m[1] === this.rn) this.race.mail({ e: m[2], from: 0 }); return;
@@ -593,7 +597,7 @@
       for (const p of [...this.players.values()]) if (p.d && t - p.heard > (load || this.state === 'racing' && !p.racing || p.watching && !p.loaded ? 90000 : this.state === 'racing' ? 15000 : 25000)) { p.d.close(); this.lost(p); }
       for (const q of [...this.invites.values()]) if (q.from && q.state === 'open' && t - q.at > 30000) { q.d.ondown = null; q.d.down(); this.invites.delete(q.id); } // (asked for in the room, and never answered)
       for (const q of [...this.invites.values()]) if (q.state === 'joining' && t - q.t > 25000) { q.state = 'failed'; q.d.ondown = null; q.d.down(); this.invites.delete(q.id); this.said = 'failed'; changed(); }
-      if (R && R.ready && !R.t0 && t - Math.max(R.ready, R.redoAt || 0) > 120000) this.go(true);
+      if (R && R.ready && !R.t0 && t - Math.max(R.ready, R.redoAt || 0) > 120000) this.go(true); else if (R && R.o.best && !R.t0) this.go();
     }
     // the session is over for this player, and why
     end(why) {
@@ -677,7 +681,7 @@
         const t0 = now(), look = () => {
           if (this.over) return;
           // (the race's own thread first: the race must not change hands once it runs)
-          if (this.link && !this.link.usable && !this.link.dead && now() - t0 < 30000) { setTimeout(look, 50); return; }
+          if (this.link && !this.link.usable && !this.link.dead && now() - t0 < CFG.THREAD) { setTimeout(look, 50); return; }
           // (it did not come up: this machine cannot race, and the others are told)
           if (this.link && !this.link.usable) { this.link.fail('not ready in time'); this.ses.bye(); this.ses.end('broke'); return; }
           this.ready = now(); this.print = NetSame.print(BUILD, this.o, race, this.link); const el = document.querySelector('#scr-loading .ld-state'); if (el) el.textContent = 'WAITING FOR THE OTHER PLAYERS';
@@ -724,6 +728,9 @@
     }
     // a machine that has gone: the host's AI takes its car
     gone(id, name) { if (this.host) this.mail({ drop: id }); if (this.t0 && name && F1.HUD) F1.HUD.message(name.toUpperCase() + ' HAS LEFT', 'yellow', 'AN AI DRIVER TAKES THE CAR', 3); }
+    // before the start: these cars go behind all others, in the race and in the page's copy. True when that moves anybody.
+    // (grid0, back: for whoever comes to watch. They build the race as the others did, and are told of this after it)
+    behind(ids) { const o = this.o, g = [...o.grid.filter(c => !ids.includes(c)), ...o.grid.filter(c => ids.includes(c))]; if (this.t0 || g.every((c, k) => c === o.grid[k])) return false; this.grid0 = o.grid; this.back = ids; o.grid = g; if (this.race && this.race.net.grid) this.race.net.grid(g); this.post({ grid: g }); return true; }
     // the AI drives while a menu is open or another window is in front
     wheel() { const a = this.menuOn || this.isAway; if (a === this.auto) return; this.auto = a; if (this.race) this.race.net.auto = a; if (this.link) this.mail({ auto: a }); else if (this.race) { this.race.net.auto = !a; this.race.net.wheel(a); } if (F1.HUD && !this.menuOn && this.t0 && !this.race.player.finished) F1.HUD.message(a ? 'AI AT THE WHEEL' : 'YOU HAVE THE WHEEL', 'blue', a ? 'CLICK THIS WINDOW TO DRIVE' : '', a ? 4 : 1.5); }
     away(on) { this.isAway = !!on; this.wheel(); }
