@@ -575,6 +575,7 @@
   let words = [];
   function resultLines(race) {
     const s = Net.session, R = s && NP && NP.room(s), A = R && R.after; words = []; if (!A) return []; race.net.told = true; const C = R.champ, at = C ? C.rows.findIndex(r => r.id === s.me) : -1;
+    if (A.pole) words.push(['Pole position', A.pole]);
     if (A.fast) words.push(['Fastest lap', A.fast.name]); if (A.gain) words.push(['Most places gained', `${A.gain.name}, ${A.gain.n}`]); if (A.clean) words.push(['Cleanest driver', A.clean.name]); if (A.sides) words.push(['Team A against Team B', A.sides.join(' to ')]);
     if (at >= 0) words.push([C.over ? 'Championship over' : `Championship after ${C.done} of ${C.of}`, `P${at + 1}, ${C.rows[at].pts} points`]);
     setTimeout(() => { for (const e of document.querySelectorAll('#scr-results [data-np]')) if (words[e.dataset.np]) e.textContent = words[e.dataset.np][1]; }, 0);
