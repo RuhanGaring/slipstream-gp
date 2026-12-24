@@ -975,7 +975,7 @@
     // the sun's own image: clipped far past white on any sensor, a blown core wider than the disc,
     // and the lens's scatter round it (falling as about 1/r^2), then a veil over the whole frame
     '  float core = uFlK.y * (exp(-r / 0.014) + 0.06 / (1.0 + r * r / 0.0016));',
-    '  float veil = uStarK.w * (0.5 + 0.5 * exp(-r * 2.5));',
+    '  float veil = uStarK.w * (0.04 + 0.96 / (1.0 + r * r * 16.0));', // (scatter in glass falls with the square of the angle; until 2026-12-24 half of it lay over the whole picture)
     '  vec3 halo = uHalT * 0.5 * exp(-max(r - 0.02, 0.0) / 0.014) * smoothstep(0.012, 0.024, r);', // (halation: the sky's sun is under the bloom's threshold)
     '  vec3 col = uSunC * Ls * uFlK.w * (acc * uFlK.x + st + core + veil) + halo * I;',
     '  return vec4(col, Ls * uFlK.w * (0.06 + exp(-r * 3.0)));',
@@ -1107,7 +1107,10 @@
     // (the smoke and spray layer, over the shade: premultiplied, its alpha the share it covers)
     '  if (uFxOn > 0.5) { vec4 fv = texture2D(tFx, uvL); c = c * (1.0 - clamp(fv.a, 0.0, 1.0)) + max(fv.rgb, vec3(0.0)); }',
     '  c += texture2D(tBloom, uvL).rgb * uBloom;',
-    '  c += texture2D(tShaft, uvL).rgb * uShaftCol * uShaft;',
+    // (the shafts are light scattered by the air between the eye and what is seen: a long way to the trees and the sky, next to
+    // none to the halo or the road ahead. Added in full to every pixel they lay as a brown film over all of the near dark:
+    // into a sun 6 degrees up the shaded road stood at 0.155 linear, where photographs have 0.015 to 0.046, 2026-12-24)
+    '  if (uShaft > 0.0) c += texture2D(tShaft, uvL).rgb * uShaftCol * uShaft * (1.0 - exp(-viewW(uvL) / 400.0));',
     '  c += texture2D(tHal, uvL).rgb * uHalT;',
     // (auto exposure: the multiplier the measuring pass has eased to, mixed in by its strength)
     '  float aeM = mix(1.0, texture2D(tAE, vec2(0.5)).r, uAE);',
