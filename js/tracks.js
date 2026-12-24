@@ -574,6 +574,15 @@
         barr[side][i] = hwA[i] + runW[side][i] + U.lerp(b0, r[5], u);
       }
     }
+    // Where a bend's curvature only just touches the trap's threshold (260 m), the rule above laid a trap 2 to 14 m long, or a designed
+    // run-off beside a trap left that much of it over.
+    // Drawn, its ends taper over 14 m each: a small sand coloured triangle in the grass, with the wear along the white
+    // line broken off either side of it. Nobody digs a trap shorter than 16 m: it is grass. The barrier stays where it was.
+    for (let side = 0; side < 2; side++) {
+      const T = runT[side], g = i => T[(i + N) % N] === SURF.GRAVEL, cut = [];
+      for (let i = 0; i < N; i++) if (g(i) && !g(i - 1)) { let n = 1; while (n < N && g(i + n)) n++; if (n * ds < 16) cut.push([i, n]); }
+      for (const [i, n] of cut) for (let q = 0; q < n; q++) { const k = (i + q) % N; T[k] = SURF.GRASS; runW[side][k] = ((side ? kerbR : kerbL)[k] ? kerbW : 0) + 4; runS[side][k] = 0; }
+    }
     // Smooth barrier distance (max-filter then box blur) so walls run in long lines.
     for (let side = 0; side < 2; side++) {
       const b = barr[side];
