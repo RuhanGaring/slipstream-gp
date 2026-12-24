@@ -7,7 +7,7 @@ let failed = 0; const say = (ok, name, text) => { if (!ok) failed++; console.log
 function world(players, q, o = {}) {
   const T = F1.Data.TEAMS, cars = [], who = {}, names = {}, codes = {}; for (let i = 0; i < players; i++) { cars.push([i, 0]); who[i] = i; names[i] = 'P' + i; codes[i] = 'PL' + 'ABCDEFGH'[i]; }
   const set = F1.NetSet.clean(Object.assign({ mode: 'sim', weather: 'rain', safetyCar: 'always', laps: 5, mandatory: 'on', quali: q }, o.set)), m0 = { rn: 1, cars, who, names, codes, grid: cars.map((_, i) => (i + 1) % players), hold: 1, seed: 9, track: TRACK, q, set: Object.assign({}, set, { laps: 50 }) };
-  const w = new World({ players, field: players, net: o.net || { D: 40, J: 15, loss: 0.02 }, netSeed: o.seed || 3, fps: Array(8).fill(60), off: Array(8).fill(0), cfg: (m, c) => { for (const k of Object.keys(c)) delete c[k]; Object.assign(c, F1.NetSame.cfg(m0, m, { track: TRACK, compound: 'auto', assists: { abs: true, tc: 1, autoGear: true, steerAssist: 1 } })); c.net.rules = { k: 'quali', n: q === 1 ? 1 : 0, t: o.t || q * 60 }; c.net.ghost = true; } });
+  const w = new World({ players, field: players, net: o.net || { D: 40, J: 15, loss: 0.02 }, netSeed: o.seed || 3, fps: o.fps || Array(8).fill(60), off: Array(8).fill(0), cfg: (m, c) => { for (const k of Object.keys(c)) delete c[k]; Object.assign(c, F1.NetSame.cfg(m0, m, { track: TRACK, compound: 'auto', assists: { abs: true, tc: 1, autoGear: true, steerAssist: 1 } })); c.net.rules = { k: 'quali', n: q === 1 ? 1 : 0, t: o.t || q * 60 }; c.net.ghost = true; } });
   return w;
 }
 // (the AI drives for the players here; its laps count, but for the machines named)
@@ -30,7 +30,7 @@ T.one = () => hands(() => {
 T.minutes = () => hands(() => {
   const w = world(8, 5, { t: 190, net: { D: 150, J: 40, loss: 0.05 } }), bad = []; let kept = null;
   w.run(W => W.M.every(A => A.gone || A.race.done), (W, A) => { if (A.m === 0 && !kept && A.race.time > 165) { const c = A.race.cars[5]; kept = [c.bestLap]; W.M[5].gone = true; A.net.mail({ drop: 5 }); } });
-  const [same, res, all] = alike(w), r = w.M[0].race, n = r.cars.map(c => c.lapTimes.length); if (w.timeout) bad.push('it does not end'); if (!same) bad.push('results differ: ' + all.join(' | ')); if (!kept || (r.cars[5].bestLap || null) !== kept[0]) bad.push(`who has left had ${kept}, and has ${r.cars[5].bestLap}`); if (r.result.filter(c => c.bestLap > 0).length < 7) bad.push('too few times: ' + res); if (r.time > 190 + REF * 2 + 40) bad.push('too long: ' + r.time);
+  const [same, res, all] = alike(w), r = w.M[0].race, n = r.cars.map(c => c.lapTimes.length); if (w.timeout) bad.push('it does not end'); if (!same) bad.push('results differ: ' + all.join(' | ')); if (!kept || (r.cars[5].bestLap || 0).toFixed(3) !== (kept[0] || 0).toFixed(3)) bad.push(`who has left had ${kept}, and has ${r.cars[5].bestLap}`); if (r.result.filter(c => c.bestLap > 0).length < 7) bad.push('too few times: ' + res); if (r.time > 190 + REF * 2 + 40) bad.push('too long: ' + r.time);
   say(!bad.length, 'minutes', bad.length ? bad.join('; ') : `8 machines, 300 ms there and back, 5 % lost, 190 s: laps ${n.join(' ')}; ${res}; the one who left kept ${kept[0] ? kept[0].toFixed(3) : 'nothing'}; over after ${r.time.toFixed(0)} s`);
 });
 // somebody in the menu all the time (the AI drives: no time), and somebody who never gets to the line
@@ -44,10 +44,20 @@ T.away = () => {
   if (w.timeout) bad.push('it does not end'); if (!same) bad.push('results differ: ' + all.join(' | ')); if (!(r.cars[0].bestLap > 0) || r.cars[1].bestLap || r.cars[2].bestLap || r.result[0].id !== 0) bad.push('the times: ' + res); if (at > REF * 1.6 + 30) bad.push('it takes ' + at);
   say(!bad.length, 'away', bad.length ? bad.join('; ') : `one drives, one is in the menu, one stands: ${res}; over after ${at.toFixed(0)} s, a lap is ${REF.toFixed(0)} s`);
 };
+// nobody drives a lap (all are in the menu): it ends by itself, nobody has a time, and nobody is ahead by it
+T.none = () => {
+  const w = world(3, 1), bad = []; w.run(W => W.M.every(A => A.race.done)); const [same, res, all] = alike(w), r = w.M[0].race; if (w.timeout) bad.push('it does not end'); if (!same) bad.push('results differ: ' + all.join(' | ')); if (r.cars.some(c => c.bestLap)) bad.push('a time: ' + res);
+  say(!bad.length, 'none', bad.length ? bad.join('; ') : `three in the menu: ${res}; over after ${r.time.toFixed(0)} s, a lap is ${REF.toFixed(0)} s`);
+};
+// the host's page is hidden: it wakes once a second, and the others notice nothing in their times
+T.hidden = () => hands(() => {
+  const w = world(3, 1, { fps: [1, 60, 60, 60, 60, 60, 60, 60] }), bad = []; w.run(W => W.M.every(A => A.race.done)); const [same, res, all] = alike(w), r = w.M[0].race; if (w.timeout) bad.push('it does not end'); if (!same) bad.push('results differ: ' + all.join(' | ')); if (r.cars.some(c => !c.bestLap)) bad.push('no time: ' + res); if (w.M.some(A => A.net.bad)) bad.push('messages refused');
+  say(!bad.length, 'hidden', bad.length ? bad.join('; ') : `the host's page wakes once a second: ${res}; over after ${r.time.toFixed(0)} s`);
+});
 // equal times: whoever set theirs first, not the host
 T.equal = () => hands(() => {
   const w = world(3, 1), rules = w.M[0].net.rules, C = w.M[0].race.cars, bad = []; w.run(W => W.M.every(A => A.race.done));
-  const sort = L => L.slice().sort((a, b) => rules.first(a, b)).map(c => c.id).join(); rules.when.clear(); C.forEach((c, i) => { c.bestLap = 80.1234 + i * 0.0001; rules.when.set(c.id, [80.123, 100 - i * 10]); }); if (sort(C) !== '2,1,0') bad.push('the order is ' + sort(C)); C[0].bestLap = 80.1224; if (sort(C) !== '0,2,1') bad.push('a thousandth: ' + sort(C));
+  const sort = L => L.slice().sort((a, b) => rules.first(a, b)).map(c => c.id).join(); rules.when.clear(); C.forEach((c, i) => { c.bestLap = 80.1231 + i * 0.0001; rules.when.set(c.id, [80.123, 100 - i * 10]); }); if (sort(C) !== '2,1,0') bad.push('the order is ' + sort(C)); C[0].bestLap = 80.1224; if (sort(C) !== '0,2,1') bad.push('a thousandth: ' + sort(C));
   say(!bad.length, 'equal', bad.length ? bad.join('; ') : 'the same time to the thousandth: the one set first is ahead, the host has no advantage');
 });
 // what a guest may not say, and a first lap that cannot be

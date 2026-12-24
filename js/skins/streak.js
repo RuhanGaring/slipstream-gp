@@ -167,7 +167,7 @@
     },
   };
   // (arrows in the prompts where this look turned a row of choices into a column)
-  function turnArrows(scr) { for (const k of qa(scr.el, '.foot .key[data-lr]')) k.innerHTML = icon('aup') + icon('adown'); }
+  function turnArrows(scr) { F1.UI.dressFoot(q(scr.el, '.foot'), () => { for (const k of qa(scr.el, '.foot .key[data-lr]')) k.innerHTML = icon('aup') + icon('adown'); }); }
 
   // ================= 5. the words and the bracket panel =================
   // A screen's choices as a column of words; the one in focus is explained in the panel its four corners hold.

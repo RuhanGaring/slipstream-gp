@@ -22,14 +22,26 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } },
   };
+  // What is kept can be damaged, or come from another version: a value of the wrong kind falls back to the default (d),
+  // and the rest of the save is still used. ok: what a value may be instead, where more than one kind is right
+  const isObj = o => !!o && typeof o === 'object' && !Array.isArray(o);
+  function kept(k, d, ok) {
+    const s = store.get(k, null), o = Object.assign({}, d);
+    if (isObj(s)) for (const q in s) if (ok && ok[q] ? ok[q](s[q]) : !(q in d) || typeof s[q] === typeof d[q]) o[q] = s[q];
+    return o;
+  }
+  const oneOf = (...L) => v => L.includes(v), num = (a, b) => v => typeof v === 'number' && v >= a && v <= b;
 
   const Game = F1.Game = {
     state: 'boot', race: null, world: null, flow: { kind: 'race', mode: 'arcade', track: Tracks.list()[0].id, team: 0, driver: 0 },
-    settings: Object.assign({ master: 0.8, sfx: 0.9, music: 0.5, engineSound: 'synth', camera: 'chase', zoom: 1, zoomStep: 1, units: 'kmh', gapMode: 'interval', tags: true, headMotion: true,
-      mobile: 'auto', touchSteer: 'pad', tSens: 1, tiltSens: 1, mSens: 1, mDead: 0.04, mCurve: 'progressive', mCentre: 0, mSmooth: 0.04, mInvert: false }, store.get('slip_settings', {})),
-    raceDefaults: Object.assign({ laps: 3, difficulty: 2, grid: 10, field: 20, compound: 'M', abs: true, tc: 1, autoGear: true, steerAssist: true, damage: 'full', damageArcade: 'off', crash: 'std', lineSim: 'brake', lineArcade: 'full' }, store.get('slip_race', {})),
+    settings: kept('slip_settings', { master: 0.8, sfx: 0.9, music: 0.5, engineSound: 'synth', camera: 'chase', zoom: 1, zoomStep: 1, units: 'kmh', gapMode: 'interval', tags: true, headMotion: true,
+      mobile: 'auto', touchSteer: 'pad', tSens: 1, tiltSens: 1, mSens: 1, mDead: 0.04, mCurve: 'progressive', mCentre: 0, mSmooth: 0.04, mInvert: false }, { gfx: isObj, wheel: isObj, camAdj: isObj }),
+    raceDefaults: kept('slip_race', { laps: 3, difficulty: 2, grid: 10, field: 20, compound: 'M', abs: true, tc: 1, autoGear: true, steerAssist: true, damage: 'full', damageArcade: 'off', crash: 'std', lineSim: 'brake', lineArcade: 'full' }, {
+      laps: num(1, 200), difficulty: v => !!F1.Data.DIFFICULTY[v] && typeof v === 'number', field: num(2, 20), grid: v => oneOf('pole', 'back', 'random')(v) || num(1, 20)(v), abs: v => /boolean|number/.test(typeof v), tc: v => /boolean|number/.test(typeof v), absL: num(0, 10), tcL: num(0, 10), steerAssist: v => /boolean|number/.test(typeof v), compound: v => v === 'auto' || !!F1.Car.COMPOUNDS[v],
+      damage: oneOf(true, false, 'full', 'limited', 'off'), damageArcade: oneOf('full', 'off'), lineSim: oneOf('full', 'brake', 'off'), lineArcade: oneOf('full', 'brake', 'off'), wkFmt: oneOf('full', 'quali'), chFmt: oneOf('race', 'quali', 'full'), flashbacks: v => v === 'inf' || num(0, 99)(v), cloudLv: num(0, 1), rainLv: num(0, 1), tod: v => v === 'track' || num(0, 24)(v) }),
     champ: null, paused: false, hudOn: true,
   };
+  if (Game.settings.wheel) for (const k of ['profiles', 'force', 'seen']) if (!isObj(Game.settings.wheel[k])) Game.settings.wheel[k] = {};
   // graphics presets for the 3D renderer (see Settings > Graphics)
   // (a computer starts the low presets at the screen's own resolution and the dynamic resolution below takes off only what
   // its graphics cannot hold; a phone starts them lower: owner 2026-12-22)
@@ -116,7 +128,8 @@
       const base = GFX_PRESETS[sv.preset] || (sv.potato ? GFX_PRESETS.potato : sv.lite ? GFX_PRESETS.low : GFX_PRESETS.high);
       // (a named preset saved before temporal AA existed moves to that preset's new MSAA level, which TAA was paired with)
       if (sv.taa === undefined && GFX_PRESETS[sv.preset]) sv.msaa = GFX_PRESETS[sv.preset].msaa;
-      for (const k in base) if (sv[k] === undefined) sv[k] = base[k];
+      for (const k in base) if (typeof sv[k] !== typeof base[k] || (typeof sv[k] === 'string' && !Object.values(GFX_PRESETS).some(p => p[k] === sv[k]) && (k === 'shadows' || k === 'scenery'))) sv[k] = base[k];
+      if (!(sv.scale >= 0.1 && sv.scale <= 4)) sv.scale = base.scale;
       if (sv.boot === undefined) sv.boot = sv.preset === 'rock' || sv.preset === 'potato' ? sv.preset : '';
     } }
   Game.settings.gfx = Object.assign({ preset: 'high', tone: 'aces', ev: 0 }, GFX_PRESETS.high, Game.settings.gfx || {});
@@ -178,7 +191,7 @@
   const ACTIONS = Game.ACTIONS = [['thr', 'Accelerate', 'KeyW'], ['brk', 'Brake and reverse', 'KeyS'], ['left', 'Steer left', 'KeyA'], ['right', 'Steer right', 'KeyD'],
     ['drs', 'Overtake mode', 'Space'], ['pit', 'Pit strategy', 'KeyP'], ['flash', 'Flashback', 'Backspace'], ['reset', 'Reset car', 'KeyR'], ['cam', 'Camera', 'KeyC'],
     ['up', 'Shift up', 'KeyE'], ['down', 'Shift down', 'KeyQ'], ['ers', 'Energy mode', 'KeyX'], ['msg', 'Quick message (multiplayer)', 'KeyB']];
-  const binds = Game.binds = Object.assign({}, ...ACTIONS.map(a => ({ [a[0]]: a[2] })), store.get('slip_keys', {}));
+  const binds = Game.binds = kept('slip_keys', Object.assign({}, ...ACTIONS.map(a => ({ [a[0]]: a[2] }))));
   // (the message key came later than the others: whoever has its default on something else gets the next free one)
   { const o = ACTIONS.filter(a => a[0] !== 'msg').map(a => binds[a[0]]); if (o.includes(binds.msg)) binds.msg = ['KeyB', 'KeyN', 'KeyV', 'KeyJ', 'KeyL'].find(k => !o.includes(k)) || binds.msg; }
   let remap = {};
@@ -290,7 +303,9 @@
     if (e.target && e.target.tagName === 'INPUT' && e.target.type !== 'range') return; // typing a name or a seed
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'Backspace'].includes(e.code)) e.preventDefault();
     if (Game.capture) { e.preventDefault(); if (!e.repeat) { const f = Game.capture; Game.capture = null; f(e.code); } return; }
-    Game.usingPad = false;
+    // (Enter belongs to the item in focus, not also to a button the mouse pressed last)
+    if (/^(Enter|NumpadEnter)$/.test(e.code) && e.target && e.target.tagName === 'BUTTON' && UIm.UI.cur && e.target.closest('#screens')) e.preventDefault();
+    device(false);
     if (e.repeat && !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD'].includes(e.code)) return;
     // (the mapping applies while driving: not in menus, replays or the flashback's own keys)
     const code = (Game.state === 'race' && !Game.paused && !Game.spectate) || (Game.state === 'rewind' && e.code === binds.flash) ? (Object.prototype.hasOwnProperty.call(remap, e.code) ? remap[e.code] : e.code) : e.code;
@@ -396,6 +411,7 @@
     document.body.appendChild(el);
   }
   function onKey(code, repeat) {
+    if (Game.lost) { if (code === 'Enter' || code === 'Space') Game.lost(); return; } // (the notice that the graphics card reset)
     if (code === 'F9') { graphicsReport(); return; }
     if (code === 'Backslash' && Game.state === 'race' && Game.settings.camAdj) { delete Game.settings.camAdj[camNow]; Game.saveSettings(); return; }
     if (code === 'KeyM') { Game.muted = !Game.muted; Audio.setVolumes({ master: Game.muted ? 0 : Game.settings.master }); return; }
@@ -477,32 +493,52 @@
   }
 
   // gamepad (a racing wheel is read separately, in pollWheel)
-  let padPrev = [];
+  let padPrev = [], padAt = null, padWas = false;
   const stick = { dir: null, t: 0 };
+  // which device the prompts are for; those on the screen change with it
+  function device(pad) { if (Game.usingPad === pad) return; Game.usingPad = pad; if (UIm.prompts) UIm.prompts(); }
+  // the pad or wheel being driven with is unplugged: the race waits (a multiplayer race cannot), and the prompts are the keyboard's
+  window.addEventListener('gamepaddisconnected', e => {
+    const i = e.gamepad ? e.gamepad.index : -1, wheel = Game.inputSrc === 'wheel' && Game.wheelDev && Game.wheelDev.gp && Game.wheelDev.gp.index === i, pad = Game.usingPad && padAt === i;
+    if (padAt === i) { padAt = null; padPrev = []; stick.dir = null; }
+    if (pad) device(false);
+    if ((pad || wheel) && Game.state === 'race' && !Game.paused && !Game.spectate && !Game.net) pause();
+  });
   function pollPad() {
     const pads = F1.Wheel ? F1.Wheel.pads() : Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean);
     const wheel = F1.Wheel ? F1.Wheel.find(pads) : null;
     Game.wheelDev = wheel;
     // with a wheel connected, only a real gamepad counts as one (not separate pedals, a shifter or
     // a second interface of the wheel base)
-    const gp = wheel ? pads.find(x => x !== wheel.gp && x.mapping === 'standard' && !F1.Wheel.isWheel(x, F1.Wheel.cfgOf())) : pads[0];
-    if (!gp) return null;
+    const all = wheel ? pads.filter(x => x !== wheel.gp && x.mapping === 'standard' && !F1.Wheel.isWheel(x, F1.Wheel.cfgOf())) : pads;
+    // (of several, the one in use: the one whose button went down last. Some headsets and drivers show up as a pad too)
+    const down = x => x.buttons.some(q => q.value > 0.5), was = all.find(x => x.index === padAt), gp = (was && (down(was) || !all.some(down)) ? was : all.find(down)) || was || all.find(x => x.mapping === 'standard') || all[0];
+    if (!gp) { padAt = null; padPrev = []; stick.dir = null; return null; }
+    if (gp.index !== padAt) {
+      // (one plugged in again wakes with a press that is meant for nothing else)
+      padPrev = padWas && padAt == null ? gp.buttons.map(x => x.value) : [];
+      padAt = gp.index; padWas = true;
+    }
     const b = i => (gp.buttons[i] ? gp.buttons[i].value : 0);
     const pressed = i => b(i) > 0.5 && !(padPrev[i] > 0.5);
     // Settings > Gamepad: deadzone, curve (above 1 is gentler round the centre) and sensitivity
     const S0 = Game.settings, ax = gp.axes[0] || 0, dz = S0.padDead == null ? 0.08 : S0.padDead, mag = Math.abs(ax) > dz ? (Math.abs(ax) - dz) / (1 - dz) : 0;
     const out = { steer: Math.sign(ax) * Math.min(1, Math.pow(mag, S0.padCurve || 1) * (S0.padSens || 1)), thr: b(7), brk: b(6), active: false };
     out.active = Math.abs(out.steer) > 0 || out.thr > 0.05 || out.brk > 0.05;
-    if (out.active || gp.buttons.some(x => x.pressed)) Game.usingPad = true;
+    // (in the menus a stick that does not quite come to rest is no sign of use)
+    if (Game.state === 'race' && !Game.paused ? out.active || down(gp) : down(gp) || Math.max(Math.abs(ax), Math.abs(gp.axes[1] || 0)) > 0.6) device(true);
     Game.padBack = b(8) > 0.5;
     const viewing = Game.state === 'replay' || (Game.state === 'race' && !Game.paused && Game.spectate);
+    const asks = document.getElementById('ttlock'); // (the F7 panel's password form, js/r3-tyretune.js: a pad cannot type, B or Start closes it and nothing reaches what is behind)
     // the left stick moves through menus too, with the usual repeat
-    if (Game.state !== 'rewind' && (Game.state !== 'race' || Game.paused)) {
+    if (!asks && !Game.capture && Game.state !== 'rewind' && (Game.state !== 'race' || Game.paused)) {
       const ay = gp.axes[1] || 0, ax0 = gp.axes[0] || 0, dir = ay < -0.6 ? 'ArrowUp' : ay > 0.6 ? 'ArrowDown' : ax0 < -0.6 ? 'ArrowLeft' : ax0 > 0.6 ? 'ArrowRight' : null, now = performance.now();
       if (dir !== stick.dir) { stick.dir = dir; stick.t = now + 340; if (dir && !viewing) onKey(dir); }
       else if (dir && now > stick.t && !viewing) { stick.t = now + 120; onKey(dir); }
     }
-    if (Game.net && Game.net.pad && Game.state === 'race' && !Game.paused && Game.net.pad(pressed, viewing)) { /* js/netplay.js has used it */ } else if (viewing) {
+    if (asks) {
+      if (pressed(1) || pressed(9)) asks.querySelector('button[type=button]').click();
+    } else if (Game.net && Game.net.pad && Game.state === 'race' && !Game.paused && Game.net.pad(pressed, viewing)) { /* js/netplay.js has used it */ } else if (viewing) {
       // replays and spectating: play or pause, change car, skip, leave
       if (pressed(0)) onKey('Space'); if (pressed(1)) onKey('Escape');
       if (pressed(14)) onKey('ArrowLeft'); if (pressed(15)) onKey('ArrowRight');
@@ -524,11 +560,16 @@
     } else if (Game.state === 'rewind') {
       if (pressed(0) || pressed(8)) onKey('Enter');
       if (pressed(1)) onKey('Escape');
+    } else if (Game.capture) {
+      // (Controls > Keyboard waits for a key: a pad has none to give, B or Start calls it off)
+      if (pressed(1) || pressed(9)) { const f = Game.capture; Game.capture = null; f('Escape'); }
     } else {
       if (pressed(12)) onKey('ArrowUp'); if (pressed(13)) onKey('ArrowDown');
       if (pressed(14)) onKey('ArrowLeft'); if (pressed(15)) onKey('ArrowRight');
       if (pressed(0)) onKey('Enter'); if (pressed(1) || pressed(9) && Game.paused) onKey('Escape');
       if (pressed(4)) onKey('KeyQ'); if (pressed(5)) onKey('KeyE'); // bumpers: menu tabs
+      // the rest are what the screen says they are (js/ui.js, a screen's pad)
+      if (pressed(2)) onKey('PadX'); if (pressed(3)) onKey('PadY'); if (pressed(8)) onKey('PadView'); if (pressed(9) && !Game.paused) onKey('PadStart');
     }
     padPrev = gp.buttons.map(x => x.value);
     return out;
@@ -985,7 +1026,9 @@
   const close = (c, d) => { if (d < (NEAR.has(c) ? MAN_NEAR + 3 : MAN_NEAR)) { NEAR.add(c); return true; } NEAR.delete(c); return false; };
   function manTag(c, x, y, d, near) {
     // (no larger than an AI driver's tag there: the three letters)
+    // (never beneath the board, the lap time or a message; not at all when there is no room by its car)
     if (near) {
+      const p = HUD.aside(x - 20, y - 22, 40, 15, 120); if (!p) return; x = p[0] + 20; y = p[1] + 22;
       PLACED.push(x, y); ctx.globalAlpha = 0.96; ctx.fillStyle = '#f4f6f8'; ctx.fillRect(x - 20, y - 22, 40, 15);
       ctx.fillStyle = manCol(c); ctx.fillRect(x - 20, y - 22, 4, 15); ctx.fillStyle = '#14161b'; ctx.fillText(c.driver.code, x + 2, y - 14.5);
       if (Game.net && Game.net.tag) Game.net.tag(ctx, c, x, y - 22);
@@ -993,11 +1036,12 @@
     }
     const name = c.driver.last, w = Math.ceil(ctx.measureText(name).width) + 27;
     for (let k = 0, on = true; on && k < 8; k++) { on = false; for (let j = 0; j < PLACED.length; j += 2) if (Math.abs(PLACED[j] - x) < w / 2 + 21 && Math.abs(PLACED[j + 1] - y) < 19) { on = true; y = PLACED[j + 1] - 20; } }
+    const p = HUD.aside(x - w / 2, y - 22, w, 22, 120), by = p && p[0] !== x - w / 2; if (!p) return; x = p[0] + w / 2; y = p[1] + 22;
     for (let u = x - w / 2 + 20; ; u += 40) { PLACED.push(Math.min(u, x + w / 2 - 20), y); if (u >= x + w / 2 - 20) break; }
     const x0 = Math.round(x - w / 2), y0 = Math.round(y - 22);
     ctx.globalAlpha = U.clamp((MAN_FAR - d) / 100, 0, 1) * 0.96;
     ctx.fillStyle = 'rgba(8,10,13,0.82)'; ctx.fillRect(x0 - 1, y0 - 1, w + 2, 19);
-    ctx.fillStyle = '#f4f6f8'; ctx.fillRect(x0, y0, w, 17); ctx.beginPath(); ctx.moveTo(x - 4, y0 + 18); ctx.lineTo(x + 4, y0 + 18); ctx.lineTo(x, y0 + 22); ctx.fill();
+    ctx.fillStyle = '#f4f6f8'; ctx.fillRect(x0, y0, w, 17); if (!by) { ctx.beginPath(); ctx.moveTo(x - 4, y0 + 18); ctx.lineTo(x + 4, y0 + 18); ctx.lineTo(x, y0 + 22); ctx.fill(); }
     ctx.fillStyle = manCol(c); ctx.fillRect(x0, y0, 5, 17);
     ctx.fillStyle = '#14161b'; ctx.beginPath(); ctx.arc(x0 + 13, y0 + 6, 2.6, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(x0 + 13, y0 + 14, 4.4, Math.PI, 0); ctx.fill();
     ctx.fillText(name, x0 + 20 + (w - 25) / 2, y0 + 9);
@@ -1195,7 +1239,7 @@
   const trace = { cur: [], best: null };
 
   function bestKey(id, mode) { return 'slip_best_' + F1.Tracks.saveId(id) + '_' + (mode === 'arcade' ? 'arcade' : 'sim'); }
-  Game.bestLap = (id, mode) => store.get(bestKey(id, mode), null);
+  Game.bestLap = (id, mode) => { const t = store.get(bestKey(id, mode), null); return typeof t === 'number' && t > 0 ? t : null; };
 
   function buildWorld(tr) {
     if (Game.world && Game.world.tr === tr) return;
@@ -1368,7 +1412,7 @@
 
   // Race again from the main menu: the last race as it was set up, with nothing to pick
   // (one run on a circuit no list offers any more comes back on the same kind of place among today's)
-  Game.lastRun = () => { const l = store.get('slip_last', null); if (l && l.track) l.track = Tracks.offered(l.track); return l && Tracks.byId(l.track) && F1.Data.TEAMS[l.team] ? l : null; };
+  Game.lastRun = () => { const l = store.get('slip_last', null); if (!isObj(l) || typeof l.track !== 'string') return null; l.track = Tracks.offered(l.track); const t = F1.Data.TEAMS[l.team]; if (!t || !Tracks.byId(l.track)) return null; if (!t.drivers[l.driver]) l.driver = 0; return l; };
   Game.runLast = () => {
     const l = Game.lastRun();
     if (!l) return;
@@ -2175,7 +2219,14 @@
     const old = store.get(SLOT.champ, null);
     if (old && old.career) { if (!store.get(SLOT.career, null)) store.set(SLOT.career, old); store.set(SLOT.champ, null); }
     const c = store.get(SLOT[kind] || SLOT.champ, null);
-    return c && c.v === 1 && c.table && c.round < Tracks.calendar(c).length ? c : null;
+    if (!isObj(c) || c.v !== 1 || !isObj(c.table) || !(c.round >= 0 && c.round < Tracks.calendar(c).length)) return null;
+    // (a save that is damaged past racing on is not offered)
+    const L = Object.values(c.table), t = isObj(c.flow) && F1.Data.TEAMS[c.flow.team];
+    if (!L.length || !L.every(isObj) || !t || (c.career && !isObj(c.career))) return null;
+    for (const r of L) for (const k of ['pts', 'wins', 'pods']) r[k] = +r[k] || 0;
+    if (c.career) { c.career.rep = +c.career.rep || 0; c.career.season = c.career.season | 0 || 1; }
+    if (!t.drivers[c.flow.driver]) c.flow.driver = 0;
+    return c;
   };
   Game.champResume = (kind = 'champ') => {
     const c = Game.champSaved(kind);
@@ -2571,8 +2622,8 @@
     el.id = 'gfx-lost';
     el.style.cssText = 'position:fixed;inset:0;z-index:99998;display:flex;align-items:center;justify-content:center;background:rgba(6,8,12,.92);color:#e8e8ee;font:16px/1.5 "Titillium Web","Segoe UI",sans-serif;text-align:center';
     el.innerHTML = '<div style="max-width:520px;padding:32px"><div style="font-size:26px;font-weight:800;letter-spacing:.04em;margin-bottom:10px">THE GRAPHICS CARD RESET</div><div style="color:#aeb6bf;margin-bottom:22px">The graphics driver stopped the game, usually because its memory ran out. Reload to carry on. Shadows and edge smoothing start one step lower next time; you can raise them again in Settings.</div><button style="font:inherit;font-weight:800;padding:10px 28px;background:#e10600;color:#fff;border:0;cursor:pointer">RELOAD</button></div>';
-    el.querySelector('button').onclick = () => location.reload();
-    document.body.appendChild(el);
+    Game.lost = el.querySelector('button').onclick = () => location.reload();
+    document.body.appendChild(el); el.querySelector('button').focus();
   };
   // What a step changes is of two kinds. Some is a pass left out or the grass put away, and comes into
   // force at once. The rest (the shadow setup, the post stack, the edge smoothing, the ladder's own render

@@ -117,6 +117,18 @@ test('codes', async ck => {
   const used = new Set(); for (let i = 0; i < 40; i++) { const c = NS.codeFor('Player', used); ck(!used.has(c) && NS.isCode(c), 'code ' + c); used.add(c); } H.in(() => R.host.leave());
   return S(one).replace(/"/g, '') + ', the same on ' + names.length + ' machines and after leaving and coming back; false ones replaced';
 });
+// who came in on the way or lost the connection in a qualifying: the very back, whatever their time, and nobody waits for them
+test('tail', async ck => {
+  const S = JSON.stringify, R = room(['Host', 'Ann', 'Bob']), [H, a, b] = R.M, on = () => all(R, s => s.race && !s.race.o.q); for (const M of R.M) M.Game.qualiTimes = () => []; await wait(300, null, beat(R));
+  H.in(() => R.host.setup({ quali: 1, field: 6 })); ck(await ready(R), 'not ready: ' + R.host.wait()); ck(await begin(R), 'no qualifying'); const o1 = R.host.race.o, car = (n, r) => r.cars[+Object.keys(o1.names).find(k => o1.names[k] === n)];
+  // Ann has the best time of all, goes, and is back before the end; Dan comes in for the first time
+  for (const M of [H, b]) { car('Ann', M.race).bestLap = 79; car('Bob', M.race).bestLap = 80; car('Host', M.race).bestLap = 81; } a.in(() => a.s.leave()); await wait(500, null, steps(R)); a.race = null; R.join(a); const d = machine('Dan'); d.Game.qualiTimes = () => []; R.M.push(d); R.join(d); await wait(6000, () => a.s.trk === 'ok' && d.s.trk === 'ok', beat(R));
+  finish(R, ['Ann', 'Bob', 'Host'].map(n => car(n, H.race).id)); await wait(9000, on, steps(R)); const o = R.host.race.o, g = o.grid.map(k => (o.who[k] != null ? o.names[k] : 'AI')); ck(on(), 'no race: ' + R.M.map(M => M.s.state)); ck(g[0] === 'Bob' && g[1] === 'Host' && g.slice(2, 4).join() === 'AI,AI' && S(g.slice(4).sort()) === '["Ann","Dan"]', 'the grid ' + S(g)); ck(o.best.filter(x => x > 0).length === 2, 'their times ' + S(o.best));
+  // Bob is slow, and is waited for; Dan never gets ready, and is not
+  const load = M => { const r = fakeRace(M, M.s.race); M.race = r; M.in(() => { M.s.race.loaded(r, null).then(() => {}, () => {}); }); }, t0 = T0; load(H); load(a); await wait(H.Net.CFG.GRID + 4000, null, beat(R)); ck(!R.host.race.t0, 'the race begins without Bob'); const t1 = T0; load(b); await wait(5000, () => R.host.race.t0, beat(R)); ck(R.host.race.t0, 'the race waits for Dan'); const t2 = T0 - t1; await wait(1500, null, beat(R));
+  ck(a.s.race && a.s.race.t0 && b.s.race.t0, 'not all of the others drive'); ck(!d.s.over && d.s.state === 'lobby' && !d.s.race, 'Dan is not in the lobby: ' + d.s.state); H.in(() => R.host.leave());
+  return `the grid ${g.join(', ')}, Ann had the best time; Bob is waited for, ${((t1 - t0) / 1000).toFixed(1)} s, Dan is not: the race begins ${(t2 / 1000).toFixed(1)} s after Bob is there, and Dan is back in the lobby`;
+});
 // qualifying, and what a room makes of it: the grid, who is in the race after it, and that no qualifying counts as a race
 test('quali', async ck => {
   const S = JSON.stringify, R = room(['Host', 'Ann', 'Bob', 'Cid']), [H, a, b, c] = R.M, AI = F1.Data.TEAMS.flatMap((t, i) => t.drivers.map((d, k) => [i, k, 80 + i + k * 0.5])), shown = new Map();

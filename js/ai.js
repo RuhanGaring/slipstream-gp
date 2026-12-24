@@ -1510,7 +1510,8 @@
     if (b.pit && b.pit.phase !== 'approach') { pitDrive(race, car, dt); return; }
 
     b.senseT -= dt;
-    if (b.senseT <= 0) { b.senseT = 1 / 30; sense(race, car); }
+    // (no list of the cars round it yet: a race the page takes over from its thread mid-race comes without it)
+    if (b.senseT <= 0 || !b.near) { b.senseT = 1 / 30; sense(race, car); }
     plan(race, car, dt);
 
     const i = car.loc.i;

@@ -36,9 +36,14 @@ for (const k of ['ClA', 'aeroBal', 'CdA', 'kF', 'kR', 'cF', 'cR', 'arbF', 'arbR'
   const d = Math.abs(asIs[k] - Car.SPEC[k]) / Math.max(1e-9, Math.abs(Car.SPEC[k]) || 1);
   if (d > 1e-9) { bad++; console.log('FAIL base differs', k, asIs[k], Car.SPEC[k]); }
 }
+// (and the numbers the menu shows for it are the car's own)
+for (const [k, own] of [['camF', Car.SPEC.camberF], ['camR', Car.SPEC.camberR], ['bB', Car.SPEC.brakeBias * 100]]) if (Math.abs(Setup.BASE[k] - own) > 1e-9) { bad++; console.log('FAIL the menu shows another car', k, Setup.BASE[k], own); }
 const base = tops(null); console.log('top speed base', base.toFixed(1), 'km/h (F1.Setup V_TOP)');
-check('rear wing 25 to 5: top speed up', base, tops({ rw: 5 }), (a, b) => b > a + 4);
-check('rear wing 25 to 45: top speed down', base, tops({ rw: 45 }), (a, b) => b < a - 4);
+// (the menu works the top speed out from the power there is, js/setup.js topSpeed: the car on the rig must agree within 1 km/h)
+const wing = (name, s) => { const want = Setup.readout(Car.SPEC, Object.assign({}, Setup.BASE, s)).top, got = tops(s); check(name + ' (the menu: ' + want.toFixed(1) + ')', base, got, (a, b) => Math.sign(b - a) === Math.sign(want - V0) && Math.abs(b - want) < 1); };
+const V0 = Setup.readout(Car.SPEC, Setup.BASE).top; check('top speed as the menu says', V0, base, (a, b) => Math.abs(a - b) < 1);
+wing('rear wing 25 to 5: top speed up', { rw: 5 });
+wing('rear wing 25 to 45: top speed down', { rw: 45 });
 const l0 = lateral(null, 250);
 check('both wings up: more lateral g at 250', l0, lateral({ fw: 45, rw: 45 }, 250), (a, b) => b > a);
 check('front wing up alone: more lateral g (front limited)', l0, lateral({ fw: 45 }, 250), (a, b) => b > a);

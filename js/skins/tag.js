@@ -528,7 +528,7 @@
     else { for (const [x, t, c] of [[0.05, 0.44, RED], [0.27, 0.36, '#fff'], [0.95, 0.4, RED]]) { g.fillStyle = c; g.fillRect(w * x, hh * t, 7 * u, y0 - hh * t); g.fillStyle = '#17171a'; for (let y = hh * t + 4 * u; y < y0 - 4 * u; y += 7 * u) g.fillRect(w * x + 2 * u, y, 3 * u, 3 * u); } g.fillStyle = RED; g.fillRect(0, y0 + 2 * u, w, 2 * u); g.fillStyle = LIT; g.fillRect(0, y0 + 6 * u, w, 2 * u); }
   }
   // the player's kept circuits, in the order the page lists them (js/ui.js genMaps)
-  const keptMaps = () => { try { const a = JSON.parse(localStorage.getItem('slip_maps')); return Array.isArray(a) ? a.filter(m => m && m.id && Array.isArray(m.pts)) : []; } catch (e) { return []; } };
+  const keptMaps = () => F1.UI.savedMaps();
   // a kept circuit from its few saved points
   function fromPts(pts) {
     pts = pts.flat();
