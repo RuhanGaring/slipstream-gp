@@ -536,7 +536,7 @@
       if (small && fresh) { const v = UI.items.findIndex(i => i.id === 'v0'); if (v >= 0) at = v; }
       if (UI.items.length) X.setFocus(at, true);
       if (small && fresh) { if (name === 'lobby') for (const e of [root, el]) e.scrollTop = 0; const t = root.querySelector('.mp-tab.on'), w = t && t.parentElement; if (w) w.scrollLeft = t.offsetLeft - w.offsetLeft - 60; }
-      for (const w of root.querySelectorAll(small ? '.mp-tabs, .mp-filters, .mp-sets' : '.mp-rows')) { edges(w); w.onscroll = () => edges(w); }
+      for (const w of root.querySelectorAll(small ? '.mp-tabs, .mp-filters, .mp-sets' : '.mp-rows, .mp-main:not([data-tab=grid], :has(> .mp-rules.host))')) { edges(w); w.onscroll = () => edges(w); }
       const f = [P.tabs.length > 1 && [F1.Game.usingPad ? 'LB / RB' : 'Q / E', 'Tabs'], ['&#8593;&#8595;&#8592;&#8594;', 'Select'], ['ENTER', 'Confirm'], ['ESC', name === 'lobby' ? (s.host ? 'Close' : 'Leave') : 'Back'], '|', ['M', 'Mute']].filter(Boolean), fs = JSON.stringify([f, !!F1.Game.usingPad]);
       if (fs !== footSig) { footSig = fs; const n = X.foot(f); feet.replaceWith(n); feet = n; }
       const b = el.querySelector('.m-bar .m-go'); if (b) { const g = P.act; b.hidden = !g; bar = g; if (g) { if (b.firstChild.data !== g.label) b.firstChild.data = g.label; b.classList.toggle('off', !!g.off); b.classList.toggle('yes', !!g.yes); } }
