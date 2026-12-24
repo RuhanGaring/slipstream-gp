@@ -104,18 +104,27 @@
       this.s.onclose = this.e.onclose = () => this.down();
       pc.onconnectionstatechange = () => { if (pc.connectionState === 'closed' || this.up && pc.connectionState === 'failed') this.down(); };
     }
-    async gather() {
-      const pc = this.pc;
-      if (pc.iceGatheringState !== 'complete') await new Promise(r => { const t = setTimeout(r, 3000); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); r(); } }); });
-      return pc.localDescription.sdp;
+    // (more: given when the other side can still be told of addresses that are found later. Then it is enough to have waited
+    // for the first one from outside, or a second, and more(sdp) follows if others turn up. Without it three seconds)
+    async gather(more) {
+      const pc = this.pc, done = () => pc.iceGatheringState === 'complete', at = () => pc.localDescription.sdp, n = t => (t.match(/a=candidate:/g) || []).length;
+      const until = ms => new Promise(r => { if (done()) return r(); const t = setTimeout(r, ms); pc.addEventListener('icegatheringstatechange', () => { if (done()) { clearTimeout(t); r(); } }); if (more) pc.addEventListener('icecandidate', e => { if (e.candidate && e.candidate.type === 'srflx') setTimeout(r, 60); }); });
+      await until(more ? 1000 : 3000); const sdp = at();
+      if (more && !done()) {
+        let told = false; const tell = () => { if (told) return; told = true; clearTimeout(t); if (!this.gone && !this.up && n(at()) > n(sdp)) more(at()); }, t = setTimeout(tell, 6000);
+        pc.addEventListener('icegatheringstatechange', () => { if (done()) tell(); });
+      }
+      return sdp;
     }
-    async offer(id) { await this.pc.setLocalDescription(await this.pc.createOffer()); return Codes.pack(0, id, await this.gather()); }
-    async answer(code) {
+    // addresses of the other side's that came later
+    add(code) { for (const c of code.cand) this.pc.addIceCandidate({ candidate: c.slice(2), sdpMid: '0', sdpMLineIndex: 0 }).catch(() => {}); }
+    async offer(id, more) { await this.pc.setLocalDescription(await this.pc.createOffer()); return Codes.pack(0, id, await this.gather(more && (t => more(Codes.pack(0, id, t))))); }
+    async answer(code, more) {
       await this.pc.setRemoteDescription({ type: 'offer', sdp: code.sdp });
       await this.pc.setLocalDescription(await this.pc.createAnswer());
-      const out = Codes.pack(1, code.id, await this.gather());
+      const out = Codes.pack(1, code.id, await this.gather(more && (t => more(Codes.pack(1, code.id, t)))));
       // (the answer may take the host minutes to paste: the addresses are offered again meanwhile, or the browser gives up)
-      this.keep = setInterval(() => { if (this.gone) return; for (const c of code.cand) this.pc.addIceCandidate({ candidate: c.slice(2), sdpMid: '0', sdpMLineIndex: 0 }).catch(() => {}); }, 8000);
+      this.keep = setInterval(() => { if (!this.gone) this.add(code); }, 8000);
       return out;
     }
     accept(code) { return this.pc.setRemoteDescription({ type: 'answer', sdp: code.sdp }); }
@@ -253,11 +262,11 @@
     list() { return [...this.players.values()].sort((a, b) => a.id - b.id); }
     // ----- host: letting players in -----
     // an invitation for one player: { id, code }. It holds until it is used, or the session ends
-    // (from: who in the room it is for)
-    async invite(from) {
+    // (from: who in the room it is for; more: see Direct.gather)
+    async invite(from, more) {
       const id = 1 + Math.floor(Math.random() * 65534), d = new Direct(), q = { id, d, code: '', state: 'open', at: now(), from: from || '' };
       this.invites.set(id, q);
-      q.code = await d.offer(id); if (this.over) { d.down(); throw new Error('over'); }
+      q.code = await d.offer(id, more); if (this.over) { d.down(); throw new Error('over'); }
       this.await(q);
       return q;
     }
@@ -451,10 +460,10 @@
     }
     // ----- a guest -----
     // an invitation, answered: the code to send back
-    async answer(text) {
+    async answer(text, more) {
       const c = Codes.read(text); if (c.err) return { err: c.err }; if (c.kind !== 0) return { err: 'own' }; if (!c.same) return { err: 'version' };
       const d = new Direct(); if (this.link) this.link.close(); this.join(d);
-      try { return { code: await d.answer(c) }; } catch (e) { d.ondown = null; d.down(); this.link = null; return { err: 'cut' }; }
+      try { return { code: await d.answer(c, more) }; } catch (e) { d.ondown = null; d.down(); this.link = null; return { err: 'cut' }; }
     }
     join(d) {
       this.link = d; this.state = 'joining';
@@ -564,22 +573,22 @@
     // somebody at the door of the host's room: one connection each, so many at a time, so many a minute
     async asked(m, W) {
       const R = this.cloud, t = now(); if (this.over || !WHOM(m.from)) return;
-      if (m.t === 'answer') { const c = Codes.read(m.code), q = c.err ? null : this.invites.get(c.id); if (q && q.from === m.from) this.take(m.code); return; }
+      if (m.t === 'answer') { const c = Codes.read(m.code), q = c.err ? null : this.invites.get(c.id); if (q && q.from === m.from) { if (q.state === 'open') this.take(m.code); else if (!q.late && q.state === 'joining') { q.late = true; q.d.add(c); } } return; }
       if (m.t !== 'join' || R.asked.has(m.from)) return;
       R.tok = Math.min(10, R.tok + (t - R.tokT) / 3000); R.tokT = t; if (R.tok < 1) return; R.tok--; if (R.asked.size > 500) R.asked.clear(); R.asked.add(m.from);
       const no = why => W.send({ t: 'no', to: m.from, why }), wait = [...this.invites.values()].filter(q => q.from).length;
       if (this.state !== 'lobby') return no('racing'); if (this.players.size + wait >= CFG.MAX) return no('full');
-      const q = await this.invite(m.from).catch(() => null); if (q && !this.over) W.send({ t: 'offer', to: m.from, code: q.code });
+      const send = code => { if (!this.over) W.send({ t: 'offer', to: m.from, code }); }, q = await this.invite(m.from, send).catch(() => null); if (q) send(q.code);
     }
     // A guest's: ask, answer the offer that comes, and hang up as soon as the direct connection stands
     async enterRoom(code, wireOf) {
       this.state = 'joining'; this.code = code; let W = null; try { W = await wireOf(code, ''); } catch (e) { this.end({ none: 'noroom', full: 'full', racing: 'racing' }[e.why] || 'noserver'); return; }
       if (this.over) { W.close(); return; }
-      this.wire = W; const my = someOf(12, 'abcdefghijklmnopqrstuvwxyz0123456789'); let had = false;
+      this.wire = W; const my = someOf(12, 'abcdefghijklmnopqrstuvwxyz0123456789'); let had = false, id = 0, late = false;
       W.ondown = why => { this.wire = null; if (!had) this.end(why === 'none' ? 'noroom' : 'noserver'); };
       W.onmsg = async m => {
         if (this.over || m.to !== my && !(m.t === 'no' && m.to == null)) return;
-        if (m.t === 'no') { if (!had) this.end(m.why === 'racing' ? 'racing' : 'full'); } else if (m.t === 'offer' && !had) { had = true; const a = await this.answer(m.code); if (this.over) return; if (a.code) W.send({ t: 'answer', from: my, code: a.code }); else this.end(a.err === 'version' ? 'version' : 'failed'); }
+        if (m.t === 'no') { if (!had) this.end(m.why === 'racing' ? 'racing' : 'full'); } else if (m.t === 'offer' && had) { const c = Codes.read(m.code); if (!late && !c.err && c.kind === 0 && c.id === id && this.link && !this.link.up) { late = true; this.link.add(c); } } else if (m.t === 'offer') { had = true; id = Codes.read(m.code).id || 0; const say = code => W.send({ t: 'answer', from: my, code }), a = await this.answer(m.code, say); if (this.over) return; if (a.code) say(a.code); else this.end(a.err === 'version' ? 'version' : 'failed'); }
       };
       W.send({ t: 'join', from: my }); setTimeout(() => { if (this.state === 'joining' && !this.over) this.end('failed'); }, 25000);
     }
