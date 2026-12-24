@@ -38,3 +38,6 @@ html[data-ui=streak] body.np-loads:not(.compact) #scr-loading .ld-lap { translat
 body:not(.mobile) #np-race:is([data-ui=neon], [data-ui=silver]).load .np-wait { top: auto; bottom: calc(160 * var(--npx)); width: calc(900 * var(--npx)); display: grid; grid-template-columns: 1fr 1fr; column-gap: calc(12 * var(--npx)); } body:not(.mobile) #np-race:is([data-ui=neon], [data-ui=silver]).load .np-wait h3 { grid-column: 1 / -1; }
 html[data-ui=silver] body.np-loads:not(.compact) #scr-loading .ld-3d { scale: .76; transform-origin: 74.5% 9%; }
 body.mobile.np-loads #scr-loading .tg-pic .car { display: none; } /* (Tag: the players' list stands where the car is) */
+html[data-ui=silver] body.mobile.np-loads #scr-loading .ld-3d { translate: 0 -30px; } @media (orientation: landscape) { html[data-ui=silver] body.mobile.np-loads #scr-loading .ld-3d { visibility: hidden; } }
+/* Silver sideways: rematch, the lobby and leaving stay in sight under the results */
+@media (orientation: landscape) { html[data-ui=silver] body.compact #scr-results .menu-wrap:has(> .res-actions > :nth-child(3)) { padding-bottom: calc(64px + var(--safe-b, 0px)); } html[data-ui=silver] body.compact #scr-results .menu-wrap > .res-actions:has(> :nth-child(3)) { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; z-index: 30; } }
