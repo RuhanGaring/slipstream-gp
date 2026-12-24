@@ -11,8 +11,9 @@ const { spawn } = require('child_process'), os = require('os'), path = require('
 // it out when it is settled)
 const CHECKS = [
   ['code', 'names, load order, unused functions, sizes', 'codecheck.js', []],
-  ['setup', 'each car setup field does what it does on a real car', 'setuptest.js', [], false, [/base differs (brakeBias|camberF|camberR) |rear wing 25 to 5: top speed/, 'the balanced setup is not the default car: brakes 57 against 59 % to the front, camber -3.2 and -2 against -2.7 and -0.9 degrees; and less wing gains 2.4 km/h, not 4']],
+  ['setup', 'each car setup field does what it does on a real car', 'setuptest.js', []],
   ['flashback', 'a race put back is the race it was', 'fbtest.js', [], false, [/snapshot under 2 ms/, 'a time, which says something on an idle computer only']],
+  ['race', 'the same races come out the same twice', 'racehash.js', ['--twice'], true],
   ['physics', 'the car against real figures', 'physsuite.js', [], false, [/step cost/, 'a time, which says something on an idle computer only']],
   ['ghost', 'the time trial ghost stays on its lap', 'ghosttest.js', []],
   ['tunnel', 'the tunnel takes good laps and refuses broken ones', 'tunneltest.js', []],
