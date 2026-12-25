@@ -997,7 +997,10 @@ T.finish = () => {
       if (Math.abs(W.race.chequerT - H.chequerT) > 2e-4) wrong++;
       for (const c of W.race.cars) if (c.finished && !(H.cars[c.id].finished && Math.abs(H.cars[c.id].finishTime - c.finishTime) < 2e-4)) wrong++;
     });
-    say(!w.timeout && W && seen > 100 && !wrong && most > 0 && most < 6 && table(W.race) === table(H), 'finish', `watching from 1.5 s after the flag, ${most} of 6 home by then: ${wrong} wrong places or times in ${seen} pictures before the results, results ${W && table(W.race) === table(H) ? 'the same' : 'DIFFER'}`); }
+    say(!w.timeout && W && seen > 100 && !wrong && most > 0 && most < 6 && table(W.race) === table(H), 'finish', `watching from 1.5 s after the flag, ${most} of 6 home by then: ${wrong} wrong places or times in ${seen} pictures before the results, results ${W && table(W.race) === table(H) ? 'the same' : 'DIFFER'}`);
+    // (and the cars still on the road then: the laps they were spared are the same on every page, and add up to their time)
+    const shut = H.cars.filter(c => c.finished && c.lapTimes.some(l => !l.valid && l.secs[0] == null)), odd = []; for (const A of w.M.slice(1, 3)) for (const c of shut) { const q = A.race.cars[c.id].lapTimes; if (q.length !== c.lapTimes.length || q.some((l, i) => Math.abs(l.t - c.lapTimes[i].t) > 1.5e-3)) odd.push(`machine ${A.m}, car ${c.id}: ${q.map(l => l.t.toFixed(3))} for ${c.lapTimes.map(l => l.t.toFixed(3))}`); } for (const c of shut) { const sum = c.lapTimes.reduce((a, l) => a + l.t, 0); if (Math.abs(sum - c.finishTime) > 0.01) odd.push(`car ${c.id}: laps of ${sum.toFixed(3)} s, home after ${c.finishTime.toFixed(3)}`); }
+    say(shut.length > 0 && !odd.length, 'finish', `${shut.length} cars still on the road when the race was closed: ${odd.length ? odd.slice(0, 4).join('; ') : 'their last laps are the same on every page and add up to their time'}`); }
   for (let run = 0; run < N; run++) {
     const [p, q] = [[0, 1], [1, 0], [1, 2], [2, 0]][run % 4], ms = run % 5 === 4 ? 0 * rng() : 0.2 + 5.8 * rng(), v = 70 + 20 * rng(), d0 = 24 + rng() * 0.4, D = [0, 20, 60, 100, 150][Math.floor(rng() * 5)];
     const w = new World({ players: 3, field: 3, grid: [0, 1, 2], laps: 1, netSeed: run + 1, net: { D, J: D / 5, loss: D ? 0.03 : 0 } }), truth = [], step = [];
