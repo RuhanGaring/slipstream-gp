@@ -366,7 +366,7 @@
     let fault = null;
     if (Math.abs(ds) > 0.75 * a.spec.len && Math.abs(dd) < 1.7) fault = ds > 0 ? a : c;
     else {
-      const i = a.loc.i, lat = x => (x.vx * tr.nx[x.loc.i] + x.vy * tr.ny[x.loc.i]) * Math.sign(x === a ? dd : -dd);
+      const lat = x => (x.vx * tr.nx[x.loc.i] + x.vy * tr.ny[x.loc.i]) * Math.sign(x === a ? dd : -dd);
       const la = lat(a), lc = lat(c);
       if (Math.max(la, lc) > 0.6) fault = la > lc ? a : c;
     }
@@ -850,7 +850,7 @@
       const lo = !human && c.lo != null ? c.lo : -99, hi = !human && c.hi != null ? c.hi : 99, EV = envOf(tr, o, pr), same = !human && !stop; let e = y - off[i], p1 = same ? slopeOf(tr, o) : 0;
       for (let t = 1; t <= WN; t++) {
         const h = wT[t] - wT[t - 1], j = (i + Math.max(0, Math.round((s - g + v * h) / tr.ds))) % N, O = off[j], slow = tr.brk[j] || Math.abs(tr.line.kap[j]) > 1 / 500, aB = brakesAt(o, v, pr, j); len = o.spec.len / along(tr, j, y);
-        let cp = stop ? v : Math.min(EV[(j + Math.round(P.wayLead * v / tr.ds)) % N], slow ? pr[j] * kO : 99), tow = 1, w = v;
+        let cp = stop ? v : Math.min(EV[(j + Math.round(P.wayLead * v / tr.ds)) % N], slow ? pr[j] * kO : 99), w = v;
         if (!stop) { if (lo > O) cp *= laneK(tr, T, 0, lo, j); if (hi < O) cp *= laneK(tr, T, 1, hi, j); }
         const eT = stop ? e : human ? e * Math.max(0, 1 - h / 2) : U.clamp(U.clamp(O, lo, hi), -E.LL[j], E.RL[j]) - O;
         w = pull(v, cp, 1, h, aB); let own = false;
