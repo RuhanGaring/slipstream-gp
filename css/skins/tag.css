@@ -473,3 +473,7 @@ body:not(.compact) :where(#screens) .gx2 .gx-split { grid-template-columns: calc
   body:not(.compact) :where(#screens) .wk-trk { grid-template-columns: minmax(0, 1fr) calc(110 * var(--u)); } body:not(.compact) :where(#screens) .wk-trk canvas { width: calc(110 * var(--u)); } body:not(.compact) :where(#screens) .wk-nm { font-size: calc(27 * var(--u)); } body:not(.compact) .tg-setup .opt .v { font-stretch: 76%; } body:not(.compact) .tg-setup .weekend .btn.go { font-stretch: 100%; } body:not(.compact) :where(#screens) .wk-info .wk-grid { grid-template-columns: auto auto; justify-content: start; }
   body:not(.compact) :where(#screens) #scr-gen .foot { flex-wrap: wrap; align-content: center; gap: 2px 12px; white-space: nowrap; }
 }
+/* (calibrating: the words and the axis values keep clear of the drawn wheel and the pedals at the right) */
+body:not(.compact) #scr-wheelcal :is(.wc-s, .wc-live) { max-width: calc(100vw - var(--side) - 960 * var(--u)); }
+/* (the wheel page: the panel is low enough for Back to stand in view under it) */
+body:not(.compact) :where(#screens) .two.wh .opts { max-height: 70vh; } body:not(.compact) :where(#screens) .wh-dev:not(.none) { padding: calc(18 * var(--u)) calc(28 * var(--u)); } body:not(.compact) :where(#screens) .wh-steer { grid-template-columns: 76px 1fr auto; margin-top: calc(12 * var(--u)); } body:not(.compact) :where(#screens) .wh-steer .wh-l { grid-column: auto; } body:not(.compact) :where(#screens) .wh-ffb { margin-top: 8px; }
