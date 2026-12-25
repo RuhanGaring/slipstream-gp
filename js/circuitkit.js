@@ -256,9 +256,37 @@
       return h;
     };
   }
+  const REACH = 170;
+  // The samples that can lift, lower or carry the ground in a square: the least the banks may reach down to (lo) and the
+  // most they may rise to (hi) are set by one sample each, the road itself by the nearest
+  function decidingGround(tr, eS, half, cut, fill) {
+    const N = tr.N, { byTile, TILE_R } = F1.Tracks;
+    const seen = new Int32Array(N), away = new Float64Array(N), lowest = new Float64Array(N), highest = new Float64Array(N);
+    return byTile((x, y) => {
+      let n = 0, lo = -Infinity, hi = Infinity, nearest = Infinity;
+      tr.hash.near(x, y, REACH + TILE_R, i => {
+        const dx = x - tr.x[i], dy = y - tr.y[i], dist = Math.hypot(dx, dy);
+        if (dist > REACH + TILE_R) return;
+        const d = dx * tr.nx[i] + dy * tr.ny[i], ed = eS[d > 0 ? 1 : 0][i], road = tr.z[i] + tr.bank[i] * U.clamp(d, -ed, ed);
+        const a = Math.max(0, Math.abs(d) - ed), b = Math.max(0, Math.abs(dx * tr.tx[i] + dy * tr.ty[i]) - half);
+        const e = Math.sqrt(a * a + b * b), low = road - e * fill, high = road + e * cut;
+        const lean = Math.abs(tr.bank[i]), lowBy = (lean + fill) * TILE_R, highBy = (lean + cut) * TILE_R; // (the most each changes within the square)
+        seen[n] = i;
+        away[n] = dist;
+        highest[n] = low + lowBy;
+        lowest[n] = high - highBy;
+        n++;
+        if (dist < nearest) nearest = dist;
+        if (dist > REACH - TILE_R) return; // (out of reach of some points of the square)
+        lo = Math.max(lo, low - lowBy);
+        hi = Math.min(hi, high + highBy);
+      });
+      return seen.slice(0, n).filter((i, k) => highest[k] >= lo || lowest[k] <= hi || away[k] <= nearest + 2 * TILE_R);
+    });
+  }
+
   // The land cut and filled to meet the road: past the barriers it may rise by cut and fall by fill metres a metre
   // until it meets the land as it lay (the same banks as js/trackgen2.js groundFn builds).
-  const REACH = 170;
   function ground(tr, H, cut, fill, mounds) {
     const N = tr.N, edge = new Float64Array(N), B = tr.barrG || tr.barr;
     // (each side by its own barrier: inside a hairpin the wall is close, and the bank between its legs starts there; SG: a
@@ -290,18 +318,20 @@
       const e = Math.min(Math.abs(d) - B[sd][bi], free) - MD[sd][1][bi], w = MD[sd][2][bi], f = Math.min(7, w * 0.4);
       return e <= 0 || e >= w ? 0 : h * U.smooth(e / f) * U.smooth((w - e) / (w * 0.5));
     };
+    const deciding = decidingGround(tr, eS, half, cut, fill);
     const G0 = (x, y, info) => {
       const nat = H(x, y); let lo = -Infinity, hi = Infinity, el = 0, eh = 0, on = null, best = Infinity;
-      tr.hash.near(x, y, REACH, i => {
-        const dx = x - tr.x[i], dy = y - tr.y[i], dist = Math.hypot(dx, dy);
-        if (dist > REACH) return;
-        const d = dx * tr.nx[i] + dy * tr.ny[i], ed = eS[d > 0 ? 1 : 0][i], road = tr.z[i] + tr.bank[i] * U.clamp(d, -ed, ed);
+      const X = tr.x, Y = tr.y, NX = tr.nx, NY = tr.ny, TX = tr.tx, TY = tr.ty, Z = tr.z, BK = tr.bank;
+      for (const i of deciding(x, y)) {
+        const dx = x - X[i], dy = y - Y[i], dist = Math.hypot(dx, dy);
+        if (dist > REACH) continue;
+        const d = dx * NX[i] + dy * NY[i], ed = eS[d > 0 ? 1 : 0][i], road = Z[i] + BK[i] * U.clamp(d, -ed, ed);
         // (how far the point lies from this sample's strip across the road. A circle of that width instead let a deep run-off
         // up the hill lift the ground at a barrier 50 m before it: mounds through the rail)
-        const a = Math.max(0, Math.abs(d) - ed), b = Math.max(0, Math.abs(dx * tr.tx[i] + dy * tr.ty[i]) - half), e = Math.sqrt(a * a + b * b);
+        const a = Math.max(0, Math.abs(d) - ed), b = Math.max(0, Math.abs(dx * TX[i] + dy * TY[i]) - half), e = Math.sqrt(a * a + b * b);
         if (dist < best) { best = dist; on = a === 0 ? road : null; }
         if (road - e * fill > lo) { lo = road - e * fill; el = e; } if (road + e * cut < hi) { hi = road + e * cut; eh = e; }
-      });
+      }
       if (on != null) { if (info) info.road = true; return on; }
       // (two parts of the lap closer than their heights allow: from the one's level to the other's between them)
       if (lo > hi) { if (info) info.wall = lo - hi; return hi + (lo - hi) * (el + eh > 1e-6 ? eh / (el + eh) : 1); }
