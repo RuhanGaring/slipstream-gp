@@ -6,7 +6,10 @@
 'use strict';
 process.env.GEN2 = '1';
 global.window = global;
-const F1 = require('./load')(['util.js', 'tracks.js', 'car.js', 'setup.js', 'damage.js', 'softbody.js', 'raceline.js', 'lines.js', 'limits.js', 'data.js', 'ai.js', 'stewards.js', 'race.js']);
+const F1 = require('./load')([
+  'util.js', 'tracks.js', 'car.js', 'setup.js', 'damage.js', 'softbody.js', 'raceline.js', 'lines.js', 'limits.js', 'data.js',
+  'ai.js', 'stewards.js', 'race.js',
+]);
 const flat = require('./flat')(F1);
 const { Car, Setup, U } = F1;
 
@@ -83,7 +86,9 @@ function alongMost(reach, side, way) {
 
 // ---------- a lap at those limits ----------
 function circuit(id) {
-  const tr = F1.Race.create({ track: id, mode: 'sim', laps: 1, difficulty: 4, team: 2, driver: 0, grid: 1, field: 1, seed: 5, spectate: true, assists: {} }).track;
+  const tr = F1.Race.create({
+    track: id, mode: 'sim', laps: 1, difficulty: 4, team: 2, driver: 0, grid: 1, field: 1, seed: 5, spectate: true, assists: {},
+  }).track;
   const N = tr.N, line = tr.line, wrap = i => (i + N) % N;
   const at = i => [tr.x[i] + tr.nx[i] * line.off[i], tr.y[i] + tr.ny[i] * line.off[i]];
   const bend = [], step = [];
@@ -133,7 +138,10 @@ function lapTime(table, { bend, step }) {
 // ---------- a run of laps ----------
 // One car alone, tyres wearing. Gives the wear of the inner edge, front and rear, on the worse side of the car.
 function innerWear(id, setup, laps) {
-  const race = F1.Race.create({ track: id, mode: 'tt', laps: 9999, difficulty: 4, team: 0, driver: 0, seed: 7, field: 1, spectate: true, assists: {}, setup: Object.assign({}, Setup.BASE, setup) });
+  const race = F1.Race.create({
+    track: id, mode: 'tt', laps: 9999, difficulty: 4, team: 0, driver: 0, seed: 7, field: 1, spectate: true, assists: {},
+    setup: Object.assign({}, Setup.BASE, setup),
+  });
   race.autoPlayer = true;
   race.thinkOff = true;
   const car = race.player;
@@ -159,10 +167,11 @@ const rear = { more: limits({ camR: -2.2 }), less: limits({ camR: -0.7 }) };
 
 function checkNoStep(axle, field) {
   const TOUCH = 1e-6, SMALL = 1e-4; // (degrees, share: next to no change, so only a step could show)
+  const share = (a, b) => Math.abs(a / b - 1);
   let most = 0;
   for (const change of [-TOUCH, TOUCH]) {
     limits({ [field]: Setup.BASE[field] + change }).forEach((reach, i) => {
-      most = Math.max(most, Math.abs(sideMost(reach) / sideMost(base[i]) - 1), Math.abs(alongMost(reach, 0, -1) / alongMost(base[i], 0, -1) - 1));
+      most = Math.max(most, share(sideMost(reach), sideMost(base[i])), share(alongMost(reach, 0, -1), alongMost(base[i], 0, -1)));
     });
   }
   check(axle + ': no step at the car\'s own camber', most < SMALL, (most * 100).toFixed(3) + ' %');
@@ -175,7 +184,8 @@ function checkWays(name, axle, kmh, measure, more) {
 function checkLap(name, id, moreIsQuicker) {
   const course = circuit(id), own = lapTime(base, course);
   const more = lapTime(front.more, course) - own, less = lapTime(front.less, course) - own;
-  check(name, moreIsQuicker ? more < 0 && more < less : less < 0 && less < more, 'more negative ' + more.toFixed(3) + ' s, less ' + less.toFixed(3) + ' s');
+  const ok = moreIsQuicker ? more < 0 && more < less : less < 0 && less < more;
+  check(name, ok, 'more negative ' + more.toFixed(3) + ' s, less ' + less.toFixed(3) + ' s');
 }
 
 const oneAxle = Setup.apply(Car.SPEC, Object.assign({}, Setup.BASE, { camR: -2.2 }));
@@ -189,7 +199,8 @@ checkWays('rear, pull at 90: less', rear, 90, reach => alongMost(reach, 0, 1), f
 checkLap('fast circuit: more negative front is quicker', FAST_CIRCUIT, true);
 checkLap('stop and go circuit: less negative front is quicker', SLOW_CIRCUIT, false);
 const worn = innerWear('bahrain', {}, 6), wornMore = innerWear('bahrain', { camF: -3.5, camR: -2.2 }, 6);
-check('front inner edge after 6 laps: more worn', wornMore.front > worn.front * 1.1, worn.front.toFixed(3) + ' to ' + wornMore.front.toFixed(3));
-check('rear inner edge after 6 laps: more worn', wornMore.rear > worn.rear * 1.1, worn.rear.toFixed(3) + ' to ' + wornMore.rear.toFixed(3));
+const wear = axle => worn[axle].toFixed(3) + ' to ' + wornMore[axle].toFixed(3);
+check('front inner edge after 6 laps: more worn', wornMore.front > worn.front * 1.1, wear('front'));
+check('rear inner edge after 6 laps: more worn', wornMore.rear > worn.rear * 1.1, wear('rear'));
 console.log(bad ? bad + ' wrong' : 'all ok');
 process.exit(bad ? 1 : 0);

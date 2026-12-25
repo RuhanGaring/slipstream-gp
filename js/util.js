@@ -24,7 +24,14 @@
   U.expDamp = (v, target, k, dt) => target + (v - target) * Math.exp(-k * dt);
 
   // a point in a closed outline Q of [x, y]
-  U.inside = (Q, x, y) => { let c = false; for (let i = 0, j = Q.length - 1; i < Q.length; j = i++) if ((Q[i][1] > y) !== (Q[j][1] > y) && x < (Q[j][0] - Q[i][0]) * (y - Q[i][1]) / (Q[j][1] - Q[i][1]) + Q[i][0]) c = !c; return c; };
+  U.inside = (Q, x, y) => {
+    let c = false;
+    for (let i = 0, j = Q.length - 1; i < Q.length; j = i++) {
+      const a = Q[i], b = Q[j];
+      if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
+    }
+    return c;
+  };
   // text that goes into HTML
   U.esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 

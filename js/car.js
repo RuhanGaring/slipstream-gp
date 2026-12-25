@@ -1692,9 +1692,10 @@
       const tanA0 = Math.tan(U.clamp(w.alpha, -1.3, 1.3));
       // Camber, the overhaul's: what matters is the wheel's lean against the way its side force pushes (the
       // reference tyre's DCAMBER grip and CAMBER_GAIN thrust are both taken that way).
-      // dirF: the side force's direction from the slip, full at a quarter of the peak slip. A wheel leaning into its force (the loaded outside one, its top toward the corner) gets
-      // camberGrip's gain; the inside wheel, leaning away, gets the loss for the other side, where before every
-      // wheel got the gain of its lean toward the car. On a straight (no side force) the lean gives nothing.
+      // dirF: the side force's direction from the slip, full at a quarter of the peak slip. A wheel leaning into
+      // its force (the loaded outside one, its top toward the corner) gets camberGrip's gain; the inside wheel,
+      // leaning away, gets the loss for the other side, where before every wheel got the gain of its lean toward
+      // the car. On a straight (no side force) the lean gives nothing.
       // The camber thrust is inside the slip curve, as an equivalent slip angle (the thrust over the cornering
       // stiffness): it shares the tyre's grip with the slip, and moves the peak to a smaller slip angle on the
       // side the wheel leans (it was a separate force, faded by hand to nothing at the peak). Faded in over the
