@@ -67,8 +67,10 @@ roof light bar and lettering.
 ## Models
 
 - Driver's arms and gloves: the MakeHuman base mesh with its default skeleton and skin weights
-  (https://github.com/makehumancommunity/makehuman), CC0 1.0. The right arm is cut out, its fingers
-  posed round a grip, and a suit sleeve and glove added by tools/assets_arm.py.
+  (https://github.com/makehumancommunity/makehuman), CC0 1.0. The right arm is cut out, dressed in a glove
+  with a long cuff and a suit sleeve, and closed on each car's own grips off line. Its two
+  pictures (assets/glove_n_1024.webp, assets/glove_m_1024.webp) are painted by formula;
+  the team words and numbers on them are the game's own, set in Titillium Web (see Libraries).
 
 ## Libraries
 
@@ -79,4 +81,4 @@ Titillium Web is licensed under the SIL Open Font License 1.1 (Accademia di Bell
 
 The interface designs in css/skins use Encode Sans, Saira, Archivo, Barlow, Barlow Semi Condensed and Exo 2, all under the SIL Open Font License 1.1, taken from the Fontsource packages (5.3.1). The files and their licences are in assets/fonts/ui.
 
-- Driver suit and glove cloth relief: ambientCG Fabric066, Fabric061, Leather039 (CC0), https://ambientcg.com
+- Driver suit cloth relief, and the glove's fine knit: ambientCG Fabric066, Fabric061, Leather039 (CC0), https://ambientcg.com
