@@ -651,23 +651,62 @@
   // says how many more there are.
   function ends(scr, list, rows = list.children, top = 0, bottom = 0, kind = '') {
     if (typeof IntersectionObserver === 'undefined' || doc.body.classList.contains('compact')) return;
-    const m = h('div', 'more ' + kind, `<span>${icon('aup')}<b></b></span><span>${icon('adown')}<b></b></span>`), [u, d] = m.children, out = new Map(), px = v => (typeof v === 'function' ? Math.round(v()) : v); list.after(m);
-    let io = null, ro = null, at = '';
-    const see = E => {
-      if (!list.isConnected) { io.disconnect(); if (ro) ro.disconnect(); return; }
-      for (const e of E) { const cut = e.intersectionRatio < 0.97 && e.boundingClientRect.height > 0; e.target.classList.toggle('cutoff', cut); if (cut) out.set(e.target, e.boundingClientRect.top > e.rootBounds.top + e.rootBounds.height / 2 ? 1 : -1); else out.delete(e.target); }
-      for (const x of list.querySelectorAll('.sec')) { const n = x.nextElementSibling; x.classList.toggle('cutoff', out.has(x) || !!n && out.has(n)); } // (no heading without its first row)
-      let a = 0, b = 0; for (const [e, s] of out) if (!e.classList.contains('sec')) { if (s < 0) a++; else b++; }
-      u.classList.toggle('on', a > 0); d.classList.toggle('on', b > 0); u.lastChild.textContent = a + ' more'; d.lastChild.textContent = b + ' more';
+    const FULL = 0.97; // a row this far in view counts as whole
+    const line = h('div', 'more ' + kind, `<span>${icon('aup')}<b></b></span><span>${icon('adown')}<b></b></span>`);
+    const [above, below] = line.children;
+    const cut = new Set(); // the rows that do not fit entirely
+    const isHeading = e => e.classList.contains('sec');
+    const inPx = v => (typeof v === 'function' ? Math.round(v()) : v);
+    let rowsInView = null;
+    let resized = null;
+    let margin = '';
+    list.after(line);
+
+    const say = (side, n) => {
+      side.classList.toggle('on', n > 0);
+      side.lastChild.textContent = n + ' more';
     };
-    // (as far to the sides as may be: a table wider than a small window had every row of it count as cut. The heading and
-    // the button over the list have another height in another window: measured once, the first row went blank after a resize)
+    // The side is looked up afresh each time: a jump to the end carries rows from below to above without ever showing
+    // them, and the observer reports nothing for those.
+    const count = () => {
+      const box = list.getBoundingClientRect();
+      const middle = box.top + box.height / 2;
+      const hidden = [...cut].filter(e => !isHeading(e));
+      const over = hidden.filter(e => e.getBoundingClientRect().top < middle).length;
+      say(above, over);
+      say(below, hidden.length - over);
+    };
+    const seen = entries => {
+      if (!list.isConnected) {
+        rowsInView.disconnect();
+        if (resized) resized.disconnect();
+        return;
+      }
+      for (const { target, intersectionRatio, boundingClientRect } of entries) {
+        if (intersectionRatio < FULL && boundingClientRect.height > 0) cut.add(target);
+        else cut.delete(target);
+        target.classList.toggle('cutoff', cut.has(target));
+      }
+      for (const e of list.querySelectorAll('.sec')) e.classList.toggle('cutoff', cut.has(e) || cut.has(e.nextElementSibling)); // no heading without its first row
+      count();
+    };
+    // The heading and the button over the list have another height in another window: measured only once, the first row
+    // went blank after a resize. To the sides there is no limit: in a small window a wide table had every row cut.
     const watch = () => {
-      const now = `-${px(top)}px 5000px -${px(bottom)}px 5000px`; if (now === at) return; at = now;
-      if (io) io.disconnect(); out.clear(); io = new IntersectionObserver(see, { root: list, rootMargin: now, threshold: [0, 0.5, 0.97, 1] });
-      for (const x of rows) io.observe(x);
+      const now = `-${inPx(top)}px 5000px -${inPx(bottom)}px 5000px`;
+      if (now === margin) return;
+      margin = now;
+      if (rowsInView) rowsInView.disconnect();
+      cut.clear();
+      rowsInView = new IntersectionObserver(seen, { root: list, rootMargin: margin, threshold: [0, 0.5, FULL, 1] });
+      for (const e of rows) rowsInView.observe(e);
     };
-    watch(); if ((typeof top === 'function' || typeof bottom === 'function') && typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(watch); ro.observe(list); }
+    watch();
+    const changes = typeof top === 'function' || typeof bottom === 'function';
+    if (changes && typeof ResizeObserver !== 'undefined') {
+      resized = new ResizeObserver(watch);
+      resized.observe(list);
+    }
   }
 
   // the same for a table, under its heading

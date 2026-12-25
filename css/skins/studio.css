@@ -159,7 +159,13 @@ html body:not(.compact) #screens .strip:has(.cell:nth-child(5)) .cell { padding-
 #screens .page.flip { grid-template-columns: minmax(0, 1fr) 96rem; } #screens .page.mapd { grid-template-columns: 76rem minmax(0, 1fr); }
 #screens .desk { align-self: start; max-height: 100%; min-height: 0; display: flex; flex-direction: column; }
 /* (a list longer than the page: it ends on a whole row, and a line under it says how many more there are) */
-#screens .whole { overflow-y: auto; scroll-snap-type: y mandatory; scroll-padding: 5.2rem 0 0; } #screens #scr-setup .whole { scroll-snap-type: none; } /* (its rows differ in height: snapping hid the one in focus) */ #screens .whole :is(.opt:not(.sec), .in-list, .btn, .li, .gx-style, .gx-card, tr) { scroll-snap-align: start; } #screens .whole:is(.gx-grid, .gx-rail, .pf-tro, .pf-tbl) { scroll-padding: 0; } #screens .pf-tro.whole > div { scroll-snap-align: start; }
+#screens .whole { overflow-y: auto; }
+#screens .whole :is(.opt:not(.sec), .in-list, .btn, .li, .gx-style, .gx-card, tr), #screens .pf-tro.whole > div { scroll-snap-align: start; }
+/* only rows of one height may snap: a list of settings mixes headings and rows, and snapping pushed the row in focus under the line */
+#screens .whole:is(.gx-grid, .gx-rail, .pf-tro, .pf-tbl) { scroll-snap-type: y mandatory; }
+/* going up, a row stops low enough for the heading over it; the heading itself goes to the very top */
+#screens .whole.opts { scroll-padding-top: 5.2rem; }
+#screens .whole.opts .opt.sec { scroll-margin-top: -5.2rem; }
 #screens .below { flex: none; display: flex; align-items: center; justify-content: space-between; height: 4rem; padding: 0 1.4rem 0 2rem; background: var(--panel-2); font-size: max(1.6rem, 12px); font-weight: 600; color: var(--ink-2); cursor: pointer; } #screens .below:hover { color: #fff; } #screens .below svg { width: 2rem; height: 2rem; display: block; stroke-width: 2.6; } #screens .holds { display: flex; flex-direction: column; align-self: start; max-height: 100%; min-height: 0; }
 #screens .desk .opts { width: auto; max-width: none; max-height: none; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(201, 214, 242, .4) transparent; display: block; }
 #screens .side { align-self: end; min-width: 0; display: flex; flex-direction: column; gap: .8rem; max-height: 100%; }
@@ -479,3 +485,54 @@ body > .tl :is(.tl-chip, .tl-x, .tl-btn):focus-visible { outline: 2px solid #fff
 .compact #screens .th-card .bar { flex-direction: column; align-items: flex-start; justify-content: center; gap: .2rem; min-height: 5.6rem; padding: .6rem 1.2rem; line-height: 1.2; } .compact #screens .th-nm { font-size: 1.7rem; } .compact #screens .th-is { font-size: max(1.4rem, 12px); } .compact #screens .th-is:has(.th-st:empty) { display: none; }
 @media (orientation: landscape) { .compact #screens .kd { display: none; } }
 @media (orientation: landscape) { .compact #screens .th-row { grid-template-columns: repeat(6, minmax(0, 1fr)); } .compact #screens .th-row > :nth-child(n) { border-top: 0; border-left: 1px solid var(--line); } .compact #screens .th-row > :first-child { border-left: 0; } .compact #screens .th-h { height: 3.6rem; padding: 0 1.2rem; font-size: 1.6rem; } .compact #screens .th-say span { font-size: max(1.4rem, 12px); line-height: 1.25; } .compact #screens .th-nm { font-size: 1.5rem; } .compact #screens .th-card .bar { min-height: 4.8rem; padding: .4rem 1rem; } }
+
+/* ---------- a narrow window: from about 1160 px down the letters stop shrinking, so the margins and columns give way ---------- */
+@media (max-width: 1160px) {
+  body:not(.compact) {
+    --side: 4.8rem;
+
+    /* the top line: less air, and only the last word of where one is */
+    & #screens .steps li { padding: 0 .8rem; }
+    & #screens .tabs.small .tab { padding: 0 .5rem; }
+    & #screens .hdr .sofar { padding: 0 1rem; gap: .8rem; }
+    & #screens .hdr .sofar:has(> span:nth-child(3)), & #scr-driver .hdr .sofar:has(> span:nth-child(2)) {
+      & > span:first-child { display: none; }
+      & > span:nth-child(2) { padding-left: 0; border-left: 0; margin-left: 0; }
+    }
+    & #screens .top .adv-now { font-size: 0; }
+    & #screens .top .adv-now b { margin: 0; font-size: max(1.7rem, 12px); }
+
+    /* the home strip: the daily race over the others */
+    html & #screens .strip:has(.cell:nth-child(5)) {
+      flex-wrap: wrap;
+      & .cell.day { flex-basis: 100%; border-bottom: 1px solid var(--line); }
+      & .cell.day canvas { height: 10rem; }
+      & .cell.day + .cell { border-left: 0; }
+    }
+
+    /* the circuits, the teams and the themes: the name before its flag, rating or word */
+    & #screens :is(.plot, .tr-row) .bar { padding-inline: .8rem; }
+    & #screens :is(.plot .bar .flg, .tr-row .bar b, .th-card.use .th-st) { display: none; }
+    & #screens .plot .bar b { white-space: normal; line-height: 1.15; }
+
+    /* what the race will be, and the car setup */
+    & :is(#scr-setup, #scr-carsetup) .page { grid-template-columns: 78rem minmax(0, 1fr); }
+    & #screens .wk-info:not(.cs *) {
+      &:has(> canvas) { grid-template-columns: 14rem minmax(0, 1fr); column-gap: 1.6rem; }
+      & > canvas { width: 14rem; }
+      & dl:has(div:nth-child(7)) { grid-template-columns: minmax(0, 1fr); gap: .2rem; }
+    }
+    & #screens .cs .wk-grid {
+      grid-template-columns: 1fr 1fr;
+      & div { padding: .8rem .4rem .8rem 1.6rem; }
+      & div:nth-child(odd) { border-left: 0; padding-left: 2.4rem; }
+    }
+
+    /* the generator: name and figures one under the other */
+    & #screens .gx-stage { grid-template-columns: minmax(0, 1fr); gap: 1.6rem 0; }
+
+    /* the gamepad: its buttons in one column */
+    & #screens .pads .ctls-g { grid-template-columns: minmax(0, 1fr); }
+    & #screens .pads .ctl { border-left: 0; min-height: 3.8rem; }
+  }
+}
