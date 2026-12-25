@@ -657,3 +657,7 @@ body.compact #scr-themes .ac.back { display: none; }
 }
 /* (a trophy won stands under it all: the lines above it move together, so that it stays over the tiles) */
 @media (max-height: 863px) { body:not(.compact) :where(#screens) .fin .say:has(.won) .say-l li { padding: .15rem 0; } body:not(.compact) :where(#screens) .fin .say:has(.won) .pod3 li { height: 1.875rem; } }
+/* (the controls: three lists as wide as their words need, all rows in view; in a narrow window the pad's list stands under the keyboard's) */
+body:not(.compact) #scr-controls .say { width: calc(35vw - var(--side)); } body:not(.compact) #scr-controls .rows.rd { left: 36vw; grid-template-columns: auto auto auto; justify-content: space-between; gap: 0 1.5rem; } body:not(.compact) #scr-controls .ctl { font-stretch: 84%; gap: .75rem; }
+@media (max-aspect-ratio: 3/2) { body:not(.compact) #scr-controls .rows.rd:not(:has(section:nth-child(4))) { grid-template-columns: 1.1fr 1fr; grid-template-rows: auto 1fr; } body:not(.compact) #scr-controls .rd:not(:has(section:nth-child(4))) section:nth-child(2) { grid-column: 2; grid-row: 1 / span 2; } body:not(.compact) #scr-controls .rd:has(section:nth-child(4)) { grid-template-columns: 1fr 1fr; gap: 1rem 1.5rem; } }
+@media (max-height: 863px) { body:not(.compact) #scr-controls .ctl { height: 2.125rem; } }
