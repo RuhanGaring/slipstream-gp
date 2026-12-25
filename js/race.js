@@ -1589,7 +1589,7 @@
   // one step of its driving; gapL: metres back to the leader, or null
   function scDrive(race, dt, gapL) {
     const tr = race.track, sc = race.sc, W = scWay(tr), Q = W.lane, wet = race.wet > 0.3 ? 1 : 0, grip = wet ? SC_WET : 1, G = W.lap[wet], L = tr.L;
-    let vt, slide = 0;
+    let vt;
     if (sc.leg === 'lead') {
       const f = (((sc.dist % L) + L) % L) / tr.ds, i = Math.floor(f) % tr.N, j = (i + 1) % tr.N, t = f - Math.floor(f);
       vt = G.v[i] + (G.v[j] - G.v[i]) * t;
@@ -1737,7 +1737,7 @@
   }
   // the speed each car behind the safety car may do (ahead: it is out in front of the leader)
   function scCaps(race, ahead) {
-    const sc = race.sc, tr = race.track;
+    const sc = race.sc;
     if (ahead == null) ahead = !sc.gone && sc.leg !== 'wait' && sc.leg !== 'in';
     // speed caps down the queue
     race.cars.forEach(c => { c.scCap = null; });

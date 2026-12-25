@@ -399,7 +399,7 @@
   // lap; wide: 1 larger fields further out, to the margin's end; hedge: the share of the cuts with a hedge on them; slope: rise over run past which
   // the land is left alone; a crop '-' leaves rough ground }
   function farmland(tr, F, seed) {
-    const r = U.rng(seed), a = (F.a || 0) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), M = F.margin || 620, K = Object.entries(F.kinds || { wheat: 3, green: 3, barley: 2, plough: 1, hay: 1 }), sum = K.reduce((s, k) => s + k[1], 0), leaves = [], hedges = [], tracks = [];
+    const r = U.rng(seed), a = (F.a || 0) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), M = F.margin || 620, K = Object.entries(F.kinds || { wheat: 3, green: 3, barley: 2, plough: 1, hay: 1 }), sum = K.reduce((s, k) => s + k[1], 0), leaves = [], hedges = [];
     let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; for (let i = 0; i < tr.N; i += 4) { const u = tr.x[i] * ca + tr.y[i] * sa, v = -tr.x[i] * sa + tr.y[i] * ca; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
     const at = (u, v) => [u * ca - v * sa, u * sa + v * ca], area = Q => { let s = 0; for (let i = 0, j = Q.length - 1; i < Q.length; j = i++) s += Q[j][0] * Q[i][1] - Q[i][0] * Q[j][1]; return Math.abs(s) / 2; };
     const cut = (Q, px, py, nx, ny) => { const A = [], B = [], H = []; for (let i = 0; i < Q.length; i++) { const p = Q[i], q = Q[(i + 1) % Q.length], d = (p[0] - px) * nx + (p[1] - py) * ny, e = (q[0] - px) * nx + (q[1] - py) * ny; (d >= 0 ? A : B).push(p); if (d >= 0 !== e >= 0) { const t = d / (d - e), h = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; A.push(h); B.push(h); H.push(h); } } return [A, B, H]; };

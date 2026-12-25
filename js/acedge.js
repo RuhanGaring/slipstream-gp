@@ -227,7 +227,7 @@
   // want: about how far out it should be (the other side's line and the road's usual width), where that is known. Too near counts for more
   // than too far: a line across the road, a pit lane's, would have cars off the track that are on it
   function follow(cand, O, sg, N, want) {
-    const G = 14, M = 2 * N, score = [], from = [], best = []; let bs = -1e9, bp = null; const old = [];
+    const G = 14, M = 2 * N, score = [], from = []; let bs = -1e9, bp = null;
     for (let i = 0; i < M; i++) {
       const C1 = cand[i % N], s = new Float64Array(C1.length), f = new Array(C1.length).fill(null);
       if (i >= G) { const j = i - G; for (let c = 0; c < score[j].length; c++) if (score[j][c] > bs) { bs = score[j][c]; bp = [j, c]; } }
