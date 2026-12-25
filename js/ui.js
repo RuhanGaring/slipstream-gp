@@ -1940,13 +1940,13 @@
       if (sec) { col.appendChild(h('div', 'opt sec', sec)); sec = null; }
       col.appendChild(row.el); items.push(row);
     });
-    const pre = h('div', 'opt sec', 'PRESET  ' + '<b class="adv-pre"></b>');
+    const pre = h('div', 'opt sec', 'PRESET  ' + '<b class="adv-pre"></b>'), preName = pre.querySelector('.adv-pre'); // (kept here: a theme may put it elsewhere)
     c1.insertBefore(pre, c1.firstChild);
     const ap = applyButton(c2, items, () => touched());
     const back = h('div', 'btn', '<span>BACK</span><span class="arrow">&#8592;</span>');
     c2.appendChild(back);
     items.push({ el: back, activate: () => doBack() });
-    function touched() { items.forEach(i => i.render && i.render()); pre.querySelector('.adv-pre').textContent = gx.preset.toUpperCase(); ap.update(); }
+    function touched() { items.forEach(i => i.render && i.render()); preName.textContent = gx.preset.toUpperCase(); ap.update(); }
     touched();
     const two = h('div', 'two adv');
     c1.style.maxWidth = c2.style.maxWidth = '';

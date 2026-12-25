@@ -353,6 +353,9 @@
   // holds it takes the new copy, and the old upload is freed with its source
   function apply(t, val, file) {
     const T = G.THREE;
+    // the plain upload goes at once: three.js forgets it together with its source, and it would hold its video memory
+    // until the browser happens to collect garbage
+    if (t.version > 0) t.dispose();
     const mips = val.levels.map(l => ({ data: new Uint8Array(l.data), width: l.w, height: l.h }));
     t.source = new T.Source({ width: val.w, height: val.h });
     t.mipmaps = mips;
@@ -423,9 +426,10 @@
   }
   // the cache was emptied: encode again from the WebP
   async function again(file) {
-    const b = G.F1.CarModels && G.F1.CarModels.texBlob && await G.F1.CarModels.texBlob(file);
+    // (a car's picture from the cars' folder; the trees' two are named with their whole path. A map of normals is not a colour)
+    const b = /^assets\//.test(file) ? new Blob([await G.F1.Offline.get(file)], { type: 'image/webp' }) : G.F1.CarModels && G.F1.CarModels.texBlob && await G.F1.CarModels.texBlob(file);
     if (!b) return null;
-    const val = await encode(b, true); api2.reencoded++;
+    const val = await encode(b, !/^assets\/.*_n\.webp$/.test(file)); api2.reencoded++;
     store(file, { w: val.w, h: val.h, levels: val.levels });
     return val;
   }

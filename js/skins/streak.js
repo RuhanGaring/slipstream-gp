@@ -651,20 +651,27 @@
   // says how many more there are.
   function ends(scr, list, rows = list.children, top = 0, bottom = 0, kind = '') {
     if (typeof IntersectionObserver === 'undefined' || doc.body.classList.contains('compact')) return;
-    const m = h('div', 'more ' + kind, `<span>${icon('aup')}<b></b></span><span>${icon('adown')}<b></b></span>`), [u, d] = m.children, out = new Map(); list.after(m);
-    const io = new IntersectionObserver(E => {
-      if (!list.isConnected) { io.disconnect(); return; }
+    const m = h('div', 'more ' + kind, `<span>${icon('aup')}<b></b></span><span>${icon('adown')}<b></b></span>`), [u, d] = m.children, out = new Map(), px = v => (typeof v === 'function' ? Math.round(v()) : v); list.after(m);
+    let io = null, ro = null, at = '';
+    const see = E => {
+      if (!list.isConnected) { io.disconnect(); if (ro) ro.disconnect(); return; }
       for (const e of E) { const cut = e.intersectionRatio < 0.97 && e.boundingClientRect.height > 0; e.target.classList.toggle('cutoff', cut); if (cut) out.set(e.target, e.boundingClientRect.top > e.rootBounds.top + e.rootBounds.height / 2 ? 1 : -1); else out.delete(e.target); }
       for (const x of list.querySelectorAll('.sec')) { const n = x.nextElementSibling; x.classList.toggle('cutoff', out.has(x) || !!n && out.has(n)); } // (no heading without its first row)
       let a = 0, b = 0; for (const [e, s] of out) if (!e.classList.contains('sec')) { if (s < 0) a++; else b++; }
       u.classList.toggle('on', a > 0); d.classList.toggle('on', b > 0); u.lastChild.textContent = a + ' more'; d.lastChild.textContent = b + ' more';
-    // (as far to the sides as may be: a table wider than a small window had every row of it count as cut)
-    }, { root: list, rootMargin: `-${top}px 5000px -${bottom}px 5000px`, threshold: [0, 0.5, 0.97, 1] });
-    for (const x of rows) io.observe(x);
+    };
+    // (as far to the sides as may be: a table wider than a small window had every row of it count as cut. The heading and
+    // the button over the list have another height in another window: measured once, the first row went blank after a resize)
+    const watch = () => {
+      const now = `-${px(top)}px 5000px -${px(bottom)}px 5000px`; if (now === at) return; at = now;
+      if (io) io.disconnect(); out.clear(); io = new IntersectionObserver(see, { root: list, rootMargin: now, threshold: [0, 0.5, 0.97, 1] });
+      for (const x of rows) io.observe(x);
+    };
+    watch(); if ((typeof top === 'function' || typeof bottom === 'function') && typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(watch); ro.observe(list); }
   }
 
   // the same for a table, under its heading
-  function rowsEnd(scr) { const t = q(scr.el, '.res-scroll'), hd = t && q(t, 'thead, tr'); if (t) t.style.setProperty('--n', qa(t, 'tr').length - 1); if (t) raf(() => ends(scr, t, qa(t, 'tr').filter(x => !q(x, 'th')), hd ? Math.round(hd.getBoundingClientRect().height) : 0, 0, 'tb')); }
+  function rowsEnd(scr) { const t = q(scr.el, '.res-scroll'), hd = t && q(t, 'thead, tr'); if (t) t.style.setProperty('--n', qa(t, 'tr').length - 1); if (t) raf(() => ends(scr, t, qa(t, 'tr').filter(x => !q(x, 'th')), hd ? () => hd.getBoundingClientRect().height : 0, 0, 'tb')); }
 
   // ---------- the places a circuit can be made in ----------
   // Two night cities as long exposures, every other place as its lap in white on its own dark ground.
@@ -788,7 +795,7 @@
     wheelmap(scr) { const b = qa(scr.el, '.opts .btn'); if (b.length && !doc.body.classList.contains('compact')) { const a = h('div', 'acts'); b.forEach(x => a.appendChild(x)); scr.el.appendChild(a); } },
     wheelcal(scr) { for (const x of qa(scr.el, '.wc-steps span')) x.textContent = calm(x.textContent); },
     profile(scr) {
-      raf(() => { const a = q(scr.el, '.pf-tbl'), b = q(scr.el, '.pf-tro'); if (a) { const hd = q(a, 'tr'); ends(scr, a, qa(a, 'tr').filter(x => !q(x, 'th')), hd ? Math.round(hd.getBoundingClientRect().height) : 0, 0, 'pl'); } if (b) ends(scr, b, b.children, 0, 0, 'pr'); });
+      raf(() => { const a = q(scr.el, '.pf-tbl'), b = q(scr.el, '.pf-tro'); if (a) { const hd = q(a, 'tr'); ends(scr, a, qa(a, 'tr').filter(x => !q(x, 'th')), hd ? () => hd.getBoundingClientRect().height : 0, 0, 'pl'); } if (b) ends(scr, b, b.children, 0, 0, 'pr'); });
       scr.el.classList.add('sheet'); foldButtons(scr);
       for (const x of qa(scr.el, 'table.res th')) x.textContent = calm(x.textContent);
       for (const x of qa(scr.el, 'table.res td')) if (x.textContent === '-') x.className = 'nil';
@@ -845,8 +852,8 @@
       for (const x of qa(el, '.li > .sub:last-child')) if (x.textContent) x.className = 'key';
       // (RACE THIS CIRCUIT stays in its place under the choices, however many there are)
       const rail = q(el, '.gx-rail'), race = q(rail, '.gx-go'); for (const o of qa(rail, '.opt')) if (o.children[2]) { o.classList.add('haslk'); o.children[2].classList.add('lk'); }
-      if (q(rail, '.gx-pic,.gx-lock') || rail.classList.contains('gx-more')) { genPlaces(rail); if (race) raf(() => ends(scr, rail, [...rail.children].filter(x => x !== race && !x.classList.contains('gx-about')), 0, Math.round(race.getBoundingClientRect().height * 1.42), 'gn')); return; }
-      if (race) raf(() => ends(scr, rail, [...rail.children].filter(x => x !== race), 0, Math.round(race.getBoundingClientRect().height * 1.52), 'gn'));
+      if (q(rail, '.gx-pic,.gx-lock') || rail.classList.contains('gx-more')) { genPlaces(rail); if (race) raf(() => ends(scr, rail, [...rail.children].filter(x => x !== race && !x.classList.contains('gx-about')), 0, () => race.getBoundingClientRect().height * 1.42, 'gn')); return; }
+      if (race) raf(() => ends(scr, rail, [...rail.children].filter(x => x !== race), 0, () => race.getBoundingClientRect().height * 1.52, 'gn'));
     },
     genSaved(scr) {
       const el = scr.el; el.classList.add('sgen');
