@@ -136,6 +136,8 @@
   // theme's own.
   const use = k => change(k = known(k) ? k : null, hudFor(k)).then(ok => { if (ok && !TEST) { write('slip_ui', k === DEFAULT ? null : k || 'none'); S.wanted = k; } return ok; });
   function hudUse(k) {
+    // (only when a change under way is through: it goes with the theme that is on then, not with the one before)
+    if (busy) return busy.then(() => hudUse(k));
     const was = pick; pick = known(k) ? k : null;
     return change(id, hudFor(id)).then(ok => { if (!ok) pick = was; else if (!TEST) write('slip_hud', pick); return ok; });
   }
