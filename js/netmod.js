@@ -124,7 +124,7 @@
   let timer = 0; function tick() { const ses = Net.session; if (!open(ses)) { clearInterval(timer); timer = 0; return; } tell(ses); hear(ses); }
 
   // ---------- reports ----------
-  let many = 0; const sent = new Map(), WORDS = { again: 'You have already reported this player in this race.', many: 'You have sent as many reports as one can in a day.', busy: 'Too many at once. Try again in a minute.', self: 'You cannot report yourself.', room: 'This player cannot be reported any more.', down: 'The report did not get through. Try again in a minute.' };
+  let many = 0; const WORDS = { again: 'You have already reported this player in this race.', many: 'You have sent as many reports as one can in a day.', busy: 'Too many at once. Try again in a minute.', self: 'You cannot report yourself.', room: 'This player cannot be reported any more.', down: 'The report did not get through. Try again in a minute.' };
   // (who: a player's number in the session, or the handle from people() for somebody who has left)
   const tagOf = (ses, who) => (typeof who === 'string' ? (of(ses).last.has(who) ? who : '') : of(ses).tags.get(who) || '');
   function can(ses, who) { if (!open(ses)) return 'private'; const tag = tagOf(ses, who); if (!tag || !mine(ses)) return 'unknown'; if (tag === mine(ses)) return 'self'; if (of(ses).done.has(tag)) return 'done'; return many > Date.now() ? 'many' : ''; }

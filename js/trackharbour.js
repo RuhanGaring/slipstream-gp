@@ -127,7 +127,7 @@
     }
     const down = []; let q = E, hd = phi + 180;
     for (let i = turns.length - 1; i >= 0; i--) {
-      const t = turns[i], sg = Math.sign(t.t), a = Math.abs(t.t);
+      const t = turns[i], a = Math.abs(t.t);
       if (a > 130) { // (its two points, the one it leaves by first)
         const cap = 2.32 * t.R0 * Math.tan(a / 4 * RAD), mid = hd + t.t / 2, p2 = q, p1 = go(p2, mid + 180, cap);
         down.push({ name: t.name + 'b', p: p2, second: 1 }, { name: t.name, p: p1, shape: r() < 0.5 ? [t.R0, t.R0 * R(1.05, 1.35)] : t.R0, pair: 1 }); q = p1;
@@ -251,9 +251,9 @@
   // where the shore runs: along the sea road, a promenade's width off, then out round the rock at the town's end and
   // away along the open coast at the other
   function shoreOf(F, tr, r, xf, rev) {
-    const R = (a, b) => a + (b - a) * r(), P = F.P, N = tr.N, idx = f => Math.round(((f % 1) + 1) % 1 * N) % N, L = tr.L;
+    const R = (a, b) => a + (b - a) * r(), P = F.P, N = tr.N, idx = f => Math.round(((f % 1) + 1) % 1 * N) % N;
     const nE = F.nm('E'), nR = F.nm('Ra'), i0 = idx(nE.apex), i1 = idx(nR.apex), step = rev ? -1 : 1, n = rev ? (i0 - i1 + N) % N : (i1 - i0 + N) % N;
-    const c = xf(go([0, 0], (P.a1 + 360 + P.phi) / 2, 400)), pts = [];
+    const c = xf(go([0, 0], (P.a1 + 360 + P.phi) / 2, 400));
     // (the sea side of the road: the side the middle of the bay lies on, seen from the basin's corner)
     const b = idx(F.nm('B').apex), sg = (c[0] - tr.x[b]) * tr.nx[b] + (c[1] - tr.y[b]) * tr.ny[b] > 0 ? 1 : -1;
     const T0 = F.tun[0], T1 = F.tun[1], inT = i => { const s = i * tr.ds; return s > T0 - 25 && s < T1 + 25; };
@@ -268,7 +268,7 @@
       raw.forEach((i, k) => { const p = P0[k], d = (p[0] - tr.x[i]) * nq[k][0] + (p[1] - tr.y[i]) * nq[k][1], e = need[k] - d; if (e > 0) for (let q = -20; q <= 20; q++) if (P0[k + q]) push[k + q] = Math.max(push[k + q], e * (1 - sm((Math.abs(q) - 6) / 14))); });
       P0 = P0.map((p, k) => [p[0] + nq[k][0] * push[k], p[1] + nq[k][1] * push[k]]); }
     P0 = P0.filter((_, i) => i % 3 === 0 || i === P0.length - 1);
-    const loc = q => xf(q), mid = (P.a1 + 360 + P.phi) / 2, near = p0 => loc(p0);
+    const loc = q => xf(q), near = p0 => loc(p0);
     // the open coast beyond the far end
     const far = [], fs = R(0, 6.28); { const e = go(P.E, P.phi - 90, 14); for (let k = 1; k <= 24; k++) { const l = k * 45; far.push(near(go(go(e, P.phi + l * 0.012 * R(0.4, 1.6), l), P.phi + 90, 26 * Math.sin(l / 150 + fs) + 9 * Math.sin(l / 61 + fs) + l * 0.05))); } }
     // the town's end: a rock across the basin's mouth, or the shore running on

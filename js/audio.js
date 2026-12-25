@@ -421,7 +421,7 @@
   function chime(ok) { blip(ok ? 988 : 523, 0.12, 'sine', 0.08); setTimeout(() => blip(ok ? 1319 : 392, 0.18, 'sine', 0.07), 90); }
 
   // ---------- the race layer ----------
-  const R = { engine: null, others: [], loops: null, scrape: 0, shiftT: 0, kerbT: 0, gravelT: 0, limT: 0, failed: false, pending: false };
+  const R = { engine: null, others: [], loops: null, scrape: 0, shiftT: 0, kerbT: 0, limT: 0, failed: false, pending: false };
   const N_OTHERS = 8;
 
   function loop(chain) {

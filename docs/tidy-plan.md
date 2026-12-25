@@ -4,7 +4,7 @@ Written 2026-12-24, after the measurement behind `tools/codecheck.js`. Line numb
 
 Decided order:
 
-1. One commit once the collision penalties are in: `Game.setState`, `esc` and `inside` once each, the `F1.Wheel` trap.
+1. Done 2026-12-25: `setState` in `game.js`, `esc` and `inside` once each in `util.js`, the `F1.Wheel` trap.
 2. Step 1 (a, b, c), then step 3, once the open branches have landed (feature/mp-ui, mp-admin, mp-play, mp-names, safety-car,
    perf/ready-behind-menu, perf/night-load). They all touch `ui.js`, `game.js` or `race.js`, and a moved block turns each of
    their changes into a conflict that has to be redone by hand.
@@ -63,8 +63,8 @@ without APPLY.
 ## Step 4: game.js
 
 The events that become messages and sounds (2137 to 2221) into `js/messages.js`, input and touch (161 to 658, about 500) into
-`js/input.js`. Before that `Game.setState`: the state of the game is written in 22 places of this file and 4 of `ui.js`, and every
-"stuck in state X" fault has to be searched for in all of them. No check sees real pads and wheels, or touch on a real phone.
+`js/input.js`. Since 2026-12-25 the state of the game goes through one function there, `setState`: a "stuck in state X" fault no longer
+has to be searched for all over the file. No check sees real pads and wheels, or touch on a real phone.
 
 ## Not worth it
 
@@ -73,6 +73,5 @@ The events that become messages and sounds (2137 to 2221) into `js/messages.js`,
   was just made 20 % cheaper. It reads well from top to bottom, has headings, and the race hash runs 97 % of it to the last bit.
 - The generators' long functions (`townRoadsG` 634, `build0` in tracks 554, `build` in realtracks 578 and others): long but
   straight, each with one caller, and any change of order gives other circuits.
-- `drive` (360) and `plan` (253) in `ai.js`: long for the same reason as `step`.
 - The copies in the frozen generators, the 19 lines two themes share, a bundler, TypeScript, modules: the numbers give no reason.
   Load order and missing names, the usual argument for them, codecheck finds in 6 seconds.

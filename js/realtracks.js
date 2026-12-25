@@ -42,7 +42,7 @@
   // teams' places are the track's own marked pit spots, on whichever side of the lane its garages are (Monaco's stand
   // between the lane and the track), and the walls either side of the lane are where they were measured.
   function ownLane(D, g, pit, pitOff, pitWall) {
-    const { N, ds, L, x, y, tx, ty, nx, ny, hwA, barr, wall } = g, P = D.pit, side = P.side || 1, ps = side > 0 ? 1 : 0, n0 = P.x.length;
+    const { N, ds, L, x, y, tx, ty, nx, ny, hwA, barr } = g, P = D.pit, side = P.side || 1, ps = side > 0 ? 1 : 0, n0 = P.x.length;
     const mod = i => ((i % N) + N) % N, X = P.x, Y = P.y, at = new Int32Array(n0), lat = new Float64Array(n0);
     // where on the lap a point is: the nearest sample, looked for ahead of the last one's only, 80 m, or 500 where the lane
     // has left the lap behind it (Silverstone's cuts off three hundred metres of it)
@@ -104,7 +104,7 @@
     for (let q = 0, l = 0; q <= span; q++) { if (cnt[q]) { sum[q] /= cnt[q]; l = q; continue; } let m = q; while (!cnt[m]) m++; sum[q] = sum[l] + (sum[m] / cnt[m] - sum[l]) * (q - l) / (m - l); }
     let far = 0; for (let q = 0; q <= span; q++) { pitOff[mod(sA + q)] = sum[q] * side; far = Math.max(far, sum[q]); }
     // the teams' places
-    const T = Tracks(), hand = [], own = spots.map(s => { let b2 = -1, bd = 400; for (let k = 0; k < n; k++) { const d = (W.x[k] - s[0]) ** 2 + (W.y[k] - s[1]) ** 2; if (d < bd) { bd = d; b2 = k; } } return b2 < 0 ? null : { k: b2, e: -(s[0] - W.x[b2]) * W.ty[b2] + (s[1] - W.y[b2]) * W.tx[b2] }; })
+    const hand = [], own = spots.map(s => { let b2 = -1, bd = 400; for (let k = 0; k < n; k++) { const d = (W.x[k] - s[0]) ** 2 + (W.y[k] - s[1]) ** 2; if (d < bd) { bd = d; b2 = k; } } return b2 < 0 ? null : { k: b2, e: -(s[0] - W.x[b2]) * W.ty[b2] + (s[1] - W.y[b2]) * W.tx[b2] }; })
       .filter(s => s && s.k > EASE + 10 && s.k < n - EASE - 10 && Math.abs(s.e) > 1.8 && Math.abs(s.e) < 16);
     const room = (k, sg) => { const v = (sg === side ? P.wo : P.wi)[W.i[k]]; return v > 0 ? v : 12; }; // (metres from the lane's line to the first wall on that hand)
     let vote = 0; for (const s of own) vote += Math.sign(s.e);

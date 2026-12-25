@@ -102,9 +102,10 @@ if (!isMainThread) {
   const flags = ['NOTHINK', 'NEAR', 'AIP', 'SC'].map(k => process.env[k] ? k + '=' + process.env[k] : '').join(' ');
   // a race's identity is what decides it (the sim is deterministic): the build's code, and the learned
   // data of that one circuit
-  const DATA = ['limits.js', 'lines.js'];
+  const DATA = ['limits.js', 'lines.js'], { aiFiles } = require('./load');
   const sha = (...parts) => { const h = crypto.createHash('sha1'); for (const p of parts) h.update(p); return h.digest('hex').slice(0, 12); };
-  const codeHash = root => sha(...FILES.filter(f => !DATA.includes(f)).map(f => { const p = path.join(root, 'js', f); return fs.existsSync(p) ? f + fs.readFileSync(p, 'utf8') : ''; }));
+  const codeFiles = root => FILES.filter(f => !DATA.includes(f)).flatMap(f => (f === 'ai.js' ? aiFiles(root) : [f]));
+  const codeHash = root => sha(...codeFiles(root).map(f => { const p = path.join(root, 'js', f); return fs.existsSync(p) ? f + fs.readFileSync(p, 'utf8') : ''; }));
   const dataOf = root => { const ctx = {}; for (const f of DATA) vm.runInNewContext(fs.readFileSync(path.join(root, 'js', f), 'utf8'), ctx); return ctx.F1; };
   const hashOf = new Map(roots.map(r => [r, { code: codeHash(r), data: dataOf(r) }]));
   const keyOf = j => { const h = hashOf.get(j.root), L = h.data.Limits, N = h.data.Lines; return [h.code, sha(JSON.stringify([L.stride, L[j.track], N.stride, N[j.track]])), j.track, j.diff, j.seed, j.laps, j.field, flags].join('|'); };

@@ -34,7 +34,7 @@
   const MAXMAP = 6144; // (the largest map: 8192 was 3 mm a texel near the camera, finer than any pixel)
   const BACK = 260; // how far toward the sun the shadow cameras reach for casters (stands, trees)
 
-  const S = { lights: [], cars: [], on: false, q: Q.high, uni: null };
+  const S = { lights: [], cars: [], on: false, q: Q.high };
 
   // uniforms shared by every patched material (merged into R3S.U)
   const U = {

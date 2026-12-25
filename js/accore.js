@@ -565,7 +565,7 @@
       let m = 1; while (wide((a + 1 + m) % n)) m++;
       const b = (a + 1 + m) % n, W = k => w[a] + (w[b] - w[a]) * k / (m + 1);
       const walk = (from, dir) => {
-        const o = []; let c = cen[from], k0 = dir > 0 ? 0 : m + 1, off = c - g[from];
+        const o = []; let c = cen[from], k0 = dir > 0 ? 0 : m + 1;
         for (let k = k0 + dir; k > 0 && k <= m; k += dir) {
           const i = (a + k) % n, h = W(k) / 2, l = rs[i][0] + h, r = rs[i][1] - h, was = c;
           const near1 = Math.abs(l - was) < Math.abs(r - was) ? l : r;

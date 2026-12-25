@@ -13,7 +13,7 @@
   const F1 = root.F1 = root.F1 || {}, THREE = root.THREE, U = F1.U, B = {};
   if (!THREE) { F1.Boats = B; return; }
   const NIGHT = '(1.0 - smoothstep(0.03, 0.45, uSelfK))';
-  const WHITE = [0.6, 0.6, 0.585], BRIGHT = [0.8, 0.8, 0.785], GREY = [0.36, 0.37, 0.38], GLASS = [0.02, 0.024, 0.03], TEAK = [0.27, 0.185, 0.12], DARK = [0.05, 0.055, 0.06], CREAM = [0.72, 0.68, 0.6], OFF = [0, 0, 0], WARM = [1, 0.76, 0.5], ALU = [0.86, 0.87, 0.88];
+  const WHITE = [0.6, 0.6, 0.585], BRIGHT = [0.8, 0.8, 0.785], GREY = [0.36, 0.37, 0.38], GLASS = [0.02, 0.024, 0.03], TEAK = [0.27, 0.185, 0.12], CREAM = [0.72, 0.68, 0.6], OFF = [0, 0, 0], WARM = [1, 0.76, 0.5], ALU = [0.86, 0.87, 0.88];
   const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 
   // a mesh being written: x forward, y up from the water, z to starboard. E: light given out by night; its fourth number marks the hull's paint

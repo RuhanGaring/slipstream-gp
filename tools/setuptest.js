@@ -75,7 +75,7 @@ check('more camber: front inner shoulder wears more', sc[4] * 1e3, scC[4] * 1e3,
 const pull = s => {
   const c = make(s, 60 / 3.6);
   c.gear = 2;
-  run(c, 1.5, q => { q.ctl.throttle = 1; q.ctl.brake = 0; });
+  run(c, 1.5, q => Object.assign(q.ctl, { throttle: 1, brake: 0 }));
   return c.u * 3.6;
 };
 const more = (a, b) => b > a, less = (a, b) => b < a;

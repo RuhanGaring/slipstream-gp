@@ -6,7 +6,10 @@
 const path = require('path');
 process.env.GEN2 = '1'; // the generated circuits
 const root = process.argv[2] ? path.resolve(process.argv[2]) : path.join(__dirname, '..');
-const F1 = require(path.join(root, 'tools/load'))(['util.js', 'tracks.js', 'car.js', 'setup.js', 'damage.js', 'softbody.js', 'raceline.js', 'lines.js', 'limits.js', 'data.js', 'ai.js', 'stewards.js', 'race.js']);
+const F1 = require(path.join(root, 'tools/load'))([
+  'util.js', 'tracks.js', 'car.js', 'setup.js', 'damage.js', 'softbody.js', 'raceline.js', 'lines.js', 'limits.js', 'data.js',
+  'ai.js', 'stewards.js', 'race.js',
+]);
 const DT = 1 / 240;
 const CIRCUITS = ['gen2-city-715-0-13-a2c1f0h0t0', 'gen2-boulevard-863-0-11-c2l0s1w1'];
 const WINGS = [
@@ -33,7 +36,10 @@ function breakWing(car, share) {
 }
 
 function drive(track, share) {
-  const race = F1.Race.create({ track, mode: 'sim', laps: LAPS + 2, difficulty: 4, team: 2, driver: 0, grid: 1, field: 1, seed: 5, spectate: true, assists: { damage: 'full' } });
+  const race = F1.Race.create({
+    track, mode: 'sim', laps: LAPS + 2, difficulty: 4, team: 2, driver: 0, grid: 1, field: 1, seed: 5,
+    spectate: true, assists: { damage: 'full' },
+  });
   race.autoPlayer = true;
   race.thinkOff = true;
   race.needPit = false;

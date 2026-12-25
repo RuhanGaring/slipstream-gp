@@ -77,7 +77,7 @@
     });
     return m;
   }
-  const inside = (Q, x, y) => { let c = false; for (let i = 0, j = Q.length - 1; i < Q.length; j = i++) if ((Q[i][1] > y) !== (Q[j][1] > y) && x < (Q[j][0] - Q[i][0]) * (y - Q[i][1]) / (Q[j][1] - Q[i][1]) + Q[i][0]) c = !c; return c; };
+  const inside = U.inside;
   const at = (tr, side, i, d) => { const sg = side ? 1 : -1, k = mod(i, tr.N); return [tr.x[k] + tr.nx[k] * sg * d, tr.y[k] + tr.ny[k] * sg * d]; };
 
   // ---------- 1. the zones ----------
@@ -239,7 +239,7 @@
   // What each piece is made of. Tyres or foam blocks where a car would hit, concrete along the main straight, and else the
   // circuit's own mix, one kind for a piece or two and then another, as they were put up over the years.
   function kinds(tr, q, ch, Z, sd, P, imp, wedge, r) {
-    const N = tr.N, ds = tr.ds, ps = q.ps; let k = 'armco', left = 0;
+    const N = tr.N, ds = tr.ds; let k = 'armco', left = 0;
     let alt = 0; const main = i => { const s = mod(i, N) * ds; return s < 230 || s > tr.L - 300; }, hit = q.place === 'modern' ? { tecpro: 4, tyre: 1 } : ch.old ? { tyre: 5, tecpro: 0.4 } : { tyre: 3, tecpro: 2 }, mainK = r.pick({ concrete: 5, armco: ch.old ? 2 : 0.5 });
     for (const p of P) {
       const m = (p.i0 + p.i1) >> 1, l = (p.i1 - p.i0) * ds;

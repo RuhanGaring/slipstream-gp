@@ -1232,7 +1232,7 @@
 
   // view: {x0,y0,x1,y1} world AABB
   function drawWorld(ctx, W, view, opts) {
-    const tr = W.tr, th = W.theme, P = W.pats;
+    const th = W.theme, P = W.pats;
     // background
     patFill(ctx, P, th.bg === 'grass' ? 'grass' : 'ground');
     ctx.fillRect(view.x0, view.y0, view.x1 - view.x0, view.y1 - view.y0);

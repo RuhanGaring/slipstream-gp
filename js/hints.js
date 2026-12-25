@@ -9,7 +9,7 @@
     get() { try { const s = JSON.parse(localStorage.getItem('slip_hints')); return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; } catch (e) { return {}; } },
     set(v) { try { localStorage.setItem('slip_hints', JSON.stringify(v)); } catch (e) { /* storage unavailable */ } },
   };
-  const S = { seen: store.get(), t: 0, wait: 0, cur: null, el: null, offs: 0, wasOff: false, walls: 0, wallAt: -9, wasSpeed: 0, flash: false, askedHelp: false };
+  const S = { seen: store.get(), t: 0, wait: 0, cur: null, el: null, offs: 0, wasOff: false, walls: 0, wallAt: -9, flash: false };
   const GAP = 9, SHOW = 6.5; // seconds between tips, seconds on screen
 
   const key = (a, d) => (F1.Game.hintKey ? F1.Game.hintKey(a) : d);
@@ -42,7 +42,7 @@
   }
   function start(race) {
     S.seen = store.get();
-    S.t = 0; S.wait = 1; S.moved = false; S.cur = null; S.offs = 0; S.wasOff = false; S.walls = 0; S.wallAt = -9; S.flash = false; S.wasSpeed = 0;
+    S.t = 0; S.wait = 1; S.moved = false; S.cur = null; S.offs = 0; S.wasOff = false; S.walls = 0; S.wallAt = -9; S.flash = false;
     S.el = document.getElementById('hint');
     if (S.el) { S.el.classList.remove('on'); S.el.innerHTML = ''; }
   }

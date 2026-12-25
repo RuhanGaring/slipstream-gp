@@ -36,7 +36,6 @@
   const glow = (g, x, y, r, sx, sy, c0, c1) => { g.save(); g.translate(x, y); g.scale(sx, sy); const q = g.createRadialGradient(0, 0, 0, 0, 0, r); q.addColorStop(0, c0); q.addColorStop(1, c1); g.fillStyle = q; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore(); };
   // the empty room. at: where the light falls, share of the width
   function room(g, w, h, at = 0.64) {
-    const f = h * FLOOR;
     g.fillStyle = grad(g, 0, 0, 0, h, [[0, '#dfe4e8'], [FLOOR * 0.5, '#ebeef1'], [FLOOR - 0.13, '#e6eaed'], [FLOOR - 0.03, '#d6dce1'], [FLOOR + 0.015, '#ccd3d9'], [FLOOR + 0.08, '#d5dbe0'], [0.88, '#e0e5e9'], [1, '#d3dadf']]);
     g.fillRect(0, 0, w, h);
     glow(g, w * at, h * 0.16, h * 0.95, 1.25, 0.62, 'rgba(255,255,255,.95)', 'rgba(255,255,255,0)');  // the soft box on the wall
@@ -535,7 +534,6 @@
 
   // ================= the screens =================
   const WORD = `<svg class="wordmark" viewBox="0 0 916 100" role="img" aria-label="Slipstream"><path transform="translate(36.4) skewX(-20)" d="M74 10H22L10 22V40L20 50H62L72 60V78L60 90H4M103 0V78L115 90H159M186 0V100M221 100V10H271L283 22V48L271 60H221M378 10H326L314 22V40L324 50H366L376 60V78L364 90H308M397 10H475M436 10V100M500 100V10H550L562 22V46L550 58H500M532 58L565.5 110M653 10H607L595 22V78L607 90H653M595 50H645M682 100V28L700 10H726L744 28V100M682 64H744M779 100V10H853L867 24V100M823 10V100"/></svg>`;
-  const MARK = '<svg class="mark" viewBox="0 0 150 100" aria-hidden="true"><path class="m1" d="M0 100L36.4 0H96L59.6 100z"/><path class="m2" d="M68 100l3.6-10h40l-3.6 10zM75.300 80l3.6-10h22l-3.6 10zM82.600 60l3.6-10h22l-3.6 10zM89.900 40l3.6-10h40l-3.6 10zM97.200 20l3.6-10h22l-3.6 10z"/></svg>';
   const LR = '&#8592;&#8594;';
   const setKeys = (el, k, html) => F1.UI.dressFoot($(el, '.foot'), () => { const s = $$(el, '.foot > span')[k]; if (s && !F1.Game.usingPad) s.innerHTML = `<span class="key">${html}</span>` + $(s, 'em').outerHTML; });
   const facts = L => `<dl class="facts">${L.map(([v, l]) => `<div><dt>${l}</dt><dd>${v}</dd></div>`).join('')}</dl>`;

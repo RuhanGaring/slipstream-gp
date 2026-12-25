@@ -156,7 +156,7 @@
     }
   }
 
-  const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), SC = new THREE.Vector3(), PV = new THREE.Vector3();
+  const Q = new THREE.Quaternion(), E = new THREE.Euler(), SC = new THREE.Vector3(), PV = new THREE.Vector3();
   function mat(x, y, z, ry = 0, sx = 1, sy = 1, sz = 1, rx = 0, rz = 0) {
     E.set(rx, ry, rz, 'YXZ'); Q.setFromEuler(E); SC.set(sx, sy, sz); PV.set(x, y, z);
     return new THREE.Matrix4().compose(PV, Q, SC);
@@ -1405,22 +1405,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
 
   // ---------- the light rig ----------
-  // One computation for every circuit and moment, in place of the per-map numbers it replaces (an
-  // exposure table, expK, the harbour towns' x1.12, the hemisphere fill set four ways, the sky
-  // reflections set per path). The pieces:
-  //  - sun: the probe's measured irradiance (or the look's sunI on the painted-sky path) x sunK
-  //  - sky fill: the probe or painted sky through every material at fill x its own reflectivity,
-  //    and the hemisphere at fill x hemiK (the same rule on every path; tyres read it)
-  //  - exposure: measured, not tabled. Once the circuit's light is set, an 18% grey card facing up
-  //    in the sun is rendered (lightCards) and the exposure is what brings it to greyTarget, then
-  //    the venue's EV offset (ev, in stops; 0 for most) applied for its own character
+  // What holds for every circuit and moment; the sun, the sky and the exposure come from the light table (below).
+  //  - fill: the probe or painted sky through every material at fill x its own reflectivity
+  //  - hemiK: the hemisphere light at fill x hemiK (the same rule on every path; tyres read it)
   // tools: E:/f1/env/lightcards.sh renders the card table for every venue x moment against a baseline
-  // (greyTarget 0.22: the median of the ten venues' 18% grey in the sun before the rig, 0.16 at
-  // Sierra to 0.29 at Kestrel; the rig brings every one to it)
-  // (2026-11-29, owner: the sun on sunny maps a little too bright, with the ambient light kept as it was.
-  // The exposure is measured as if the sun were still at sunRef (rigExposure), so the shade and the sky
-  // light keep their level and only the sunlit side comes down: sunK 0.85 against sunRef 1.04)
-  const RIG = { sunK: 0.85, sunRef: 1.04, fill: 0.92, hemiK: 0.3, greyTarget: 0.24, ev: {} };
+  const RIG = { fill: 0.92, hemiK: 0.3 };
   // The ground as a light. What faces sideways or down is lit by the ground as much as by the sky: a level patch in the
   // open gives back its reflectance (road and turf 0.13, pale paving 0.2, sand 0.3) of all it receives, sun and sky. Under
   // a high sun that is two thirds of what the sky gives, under cloud an eighth, with the sun near the horizon a fifth.
@@ -1778,7 +1767,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const r = wx ? wx.rain : 0, w = wx ? (wx.wetOff != null ? wx.wetOff : wx.wet) : 0, a = wx && wx !== state.wxOf ? 1 : Math.min(1, dt * 1.5); // (off the line: the line's own water is the road shader's; a new race starts in its own weather, not in the last one's)
     state.rainS = (state.rainS || 0) + (r - (state.rainS || 0)) * a;
     state.wetS = (state.wetS || 0) + (w - (state.wetS || 0)) * a;
-    const k = state.rainS, S3 = F1.R3S.U, tk = state.tunApplied || 0;
+    const k = state.rainS, S3 = F1.R3S.U;
     // Overcast: the cloud spreads the sun over the sky, so the direct light (and its hard shadow)
     // fades with the cover and comes back as soft skylight from above; rain adds to it. Under a
     // clear sky (cloud under about 0.45) nothing changes.
@@ -1902,7 +1891,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // sky, with stars and a moon. The camera opens up as the light goes, as a broadcast camera does (not
   // all the way), and the circuit's floodlights come on before sunset, as at a twilight race: towers
   // along the track, their light on the track and its run-off and gone a hundred metres beyond.
-  const D2R = Math.PI / 180, TOD_EMAX = 62, FLOOD_K = 0.38, FLOOD_LV = 8.8;
+  const D2R = Math.PI / 180, TOD_EMAX = 62;
   const FLOOD_C = new THREE.Color(0.985, 0.99, 1.0); // (metal halide and LED floodlights, about 5000 K)
   // (a tower's beam: full light within about 22 degrees of its aim, none past about 53 (a town's
   // lamp, lower and closer, a wider one); the bake of the
@@ -2548,7 +2537,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // Their key comes from high up (60 degrees), their fill from many towers at once.
     const town = !!(state.tr && state.tr.gen2 && state.tr.gen2.city);
     const Fh = FLOOD_LUX[town ? 'town' : 'track'] / LUX * SV('calFlood', 1) * Math.pow(U.clamp(SV('duskFlood', 0.02), 1e-3, 1), 1 - U.smooth((1 - e) / 8));
-    // (the floodlights take the key over only once the sun is low: on the night's level, FLOOD_K, they
+    // (the floodlights take the key over only once the sun is low: on the night's level they
     // stand for the camera opened up, and real ones give some 2 to 5 per cent of a noon sun on the
     // track, so a sun even a few degrees up outshines them. From 14 degrees they had half the key at 8
     // and most of it at 3, and the orange of a low sun came out a pale yellow-white. Now from the
@@ -3323,7 +3312,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const b = W2.bounds, pad = 260, cell = 4, x0 = b.x0 - pad, z0 = b.y0 - pad;
     const nx = Math.ceil((b.x1 - b.x0 + 2 * pad) / cell) + 1, nz = Math.ceil((b.y1 - b.y0 + 2 * pad) / cell) + 1;
     if (nx * nz > 1.6e6) return null;
-    const h = new Float32Array(nx * nz), keep = new Float32Array(nx * nz).fill(1), N = tr.N;
+    const h = new Float32Array(nx * nz), keep = new Float32Array(nx * nz).fill(1);
     // (the venue's laid-out footprints, flattened with an 8 m margin, eased over the next 12)
     const rects = [];
     for (const it of W2.decor) {
@@ -4887,9 +4876,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const mfG = { p: [], n: [], uv: [], piv: [], ax: [] }, mfS = [];
         // (and the cabins' two marshals in orange, standing by the cabin's track side, shifting on their feet:
         // fansMat, uv x their phase, y the height up the body)
-        const mk = new Batch(true), hd = new THREE.SphereGeometry(0.5, 6, 4), rmk = U.rng((tr.def.seed || 7) * 37 + 5);
+        const mk = new Batch(true), rmk = U.rng((tr.def.seed || 7) * 37 + 5);
         const tagM = (g, ph) => { g = g.index ? g.toNonIndexed() : g.clone(); const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let q = 0; q < p.count; q++) { uv[q * 2] = ph; uv[q * 2 + 1] = Math.min(Math.max(p.getY(q), 0) / 1.8, 1.0); } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g; };
-        const body = (() => { const g = new Batch(true); g.add(b, mat(0, 0.45, 0, 0, 0.36, 0.9, 0.22), col('#e2641c')); g.add(b, mat(0, 1.18, 0, 0, 0.48, 0.62, 0.28), col('#ef6c1f')); g.add(b, mat(0, 1.15, 0, 0, 0.62, 0.5, 0.18), col('#e2641c')); g.add(hd, mat(0, 1.6, 0, 0, 0.23, 0.27, 0.25), col('#f2f2ee')); return g.geo(); })();
         // (the kit's modelled post, js/r3-kit.js, agent B's marshal_post, where loaded and the preset is not a low one: a
         // raised cabin 2.8 by 2.0 m, its open front (+Z) to the track, centred where the drawn cabin stood)
         const KMP = F1.Kit && F1.Kit.use(GFX, 'marshal_post', tr) ? [] : null, AL = !G.__aliveOff;
@@ -5286,7 +5274,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // grandstands
     yield 'b3147';
     {
-      const conc = new Batch(false), crowd = new Batch(false), roof = new Batch(false), steel = new Batch(false), fascia = new Batch(true), scrim = new Batch(false), lattice = new Batch(false);
+      const conc = new Batch(false), crowd = new Batch(false), roof = new Batch(false), steel = new Batch(false), fascia = new Batch(true), lattice = new Batch(false);
       const box = new THREE.BoxGeometry(1, 1, 1);
       // seating: local x along the track, rising away from it (+z) in 14 rows, each a riser and a
       // tread (it was one flat slope: from the track and the TV cameras a stand showed no rows)
@@ -5837,7 +5825,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // A town's ground: paving within reach of its streets, buildings, quays and the circuit, scrub
   // everywhere else, along a soft broken edge read from an urban mask on a 6 m raster.
   function townGround(g, W2, tr, gm) {
-    const site = W2.town.site, pos = g.attributes.position.array, idx = g.index.array;
+    const site = W2.town.site, pos = g.attributes.position.array;
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let k = 0; k < pos.length; k += 3) { x0 = Math.min(x0, pos[k]); x1 = Math.max(x1, pos[k]); z0 = Math.min(z0, pos[k + 2]); z1 = Math.max(z1, pos[k + 2]); }
     const C = 6, nx = Math.ceil((x1 - x0) / C) + 1, nz = Math.ceil((z1 - z0) / C) + 1, m = new Uint8Array(nx * nz);
@@ -8433,7 +8421,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     return (tr._corners = C);
   }
   function buildCornerDress(tr, add, M, o) {
-    const N = tr.N, hw = tr.hw, hwA = tr.hwA, ds = tr.ds, { kerbE, runE, VG, style } = o, modern = style === 'modern';
+    const N = tr.N, hwA = tr.hwA, ds = tr.ds, { kerbE, runE, VG, style } = o, modern = style === 'modern';
     const ms = x => Math.round(x / ds), pS = tr.pit.side > 0 ? 1 : 0;
     const pitBad = new Uint8Array(N);
     for (let k = 0; k < N; k++) if (!isNaN(tr.pit.off[k])) for (let q = -10; q <= 10; q++) pitBad[mod(k + q, N)] = 1;
@@ -8483,7 +8471,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // a strip from offset a(k) to a(k) + w(k) on one side, heights from surfY plus lift
     const strip = (acc, side, i0, i1, a, w, lift, c, uv) => {
       const sg = side ? 1 : -1;
-      let prev = -1, s = 0;
+      let prev = -1;
       for (let i = i0; i <= i1; i++) {
         const k = mod(i, N), A = a(i, k), Wd = w(i, k);
         if (!(Wd > 0.02)) { prev = -1; continue; }
@@ -9440,7 +9428,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const trucks = tr.__kitPad || []; delete tr.__kitPad;
     const K = F1.Kit;
     if (!(K && K.use(GFX, null, tr))) return;
-    const ok = a => K.use(GFX, a, tr), N = tr.N, rk = U.rng(circHash(tr) * 41 + 29), M = materials();
+    const ok = a => K.use(GFX, a, tr), rk = U.rng(circHash(tr) * 41 + 29), M = materials();
     const hX = (dx, dz) => K.heading(dx, dz), hZ = (dx, dz) => Math.atan2(dx, dz); // (local +X, local +Z toward (dx, dz))
     const decor = W2.decor.filter(it => it.type === 'stand' || it.type === 'garage' || it.type === 'building' || it.type === 'lot' || it.type === 'poly');
     const polys = decor.filter(it => it.type === 'poly').map(it => it.pts);
@@ -10079,8 +10067,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // one figure: legs and head (their own colours), the shirt (coloured per person)
     const torso = new THREE.BoxGeometry(0.44, 0.58, 0.26); torso.translate(0, 1.13, 0);
     const rest = (() => {
-      const b = new Batch(true), legs = new THREE.BoxGeometry(0.34, 0.84, 0.2), head = new THREE.SphereGeometry(0.5, 6, 4), arms = new THREE.BoxGeometry(0.56, 0.5, 0.16);
-      b.add(legs, mat(0, 0.42, 0), col('#2a2f3a')); b.add(head, mat(0, 1.57, 0, 0, 0.21, 0.25, 0.23), col('#c9a07c')); // (a round head: boxes read as robots at the fence) b.add(arms, mat(0, 1.1, 0.02), col('#c9a07c'));
+      const b = new Batch(true), skin = col('#c9a07c');
+      const legs = new THREE.BoxGeometry(0.34, 0.84, 0.2);
+      const head = new THREE.SphereGeometry(0.5, 6, 4); // (round: boxes read as robots at the fence)
+      const arms = new THREE.BoxGeometry(0.56, 0.5, 0.16);
+      b.add(legs, mat(0, 0.42, 0), col('#2a2f3a'));
+      b.add(head, mat(0, 1.57, 0, 0, 0.21, 0.25, 0.23), skin);
+      b.add(arms, mat(0, 1.1, 0.02), skin);
       return b.geo();
     })();
     const cap = new THREE.BoxGeometry(0.23, 0.07, 0.27); cap.translate(0, 1.7, 0.03);
@@ -10355,7 +10348,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const at = (k, d, l) => [tr.x[k] + tr.nx[k] * d + tr.tx[k] * l, tr.y[k] + tr.ny[k] * d + tr.ty[k] * l];
     const pS = tr.pit.side > 0 ? 1 : 0, ry0 = k => -Math.atan2(tr.ty[k], tr.tx[k]);
     const roofs = ['#f2f2ee', '#f2f2ee', '#f2f2ee', '#eeeeea', '#c8102e', '#1d2a44', '#141518', '#2b5fa8'];
-    let groups = 0, cranes = 0;
+    let groups = 0;
     const KL = root ? kitClutter(tr) : null; // (the kit's gazebos and toilet rows where loaded: kitClutter)
     const corners = (tr.apexes || []).filter(c => Math.abs(c.k) > 1 / 400).sort((a, b) => Math.abs(b.k) - Math.abs(a.k));
     for (const c of corners) {
@@ -10546,12 +10539,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const sg = side ? 1 : -1, back = 150 + rn() * 90, [x, z] = at(i, sg * (tr.barr[side][i] + back), 0);
         if (tr.def.style === 'modern' || inLoop(x, z)) continue;
         if (!clear(x, z, 40) || !away(x, z, 20)) continue;
-        cand.push([i, side, x, z]);
+        cand.push([i, x, z]);
       }
       const used = [], CB = new Batch(true), FBc = new Batch(true), poleC = new THREE.CylinderGeometry(0.04, 0.05, 6, 5); poleC.translate(0, 3, 0);
       const flagC = new THREE.PlaneGeometry(1, 1, 4, 1).toNonIndexed(); flagC.translate(0.5, 0, 0);
       for (let t = 0; t < 40 && used.length < 4 && cand.length; t++) {
-        const [i, side, cx0, cz0] = cand[Math.floor(rn() * cand.length)];
+        const [i, cx0, cz0] = cand[Math.floor(rn() * cand.length)];
         if (used.some(([x, z]) => Math.hypot(x - cx0, z - cz0) < 250)) continue;
         used.push([cx0, cz0]);
         const ry = ry0(i), ca = Math.cos(ry), sa = Math.sin(ry);
@@ -11528,7 +11521,7 @@ void main() {
   function buildFolk(tr, W2, add, venue) {
     const vill = tr.__vill || []; delete tr.__vill;
     if (!crowdImpOK() || G.__noFolk || G.__aliveOff) { tr.__folk = { off: !crowdImpOK() ? 'imp' : 'flag' }; return 0; }
-    const t0 = performance.now(), N = tr.N, ds = tr.ds, rn = U.rng((tr.def.seed || 5) * 733 + 29), pit = tr.pit;
+    const t0 = performance.now(), ds = tr.ds, rn = U.rng((tr.def.seed || 5) * 733 + 29), pit = tr.pit;
     const FIG = CROWD_FIG.map((F, i) => i).filter(i => !CROWD_FIG[i][3] && i !== 17 && i !== 18 && !CROWD_FLAG.includes(i) && CROWD_FIG[i][4] > 1.5);
     const fig = () => FIG[Math.floor(rn() * FIG.length)];
     // off the lap: clear of every part of the track and its barriers by m metres

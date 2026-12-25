@@ -22,7 +22,7 @@
 // the reflections (a car's own body would fill its cube), fences would become solid walls.
 (function () {
   'use strict';
-  const F1 = window.F1 || (window.F1 = {}), THREE = window.THREE, G = window;
+  const F1 = window.F1 || (window.F1 = {}), THREE = window.THREE;
   if (!THREE) return;
   const VERSION = 5, TILE = 150;
 

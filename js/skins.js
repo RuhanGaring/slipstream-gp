@@ -136,6 +136,8 @@
   // theme's own.
   const use = k => change(k = known(k) ? k : null, hudFor(k)).then(ok => { if (ok && !TEST) { write('slip_ui', k === DEFAULT ? null : k || 'none'); S.wanted = k; } return ok; });
   function hudUse(k) {
+    // (only when a change under way is through: it goes with the theme that is on then, not with the one before)
+    if (busy) return busy.then(() => hudUse(k));
     const was = pick; pick = known(k) ? k : null;
     return change(id, hudFor(id)).then(ok => { if (!ok) pick = was; else if (!TEST) write('slip_hud', pick); return ok; });
   }
@@ -168,7 +170,7 @@
       reduced: still(), live3d: !!(F1.R3Show && doc.body.classList.contains('three')), pad: !!(F1.Game && F1.Game.usingPad), go: F1.UI && F1.UI.go, h, icon, car, esc };
   }
   const h = (tag, cls, html) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
-  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const esc = s => F1.U.esc(s); // (js/util.js is loaded after this file)
   const mq = G.matchMedia ? G.matchMedia('(prefers-reduced-motion: reduce)') : null;
   const still = () => !!(mq && mq.matches);
   // a screen js/ui.js has just built, before it is shown and before its items get their handlers

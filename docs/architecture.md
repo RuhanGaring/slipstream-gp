@@ -14,7 +14,7 @@ or a few names on the shared object `F1` (`F1.Race`, `F1.R3`, `F1.UI` ...). thre
 | Tools for all | `util.js` | maths, random numbers, time formats |
 | Circuits | `tracks.js` (builder), `trackgen3.js` (front door of the generator), `trackgen2.js`, `trackopen.js`, `trackcity.js`, `trackharbour.js`, `circuitkit.js`, `surround*.js`, `realtracks.js`, `defaults.js` | the track object `tr`: centre line, widths, barriers, kerbs, heights, pit lane |
 | Car | `car.js`, `setup.js`, `damage.js`, `softbody.js` | one car's physics and its state `c` |
-| Drivers | `raceline.js`, `ai.js`, `gripmodel.js`, `learncore.js`, `bonn.js`, `aimem.js` | the racing line, the plan and the decisions `c.brain` |
+| Drivers | `raceline.js`, `ai.js` and its parts `ai-*.js`, `gripmodel.js`, `learncore.js`, `bonn.js`, `aimem.js` | the racing line, the plan and the decisions `c.brain` |
 | Race | `race.js`, `stewards.js`, `netsim.js` | the race object: cars, clock, flags, pit stops, contact, who caused a collision, result |
 | Threads | `simworker.js`, `thinkpool.js`, `softworker.js`, `gen2pool.js`, `learnjob.js` | nothing: they carry the parts above to other threads |
 | Game control | `game.js` | the frame loop, input, settings, saves, which state the game is in |
@@ -41,7 +41,8 @@ kept so that saved circuits come out exactly the same. Do not tidy, fix or share
 4. **Picture.** `blendPoses` puts each car where it is between two steps, `R3.render` draws, `restorePoses` puts the true
    positions back. Nothing may change a car between those two calls.
 
-`Game.state` says what the frame is about: `menu`, `loading`, `race`, `rewind` (a flashback), `replay`.
+`Game.state` says what the frame is about: `menu`, `loading`, `race`, `rewind` (a flashback), `replay`, `results`.
+Only `setState` in `game.js` writes it, and once `net.js`, when a session ends while the race is still loading.
 
 ## Threads
 
@@ -70,7 +71,8 @@ from the text of those functions. That is why the game also runs from a file on 
    and the old number keeps its result.
 6. The race repeats exactly from the same seed: random numbers come from `U.rng`, never from `Math.random`, in anything that
    decides the race.
-7. No new file over 1,500 lines and no new function over 200. The present ones are on a list that only shrinks.
+7. No new file over 1,500 lines and no new function over 60. The present ones are on a list that only shrinks.
+8. The lines themselves: `docs/code-style.md`.
 
 Not everything keeps to these yet. The known exceptions are in `tools/codecheck-baseline.json`.
 
@@ -98,9 +100,10 @@ it to `tools/load.js` if the Node tools need it too.
 
 | Question | Command |
 |---|---|
-| Is the code sound? | `node tools/codecheck.js` (names, load order, unused functions, sizes) |
+| Is the code sound? | `node tools/codecheck.js` (names, load order, unused code, sizes, style) |
 | All quick checks together | `node tools/checkall.js` |
 | Do the same races still come out the same, to the last bit? | `node tools/racehash.js`, or with two folders to see where they part |
+| Was code only moved, not changed? | `node tools/movecheck.js` (against the last commit, or any other) |
 | Did the car's handling change? | `node tools/physsuite.js` |
 | Flashback, race thread | `node tools/fbtest.js`, `node tools/rewindtest.js` |
 | Damage, soft body, setup, weather | `node tools/dmgtest.js`, `softtest.js`, `setuptest.js`, `wxtest.js` |
