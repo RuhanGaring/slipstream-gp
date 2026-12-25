@@ -90,6 +90,7 @@
     tod: { name: 'Time of day', say: 'When the session starts. At dusk and at night the floodlights are on', of: ['track', 5.5, 7, 9, 12, 15, 17.5, 18.5, 19.5, 21, 23, 0], text: v => (v === 'track' ? 'CIRCUIT DEFAULT' : hhmm(v) + (TOD_WORD[v] ? '  ' + TOD_WORD[v] : '')) },
     safetyCar: { name: 'Safety car', say: 'On: it can come out, for example after a crash. Always: it comes out in every race of 3 laps or more', of: ['on', 'off', 'always'], text: v => v.toUpperCase() },
     mandatory: { name: 'Mandatory pit stop', say: 'Every car must use two different tyres. Not in a wet race', of: [true, false], text: v => (v ? 'ON' : 'OFF') },
+    collisions: { name: 'Collision penalties', say: 'Time penalties for causing a collision, for you and the AI drivers alike. Normal: a clear mistake that cost the other driver something. Strict: light contact and the first lap count in full', of: ['off', 'normal', 'strict'], text: v => v.toUpperCase() },
     damage: { name: 'Damage', say: x => 'Full: parts break off, tyres puncture, the engine and the gearbox can fail' + (x.sim ? '. Front wing only: nothing else breaks' : ''), of: x => (x.sim ? ['full', 'limited', 'off'] : ['off', 'full']), text: v => ({ full: 'FULL', limited: 'FRONT WING ONLY', off: 'OFF' })[v] },
     crash: { name: 'Crash physics', say: 'How the car crumples. Original: in a few large pieces. Soft-body: every part bends and folds by itself', of: ['std', 'beam'], text: v => ({ std: 'ORIGINAL', beam: 'SOFT-BODY' })[v] },
   };

@@ -75,6 +75,31 @@ what its owner's machine felt meanwhile is not taken over, and it is solid again
 What it cannot do: with 150 to 200 ms between two players, each sees the other up to half a metre from where they truly
 are in a hard shove. The hit is then felt a little late or softer, and sometimes by one of the two first.
 
+### Penalties for causing a collision
+
+Off, normal (the lobby's default) or strict (`collisions`); in simulation races only, not in qualifying or a time attack. The
+host rules (`js/stewards.js`). Two cars never touch in quite the same way on two machines, so nobody is punished on one
+machine's word. Better a penalty too few than one that is unjust:
+
+- The owner of each car tells of a hit when it is over (`imp`). A matter is opened once both owners have told, with their
+  first touch at most 0.3 s apart. A hit that only one of them felt costs nothing.
+- How hard it was is the mean of the hardest bump each of the two tells of, but never more than twice the smaller one.
+- What is judged is how the two drove up to the touch, from the record, not where they are when the accounts arrive.
+- Each owner's machine judges the hit by its own picture and sends the car it holds at fault with its account. There is a
+  penalty only when both owners' machines and the host's own judgement blame the same car.
+- A machine that cannot tell blames nobody, and then there is no penalty: the AI had the wheel of its player's car in the
+  2 s before (a menu, a hidden page, time to make up), the other car was drawn more than 1 m off its place, or its owner
+  had been silent in the second before. A car on its way back to its place is not hit at all.
+- Whoever a third car had hit in the 2 s before is not to blame, also when the word of that comes late: the ruling waits
+  5.5 s from the touch. What happens to the two after a third car hits them is not counted either.
+- A player who leaves before both have told of the hit is not punished. After that the penalty stays with the car.
+- After the ruling neither side can bring the same hit up again. An account for a car that is not the sender's is refused.
+- The ruling goes to everybody (`rul`), the seconds with the host's other penalties (`pen`).
+
+What it cannot do: a changed game that never tells of its hits, or blames nobody, is never punished. That is a matter for
+reports. With a high ping more hits go without a penalty, because the two pictures differ more. Tests: `node
+tools/nettest.js steward` and `node tools/stewardtest.js`.
+
 ## The clock
 
 The guest asks the host for the time and takes the quickest answers of the last three seconds, or of the last 1.3 while the
@@ -450,8 +475,8 @@ The players are strangers to each other. So:
   shown, such a guest is refused, and a guest leaves when one of them is in the lobby. The mark belongs to
   the browser's key (`docs/moderation.md`), so it holds for one browser and not for a whole home.
 - **Ghosts** among strangers are the room's own setting (`ghosts`), which an open race keeps on.
-- **Collision penalties** (js/stewards.js) are always on normal (`collisions`): the host cannot change them, and a guest's
-  game takes nothing else from a host.
+- **Collision penalties** (js/stewards.js) are always on normal (`collisions`) in simulation races: the host cannot change them,
+  and a guest's game takes nothing else from a host. How they work: "Penalties for causing a collision" above.
 
 The race starts by itself: 60 seconds after there are two, 15 when two are ready, 5 when all are, and the vote for the next
 circuit comes first. Whoever has not loaded the circuit by then watches. So a host who has gone away holds nobody up. Races
@@ -505,7 +530,7 @@ stays unseen; a faster clock, a jump and a battery that never empties do not.
 
 ## Tests
 
-    node tools/nettest.js race own drop beside hit strangers pits safety same alike lobby lapped wreck guard quit meet hit watch weak road place smooth
+    node tools/nettest.js race own drop beside hit steward strangers pits safety same alike lobby lapped wreck guard quit meet hit watch weak road place smooth
     TRACK=montaurele V=1 node tools/nettest.js race
     node tools/playtest.js         (the room: votes, championship, keys, messages)
     node tools/opentest.js         (open races, against the server's own code)
