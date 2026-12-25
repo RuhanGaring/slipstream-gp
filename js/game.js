@@ -2349,6 +2349,27 @@
     }, 2000);
   }
   let frameFails = 0;
+  // Asks the race's own thread (W, js/simworker.js) for n steps, with the player's controls for each. Gives how many it took: none
+  // while the last answer is still on its way
+  function askSteps(W, race, n, pad, wh) {
+    const ctls = [];
+    for (let s = 0; s < n; s++) {
+      if (!Game.spectate) applyInput(race.player, DT, pad, wh);
+      ctls.push(F1.SimWorker.input(race.player));
+    }
+    const sent = Math.max(0, W.frame(n, ctls).sent);
+    acc -= sent * DT;
+    return sent;
+  }
+  // (multiplayer: a host's race thread that is behind gets its next steps as soon as it is done, not with the next picture: js/net.js owing)
+  let lastPad = null, lastWheel = null;
+  Game.netMore = () => {
+    const race = Game.race, N = Game.net, W = simLink;
+    if (!N || !race || Game.state !== 'race') return;
+    if (!W || W.race !== race || !W.usable || W.held || !W.canSend) return;
+    const n = Math.min(N.most(), Math.floor(acc / DT));
+    if (n > 0) N.asked(askSteps(W, race, n, lastPad, lastWheel));
+  };
   // (multiplayer: a hidden window gets no frames, and its race goes on: js/net.js calls this from a timer)
   Game.netBeat = () => { const now = performance.now(); if (now - last < 90 || booted < 3) return; const dt = Math.min(0.1, (now - last) / 1000); last = now; try { tick(dt); } catch (e) { console.error(e); } };
   function frame(now) {
@@ -2421,6 +2442,7 @@
     if (perf.t > 1) { perf.fps = perf.frames / perf.t; perf.frames = 0; perf.t = 0; }
     const pad = pollPad();
     const wh = pollWheel(dt);
+    lastPad = pad; lastWheel = wh;
     tp = part('input', tp);
     // (N: a multiplayer race, js/net.js. It keeps its own time and never stands still, a menu over it or not)
     const race = Game.race, N = Game.net, paused = Game.paused && !N;
@@ -2446,10 +2468,9 @@
       const W = simLink && simLink.race === race && simLink.usable ? simLink : null;
       if (W) {
         W.run();
-        const want = Math.min(N ? N.most() : maxSteps, Math.floor(acc / DT)), ctls = [];
-        if (W.canSend) for (let s = 0; s < want; s++) { if (!Game.spectate) applyInput(race.player, DT, pad, wh); ctls.push(F1.SimWorker.input(race.player)); }
-        const r = W.frame(W.canSend ? want : 0, ctls);
-        if (r.sent > 0) { acc -= r.sent * DT; n = r.sent; if (PF) for (let s = 0; s < n; s++) PF.step(); }
+        const want = Math.min(N ? N.most() : maxSteps, Math.floor(acc / DT));
+        n = askSteps(W, race, W.canSend ? want : 0, pad, wh);
+        if (PF) for (let s = 0; s < n; s++) PF.step();
         if (N) N.asked(n); else if (acc > maxSteps * DT) acc = maxSteps * DT; // (a worker that falls behind: the race slows rather than piling up steps)
       } else while (acc >= DT && n < maxSteps) {
         if (!Game.spectate) applyInput(race.player, DT, pad, wh);

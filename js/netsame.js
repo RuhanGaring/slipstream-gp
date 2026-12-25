@@ -24,7 +24,7 @@
       track: my.track, mode: s.mode, laps: s.time && F1.NetSet.shows('time', s) && !o.q ? F1.NetRules.laps(F1.Race.getTrack(my.track).L, s.time * 60) : s.laps, difficulty: s.difficulty, field: o.cars.length, team: o.cars[seat][0], driver: o.cars[seat][1], seed: o.seed,
       weather: s.weather, cloud: s.weather === 'sunny' ? 0 : s.weather === 'cloudy' ? s.cloudLv : null, rainLv: s.weather === 'rain' ? s.rainLv : 0.6, tod: s.tod !== 'track' ? s.tod : hour == null ? 'track' : hour,
       oneCar: s.same === 'on', limits: s.limits === 'strict' ? 1 : s.limits === 'off' ? -1 : 0, wearK: s.wear || 1, safetyCar: s.safetyCar, collisions: s.mode === 'sim' && !o.q ? s.collisions : 'off', mandatory: s.mandatory === 'on' && F1.NetSet.shows('mandatory', s), phys: 'v2', assists, grid: 1, gridOrder: null, adaptive: false, spectate: false, noGhost: true, ttArcade: false,
-      net: { rn: o.rn, me, cars: o.cars, who: o.who, names: o.names, codes: o.codes, grid: o.grid, hold: o.hold },
+      net: { rn: o.rn, me, cars: o.cars, who: o.who, names: o.names, codes: o.codes, grid: o.grid, hold: o.hold, wait: 1 },
     };
     for (const k of OWN) c[k] = my[k] == null || k === 'setup' && !sim ? null : my[k]; F1.NetRules.strip(assists, s.aids); if (o.q && sim && (!c.compound || c.compound === 'auto')) c.compound = 'S';
     return c;

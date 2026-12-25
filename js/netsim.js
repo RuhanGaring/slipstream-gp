@@ -35,7 +35,10 @@
     airMax: 0.15,            // m of air as shown on this machine beyond which nobody is hit, whatever is said elsewhere
     hitV: 8, evenV: 6, evenN: 18, // m/s: the most one bump gives a car here (forgotten over partN steps, so that several in a row count as one), and the most it is put right by afterwards, over so many steps
     joinN: 48, restN: 12, partN: 120, // steps: hits this close are one bump; a bump is over after so many without a touch; a long rub is told in parts
+    settle: 1,               // s from the last car home to the end of the race: what its player tells of it comes after the lap itself
     dimN: 480,               // steps after the AI had the wheel in which its hits are held against nobody
+    ownN: 480,               // steps of the AI's driving a player still answers for who gave the wheel away himself (LetGo)
+    offD: 0.5, offS: 2,      // m: unless the AI has brought the car so much nearer to the other one, sideways or along the road
     sameN: 72, caseN: 930, // steps: so far apart may the two owners' first touch of one hit be for the stewards, and so long can more be said of it (just under their four seconds)
     accN: 6,                 // steps the measured acceleration and course rate are taken over
   };
@@ -200,17 +203,20 @@
   // ---------- the session's side of one race ----------
   // cfg.net, the same on every machine but for `me` (plain JSON, it goes to the race thread with the race's settings):
   //  me: this machine's number (0 the host), cars: [[team, driver], ...] the field in car order,
-  //  who: { car: machine } the players' cars, names: { car: text }, grid: [car, ...] front to back, hold: s, the lights
+  //  who: { car: machine } the players' cars, names: { car: text }, grid: [car, ...] front to back, hold: s, the lights,
+  //  wait: 1, the lights wait for the host's word
   const TEXT = {
     jump: 'JUMP START  +5 SEC PENALTY', limits: 'TRACK LIMITS  +5 SEC PENALTY', stop: 'MANDATORY STOP NOT SERVED  +30 SEC', sc: 'OVERTAKING UNDER SAFETY CAR  +5 SEC',
   };
   const PARTS = ['fwL', 'fwR', 'nose', 'sFL', 'sFR', 'sRL', 'sRR', 'podL', 'podR', 'floor', 'rw', 'gbox', 'wheel0', 'wheel1', 'wheel2', 'wheel3'];
   const FAILS = ['', 'ENGINE', 'GEARBOX', 'WHEEL'], LEGS = ['wait', 'out', 'lead', 'in'], SCST = ['none', 'pending', 'deployed', 'ending'];
   const num = (x, lo, hi) => typeof x === 'number' && x >= lo && x <= hi, int = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
-  const EV_CAP = 400, FWD_CAP = 200, KEEP = new Set(['res', 'own', 'chq', 'was', 'pen', 'rul']); // events waiting to go out, at most: any, those passed on for others; and the host's word that always goes
+  const EV_CAP = 400, FWD_CAP = 200, KEEP = new Set(['res', 'own', 'chq', 'was', 'pen', 'rul', 'lit']); // events waiting to go out, at most: any, those passed on for others; and the host's word that always goes
   const AHEAD = 6; // steps: a state further ahead of this race than this waits for its step
   const NEAR2 = 60 * 60; // m2: a car this near to a player's own is told of in every packet
   const WAIT = 6000; // steps: so far ahead of this race a state may be and waits for its step (this machine stood still, and makes up for it)
+  const LIT = 96; // steps from the host's word to the first moment the lights may begin: by then it has reached everybody
+  const GRID = 481; // the step before which no race's lights begin (2 s, js/race.js)
   const OLD = 960, CARRY = 360; // steps: a state older than this is of no use; and how far at most one is carried forward when it comes
   // What a message may look like, item by item: checked once, before anything is read from it (here and in js/net.js)
   const is = {
@@ -229,7 +235,7 @@
     hit: is.row(is.any, CAR, DENT, DENT, DENT, DENT, DENT, DENT, DENT, DENT),
     imp: is.row(is.any, CAR, CAR, STEP, STEP, is.num(-2e4, 2e4), is.num(-2e4, 2e4), is.int(-1, 19)),
     was: is.row(is.any, CAR, is.int(0, 999), TIME, is.num(0, 1e6), is.num(-1, 1e6), is.list(3, 3, is.num(-1, 1e4)), is.int(0, 99), is.bit, TIME), best: is.row(is.any, CAR, is.num(0, 1e6), is.int(0, 999)),
-    ret: is.row(is.any, CAR), pen: is.row(is.any, CAR, is.num(0, 999)), rul: is.row(is.any, CAR, CAR, is.int(-2, 19), is.num(0, 60)), chq: is.row(is.any, TIME), own: is.row(is.any, CAR, is.int(0, 15)),
+    ret: is.row(is.any, CAR), pen: is.row(is.any, CAR, is.num(0, 999)), rul: is.row(is.any, CAR, CAR, is.int(-2, 19), is.num(0, 60)), chq: is.row(is.any, TIME), lit: is.row(is.any, STEP), own: is.row(is.any, CAR, is.int(0, 15)),
     flags: is.row(is.any, is.list(0, 20, is.row(CAR, is.num(0, 1e5), is.bit)), is.list(0, 20, CAR), is.int(0, 999)),
     res: is.row(is.any, is.list(1, 20, is.row(CAR, is.int(0, 999), is.num(-1, 1e6), is.num(0, 9999), is.num(-1, 1e6), is.int(0, 99), is.bit, is.int(0, 99)))),
   };
@@ -242,11 +248,31 @@
     return { list, mine: list[mine] };
   }
 
+  // How a car was going when its player gave the wheel away himself (the menu, another window). Whoever does that just before a hit
+  // must not get out of it that way: the car is still on the way he gave it, and for P.ownN steps of the AI's driving it stays his
+  class LetGo {
+    // m/s along and across the road, m/s2 along it, m from the middle
+    constructor(along, across, gain, d) {
+      this.v = Math.max(0, along); this.w = across; this.a = U.clamp(gain, -60, 20); this.d = d;
+      this.steps = 0; this.driven = 0; // steps the AI has had it, and m driven since
+      this.ahead = 0; this.aside = 0; // m from where the car would have come by itself
+    }
+    get over() { return this.steps > P.ownN; }
+    step(v, d) {
+      this.steps++;
+      this.driven += v * DT;
+      const t = this.steps * DT, moves = this.a < 0 ? Math.min(t, -this.v / this.a) : t; // (a braking car stands at last)
+      this.ahead = this.driven - (this.v * moves + this.a * moves * moves / 2);
+      this.aside = d - (this.d + this.w * t);
+    }
+    // has the AI brought it nearer to a car so many m along and across the road from it?
+    led(along, across) { return this.aside * Math.sign(across) > P.offD || this.ahead * Math.sign(along) > P.offS; }
+  }
   class Net {
     constructor(race, cfg) {
       const N = race.cars.length;
       this.race = race; this.me = cfg.me | 0; this.host = this.me === 0; this.n = 0;
-      this.hold = num(cfg.hold, 0.2, 5) ? cfg.hold : 1.5; this.auto = false; this.backT = 0; this.autoN = -1e9; // (autoN: the last step the AI had the wheel at)
+      this.hold = num(cfg.hold, 0.2, 5) ? cfg.hold : 1.5; this.lit = cfg.wait ? null : 0; this.auto = false; this.backT = 0; this.autoN = -1e9; this.letGo = null; this.gain = 0; this.lastV = 0; // (autoN: the last step the AI had the wheel at)
       this.who = new Int8Array(N); // which machine owns each car
       this.humans = [];
       for (const k in cfg.who || {}) { const i = +k; if (race.cars[i]) { this.who[i] = cfg.who[k]; this.humans.push(race.cars[i]); race.cars[i].isPlayer = true; } }
@@ -294,7 +320,7 @@
     // ----- in the race's step -----
     // (states that waited are taken in before the step is counted, as if they had come between two steps: every car is moved on in
     // this step too, and counted first, it was a step too far on: 28 cm at 250 km/h)
-    pre() { if (this.early.length) this.due(); this.n++; if (this.books.size) this.even(); this.race.physLod = false; for (const b of this.body) if (b) { if (!b.over && !b.apart) b.apart = true; b.over = false; } if (this.rules) this.rules.pre(); }
+    pre() { if (this.early.length) this.due(); this.n++; this.hands(); if (this.books.size) this.even(); this.race.physLod = false; for (const b of this.body) if (b) { if (!b.over && !b.apart) b.apart = true; b.over = false; } if (this.rules) this.rules.pre(); }
     // a car owned elsewhere: moved, and true; one of this machine's own: false
     move(c, dt) {
       const b = this.body[c.id]; if (!b) return false;
@@ -399,7 +425,7 @@
       }
       if (dv > 1e-6 || rem.r !== r) {
         q.kick(this.n, rem.vx - vx, rem.vy - vy, U.clamp(rem.r - r, -4, 4)); this.contacts++;
-        const m = own.spec.mass + own.fuel, O = B1.open || (B1.open = { k0: this.n, k1: this.n, x: 0, y: 0, dim: this.dim(own) || !this.known(rem) || q.ex * q.ex + q.ey * q.ey > P.wayMax * P.wayMax });
+        const m = own.spec.mass + own.fuel, O = B1.open || (B1.open = { k0: this.n, k1: this.n, x: 0, y: 0, dim: this.dim(own, rem) || !this.known(rem) || q.ex * q.ex + q.ey * q.ey > P.wayMax * P.wayMax });
         let ax = own.vx - ox, ay = own.vy - oy; const f0 = Math.exp((B1.ut - this.n) / P.partN); B1.ux *= f0; B1.uy *= f0; B1.ut = this.n; const all = Math.hypot(B1.ux + ax, B1.uy + ay);
         if (all > P.hitV) { const f = Math.max(0, 1 - (all - P.hitV) / Math.max(1e-6, Math.hypot(ax, ay))); ax *= f; ay *= f; own.vx = ox + ax; own.vy = oy + ay; own.r = or + (own.r - or) * f; }
         O.k1 = this.n; O.x += ax * m; O.y += ay * m; B1.ux += ax; B1.uy += ay;
@@ -415,7 +441,6 @@
     // times on the race's clock, which come out the same on both sides in whatever order they are heard of.
     book(own, rem) { const k = own.id * 32 + rem.id; let b = this.books.get(k); if (!b) this.books.set(k, b = { own, rem, open: null, list: [], near: [], push: [], ux: 0, uy: 0, ut: this.n }); return b; }
     even() {
-      if (this.auto || this.backT > 0) this.autoN = this.n;
       for (const b of this.books.values()) {
         const O = b.open;
         if (O && (this.n - O.k1 > P.restN || this.n - O.k0 >= P.partN)) { b.open = null; const m = ['imp', b.own.id, b.rem.id, O.k0, O.k1, Math.round(O.x), Math.round(O.y), this.blame(b, O)]; this.send(-1, m); if (this.host) this.account(b.own, b.rem, ...m.slice(3)); this.settle(b, true, O.k0, O.k1, O.x, O.y); }
@@ -438,8 +463,38 @@
       const own = this.race.cars[m[2]], b = own && !this.body[own.id] && this.books.get(own.id * 32 + m[1]); if (!b) return;
       if (b.near.some(w => w[0] <= m[4] + P.joinN && w[1] >= m[3] - P.joinN)) this.settle(b, false, m[3], m[4], m[5], m[6]);
     }
-    // did the AI have the wheel of this machine's own car just now (a menu, a page nobody looks at, time to make up)?
-    dim(c) { return c === this.race.player && this.who[c.id] === this.me && this.n - this.autoN < P.dimN; }
+    // Did the AI have the wheel of this machine's own car just now (a menu, a page nobody looks at, time to make up)? Then its
+    // hits are held against nobody. o: the car it hit, for a player who opened the menu just before (LetGo)
+    dim(c, o) {
+      if (c !== this.race.player || this.who[c.id] !== this.me) return false;
+      if (this.n - this.autoN < P.dimN) return true;
+      if (!this.letGo) return false;
+      return !o || this.letGo.led(this.gap(c, o), o.loc.d - c.loc.d);
+    }
+    // m along the road from c to o
+    gap(c, o) { const L = this.race.track.L; return ((o.loc.s - c.loc.s) % L + L * 1.5) % L - L / 2; }
+    along(c) { const T = this.race.track, i = c.loc.i; return c.vx * T.tx[i] + c.vy * T.ty[i]; } // m/s
+    across(c) { const T = this.race.track, i = c.loc.i; return c.vx * T.nx[i] + c.vy * T.ny[i]; }
+    release(own) {
+      const c = this.race.player;
+      if (!own) this.letGo = null;
+      // (again while the AI still helps from the last time: that goes on, or a second click would make a new start of it)
+      else if (!(this.backT > 0 && this.letGo)) this.letGo = new LetGo(this.along(c), this.across(c), this.gain, c.loc.d);
+    }
+    // every step: who drives this machine's car
+    hands() {
+      const c = this.race.player;
+      if (!c) return;
+      const v = this.along(c), G = this.letGo;
+      if (!this.auto && !(this.backT > 0)) {
+        this.letGo = null;
+        this.gain += ((v - this.lastV) / DT - this.gain) * 0.1;
+        this.lastV = v;
+        return;
+      }
+      if (G && this.auto && !G.over) G.step(v, c.loc.d);
+      if (!G || G.over) this.autoN = this.n;
+    }
     // Whose fault a hit was, as this machine saw it (js/stewards.js view): the car's number, or -1. -1 as well when nobody can
     // tell from here: the AI had the wheel, or the other car was not where its owner has it
     blame(b, O) {
@@ -493,10 +548,11 @@
       if (F) { const sig = F.yellow.map(y => y.car + ':' + (y.dbl ? 1 : 0) + ':' + Math.round(y.s / 5)).join() + '|' + F.blue.join() + '|' + F.restartLap; if (sig !== this.flagSig) { this.flagSig = sig; this.send(-1, this.flagMsg()); } }
       if (race.chequered && !race.done) {
         // over when everybody is home; the last players get a minute and a half after the winner, and once the
-        // players are done the AI's places are worked out as in a race alone
+        // players are done the AI's places are worked out as in a race alone. (P.settle: the 30 s for a stop that was
+        // not made came too late for the result otherwise, and not every machine had them)
         const all = race.cars.every(c => c.finished || c.retired), hum = this.humans.every(c => c.finished || c.retired), t = race.time - race.chequerT;
         this.homeT = hum ? this.homeT + DT : 0;
-        if (all && t > 1.5 || this.homeT > 6 || t > 90) this.end();
+        if (all && t > 1.5 && this.homeT > P.settle || this.homeT > 6 || t > 90) this.end();
       } else if (!race.done && race.green && race.cars.every(c => c.finished || c.retired)) this.end();
     }
     // (the race's own finish is not used in a session: js/race.js step)
@@ -554,14 +610,27 @@
     mail(m) {
       // (whatever goes wrong with what another player sent stays with that message: the race goes on)
       try { if (m.s) this.states(m.from, m.s); if (m.e) this.hear(m.from, m.e); } catch (e) { this.bad++; if (++this.threw < 6) console.warn('net: a message could not be used', e); }
-      if (m.auto != null) this.wheel(m.auto);
+      if (m.auto != null) this.wheel(m.auto, m.own);
       if (m.drop != null) this.drop(m.drop);
       if (m.join != null) this.join(m.join);
+      if (m.lit && this.host && this.lit == null) {
+        this.lit = Math.max(this.n + LIT, GRID);
+        this.send(-1, ['lit', this.lit]);
+      }
       if (m.grid && !this.race.time && m.grid.length === this.race.cars.length) this.grid(m.grid); // (somebody has to start from the back after all, js/net.js behind)
     }
+    // may the lights not begin yet? (the host says at which step, once every computer keeps up: js/net.js lights)
+    dark() { return this.lit == null || this.n < this.lit; }
+    // the host's word: at this step the lights may begin. It may have come too late for that
+    litAt(step) {
+      this.lit = step;
+      if (this.n >= step && !this.race.green) F1.Race.lightsLate(this.race, this.n - step + 1, DT);
+    }
     // the AI takes this machine's car (a menu is open, the window is not in front), or gives it back
-    wheel(auto) {
+    // (own: the player gave it away himself, by the menu or by leaving the window)
+    wheel(auto, own) {
       if (this.auto === !!auto) return;
+      if (auto) this.release(own);
       this.auto = !!auto;
       const c = this.race.player, B = c && c.brain; if (!B || this.body[c.id]) return;
       this.gears = auto ? c.assist.autoGear : this.gears;
@@ -660,6 +729,7 @@
         } break;
         case 'chq': if (from === 0) { ok = true; this.flag(m[1]); } break;
         case 'flags': if (from === 0) ok = this.flags(m); break;
+        case 'lit': if (from === 0 && !this.host && this.lit == null) { ok = true; this.litAt(m[1]); } break;
         case 'own': if (from === 0 && c) { ok = true; this.own(c, m[2]); } break;
         case 'res': if (from === 0) ok = this.table(m[1]); break;
         case 'was': if (from === 0 && c && this.eyes) ok = this.was(c, m); break;
@@ -802,6 +872,7 @@
       if (!this.host || this.dead || !is.int(1, 126)(machine) || this.who.includes(machine)) return;
       if (!this.peers.includes(machine)) { if (this.peers.length >= 8) return; this.peers.push(machine); }
       const race = this.race, to = m => this.send(machine, m), st = t => +t.toFixed(4);
+      if (this.lit) to(['lit', this.lit]);
       for (const c of race.cars) {
         const i = c.id, L = c.lapTimes, l = L[L.length - 1], sec = v => (v > 0 && v < 1e4 ? +v.toFixed(3) : -1);
         if (c.isPlayer || this.who[i] || this.taken.has(i)) to(['own', i, this.who[i]]);

@@ -602,7 +602,13 @@
         this.ok = true; this.look = m.look; this.print = m.print; return;
       }
       if (m.net && Link.onNet) Link.onNet(this, m.net);
-      if (m.k === 'snap') { if (this.wait === m.rid) { this.wait = null; if (!this.held) this.inbox = m; } }
+      if (m.k === 'snap') {
+        if (this.wait !== m.rid) return;
+        this.wait = null;
+        if (this.held) return;
+        this.inbox = m;
+        if (Link.onSnap) Link.onSnap(this);
+      }
     }
     fail(why) {
       if (this.dead) return;

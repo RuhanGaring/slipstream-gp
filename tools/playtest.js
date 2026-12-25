@@ -195,7 +195,7 @@ test('odd', async ck => {
   return 'the guests race on the host\'s line and have their own back after it; a race that differs is built once more, then stopped with "Ana\u2019s game has different rain." in every lobby; started all the same it is said to all; a false line is not taken';
 });
 test('late', async ck => {
-  const R = room(['Host', 'Ann']), [H, a] = R.M; await wait(200, null, beat(R)); ck(await ready(R), 'not ready'); ck(await begin(R), 'no race'); await wait(20000, null, steps(R));
+  const R = room(['Host', 'Ann']), [H, a] = R.M; await wait(200, null, beat(R)); ck(await ready(R), 'not ready'); ck(await begin(R), 'no race'); for (const M of R.M) M.race.green = true; await wait(20000, null, steps(R));
   // Cat comes in while they race
   const c = machine('Cat'); R.M.push(c); R.join(c); await wait(600, null, steps(R)); ck(c.s.state !== 'joining' && R.host.players.size === 3, 'not let in: ' + c.s.state + ' ' + c.Net.last); ck(c.NP.of(c.s).on === 1, 'does not know of the race');
   await wait(60000, () => c.s.race, steps(R)); ck(c.s.race && c.s.race.o.watch && c.runs[0].spectate, 'not watching'); if (!c.s.race) return ''; ck(!Object.values(c.s.race.o.who).includes(2) && JSON.stringify(c.s.race.o.cars) === JSON.stringify(H.s.race.o.cars), 'another race');

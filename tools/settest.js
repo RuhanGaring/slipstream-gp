@@ -2,6 +2,7 @@
 // network of tools/nettest.js. Every machine must have the same print of its race (js/netprint.js) and the same result.
 //   node tools/settest.js [name ...]            (no name: clean, words, each)
 //   node tools/settest.js random [from] [to]    (random sets by number, 0 to 299: a set that fails can be run again alone)
+//   node tools/settest.js pairs [from] [to]     (few sets in which every two values that go together meet once. LIST=1: only lists them)
 const fs = require('fs'), path = require('path'), vm = require('vm'), { F1, World, TRACK, table } = require('./nettest'), U = F1.U, S = JSON.stringify;
 for (const f of ['netrules', 'netset', 'netprint', 'netsame']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), { filename: f + '.js' });
 const NS = F1.NetSet, P = F1.NetPrint, R = NS.RULES; let failed = 0; const say = (ok, name, text) => { if (!ok) failed++; console.log((ok ? 'ok   ' : 'FAIL ') + name.padEnd(12) + text); };
@@ -54,12 +55,56 @@ T.each = () => {
   L.forEach(([k, v, s], j) => { if (j % n !== i) return; let x; try { x = race(s, 2, j); } catch (e) { bad.push(`${k} ${v}: ${e.stack.split('\n').slice(0, 3).join(' ')}`); return; } done++; const r = x.w.M[1].race; if (DOES[k] && !DOES[k](v, r)) x.bad.push('it has no effect'); if (x.bad.length) bad.push(`${k} ${v}: ${x.bad.join(', ')}`); });
   say(!bad.length, 'each', bad.length ? bad.join('; ') : `${done} values of ${NS.KEYS.length} rules, each in a race of two machines: the same print and the same result`);
 };
-T.random = () => {
-  const a = +process.argv[3] || 0, b = process.argv[4] == null ? 299 : +process.argv[4], count = {}; let n = 0;
-  for (let i = a; i <= b; i++) {
-    const r = U.rng(1000 + i), s = any(r), players = s.kind === 'coop' ? 2 : 2 + (i % 7); if (i % 3) s.field = Math.min(s.field || 10, 10); const t0 = Date.now(); let x; try { x = race(s, players, i); } catch (e) { x = { bad: [e.stack.split('\n').slice(0, 3).join(' ')], s: NS.clean(s) }; }
-    n++; for (const q of NS.rows(x.s)) if (q.other) count[q.key] = (count[q.key] || 0) + 1; if (x.bad.length) say(false, 'random', `set ${i}, ${players} players: ${x.bad.join(', ')}  ${S(x.s)}`); else if (process.env.V) console.log(`     set ${i}: ${players} players, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
-  }
-  say(!failed, 'random', `${n} random sets (${a} to ${b}), 2 to 8 players: ${failed ? failed + ' wrong' : 'the same print and result on all machines, no message refused'}; not the usual value: ${Object.entries(count).map(([k, v]) => k + ' ' + v).join(', ')}`);
+// Values to be paired: one for all that are the same to a race cut short, and not those that only a room knows (grid, championship, qualifying)
+const PAIRED = {
+  players: [2, 4, 8], kind: NS.SETS.kind, mode: NS.SETS.mode, laps: [1, 2, 5], time: [0, 10], field: [0, 4, 10, 20], difficulty: [5, 0, 2, 4], same: NS.SETS.same, help: NS.SETS.help,
+  weather: NS.SETS.weather, cloudLv: [0.25, 1], rainLv: [0.2, 0.6, 1], tod: ['track', 5.5, 12, 0], safetyCar: NS.SETS.safetyCar, mandatory: NS.SETS.mandatory, limits: NS.SETS.limits, wear: NS.SETS.wear,
+  aids: NS.SETS.aids, collisions: NS.SETS.collisions, damage: NS.SETS.damage, crash: NS.SETS.crash,
 };
-const names = process.argv[2] === 'random' ? ['random'] : process.argv.slice(2); for (const k of names.length ? names : ['clean', 'words', 'each']) { const t0 = Date.now(); try { T[k](); } catch (e) { say(false, k, e.stack); } console.log(`      (${((Date.now() - t0) / 1000).toFixed(1)} s)`); } process.exitCode = failed ? 1 : 0;
+// a random set of these values and the pairs that count in it: a rule that is not shown changes nothing
+function draw(r) {
+  const wish = Object.fromEntries(Object.entries(PAIRED).map(([k, v]) => [k, one(r, v)])), set = NS.clean(wish);
+  const players = set.kind === 'coop' ? 2 : wish.players, met = Object.keys(PAIRED).filter(k => k === 'players' || NS.shows(k, set)).map(k => `${k} ${k === 'players' ? players : set[k]}`), pairs = [];
+  for (let i = 0; i < met.length; i++) for (let j = 0; j < i; j++) pairs.push(`${met[j]}, ${met[i]}`);
+  return { set, players, pairs, cost: players * Math.max(players, set.kind === 'attack' ? 0 : set.field) * (set.mandatory === 'on' && set.laps === 5 ? 2.5 : 1) };
+}
+// Every pair that is there in many random sets, covered by few of them: always the set with the most new pairs next, a cheap one before a dear one
+function pairSets() {
+  const r = U.rng(77), pool = Array.from({ length: 8000 }, () => draw(r)), left = new Set(pool.flatMap(x => x.pairs)), all = left.size, sets = [];
+  const worth = x => x.pairs.reduce((n, p) => n + left.has(p), 0) / x.cost ** 0.25;
+  while (left.size) {
+    let best = null, most = 0;
+    for (const x of pool) {
+      const gain = worth(x);
+      if (gain > most) { most = gain; best = x; }
+    }
+    best.pairs.forEach(p => left.delete(p));
+    sets.push(best);
+  }
+  return { sets, all };
+}
+const seconds = t0 => ((Date.now() - t0) / 1000).toFixed(0) + ' s';
+// one set in a race, a line of its own when it fails or with V=1. Gives the set as it was raced
+function attempt(name, i, set, players) {
+  const t0 = Date.now(); let x;
+  try { x = race(set, players, i); } catch (e) { x = { bad: [e.stack.split('\n').slice(0, 3).join(' ')], s: NS.clean(set) }; }
+  if (x.bad.length) say(false, name, `set ${i}, ${players} players: ${x.bad.join(', ')}  ${S(x.s)}`);
+  else if (process.env.V) { const { cars, sc, time } = x.w.M[0].race; console.log(`     set ${i}: ${players} players, ${cars.length} cars, ${x.s.kind}, ${time.toFixed(0)} s of race, ${cars.reduce((n, c) => n + (c.pitStops || 0), 0)} pit stops, safety car ${sc && sc.fired ? 'came' : 'did not come'}, ${cars.filter(c => c.retired).length} out, in ${seconds(t0)}`); }
+  return x.s;
+}
+const range = last => [+process.argv[3] || 0, process.argv[4] == null ? last : Math.min(last, +process.argv[4])];
+T.pairs = () => {
+  const { sets, all } = pairSets(), [a, b] = range(sets.length - 1);
+  if (process.env.LIST) { sets.forEach((x, i) => console.log(i, x.players, S(x.set))); return; }
+  for (let i = a; i <= b; i++) attempt('pairs', i, sets[i].set, sets[i].players);
+  say(!failed, 'pairs', `sets ${a} to ${b} of ${sets.length}, which hold all ${all} pairs of values: ${failed ? failed + ' wrong' : 'the same print and result on all machines, no message refused'}`);
+};
+T.random = () => {
+  const [a, b] = range(299), count = {};
+  for (let i = a; i <= b; i++) {
+    const r = U.rng(1000 + i), s = any(r), players = s.kind === 'coop' ? 2 : 2 + (i % 7); if (i % 3) s.field = Math.min(s.field || 10, 10);
+    for (const q of NS.rows(attempt('random', i, s, players))) if (q.other) count[q.key] = (count[q.key] || 0) + 1;
+  }
+  say(!failed, 'random', `${b - a + 1} random sets (${a} to ${b}), 2 to 8 players: ${failed ? failed + ' wrong' : 'the same print and result on all machines, no message refused'}; not the usual value: ${Object.entries(count).map(([k, v]) => k + ' ' + v).join(', ')}`);
+};
+const names = ['random', 'pairs'].includes(process.argv[2]) ? [process.argv[2]] : process.argv.slice(2); for (const k of names.length ? names : ['clean', 'words', 'each']) { const t0 = Date.now(); try { T[k](); } catch (e) { say(false, k, e.stack); } console.log(`      (${((Date.now() - t0) / 1000).toFixed(1)} s)`); } process.exitCode = failed ? 1 : 0;

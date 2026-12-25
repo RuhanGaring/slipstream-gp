@@ -1802,17 +1802,7 @@
     weatherStep(race, dt);
     if (race.sim) marbStep(race, dt);
     if (net && !net.host) { if (race.green) net.scStep(dt); } else { if (race.green) scStep(race, dt); flagStep(race, dt); }
-    // start sequence
-    if (race.phase === 'grid') {
-      race.lightsT += dt;
-      if (race.lightsT > (race.mode === 'tt' ? 0.5 : 2.0)) { race.phase = 'lights'; race.lightsT = 0; race.lightsOn = 0; }
-    } else if (race.phase === 'lights') {
-      race.lightsT += dt;
-      if (race.mode === 'tt') { goGreen(race); }
-      else if (race.lightsOn < 5) {
-        if (race.lightsT >= 1) { race.lightsT = 0; race.lightsOn++; event(race, 'light', null, '', { n: race.lightsOn }); if (race.lightsOn === 5) race.holdT = net ? net.hold : 0.4 + race.rng() * 2.4; }
-      } else if (race.lightsT >= race.holdT) goGreen(race);
-    }
+    lights(race, dt);
 
     if (race.adapt && race.adapt.queue.length) adaptStep(race);
     { const p = race.player; if (p && !race.autoPlayer) p.stuckT = race.green && p.startSt !== 'held' && p.speed < 3 && !p.inPit && !p.finished && !p.retired ? (p.stuckT || 0) + dt : 0; }
@@ -1974,6 +1964,38 @@
     if (c.startSt === 'held' && !cl) { c.startSt = 'gone'; event(race, 'start', c, '', { react: race.time - race.startTime }); }
   }
 
+  // The start: the cars stand on the grid, five lights come on, and they go out. In a multiplayer race the first light may have to
+  // wait for a computer that is still busy (js/netsim.js dark)
+  const GRID = 2, GRID_TT = 0.5; // s on the grid before the first light, in a race and in a time trial
+  function lights(race, dt) {
+    const net = race.net, tt = race.mode === 'tt';
+    if (race.phase === 'grid') {
+      race.lightsT += dt;
+      if (race.lightsT <= (tt ? GRID_TT : GRID) || (net && net.dark())) return;
+      race.phase = 'lights'; race.lightsT = 0; race.lightsOn = 0;
+    } else if (race.phase === 'lights') {
+      race.lightsT += dt;
+      if (tt) goGreen(race);
+      else if (race.lightsOn < 5) nextLight(race);
+      else if (race.lightsT >= race.holdT) goGreen(race);
+    }
+  }
+  function nextLight(race) {
+    if (race.lightsT < 1) return;
+    race.lightsT = 0;
+    race.lightsOn++;
+    event(race, 'light', null, '', { n: race.lightsOn });
+    if (race.lightsOn === 5) race.holdT = race.net ? race.net.hold : 0.4 + race.rng() * 2.4;
+  }
+  // The word that the lights may begin has reached this machine late, by so many steps: they go on where the others' are
+  function lightsLate(race, steps, dt) {
+    for (let left = steps - 1; left >= 0 && !race.green; left--) {
+      lights(race, dt);
+      if (!race.green) continue;
+      race.startTime -= left * dt;
+      for (const c of race.cars) c.lapStart = c.secStart = race.startTime;
+    }
+  }
   function goGreen(race) {
     if (race.sim && race.mode !== 'tt' && race.player) {
       const c = race.player, p = c.plan = planFor(race, c, race.laps);
@@ -2158,7 +2180,7 @@
     event(race, 'done', null, '');
   }
 
-  F1.Race = { ghostAt, ahead, tenth, circles, NC, scWay, scCaps, scShow, yellowAt, THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
+  F1.Race = { lightsLate, ghostAt, ahead, tenth, circles, NC, scWay, scCaps, scShow, yellowAt, THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
   // pit service hook used by AI.pitDrive
   F1.Race.attach = race => {
     race.servicePit = c => servicePit(race, c);

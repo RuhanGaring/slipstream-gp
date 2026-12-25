@@ -42,11 +42,11 @@
   }
   function start(race) {
     S.seen = store.get();
-    S.t = 0; S.wait = 1; S.moved = false; S.cur = null; S.offs = 0; S.wasOff = false; S.walls = 0; S.wallAt = -9; S.flash = false;
+    S.t = 0; S.wait = 1; S.moved = false; S.cur = null; S.held = false; S.offs = 0; S.wasOff = false; S.walls = 0; S.wallAt = -9; S.flash = false;
     S.el = document.getElementById('hint');
     if (S.el) { S.el.classList.remove('on'); S.el.innerHTML = ''; }
   }
-  function hide() { if (S.el) S.el.classList.remove('on'); S.cur = null; }
+  function hide() { if (S.el) S.el.classList.remove('on'); S.cur = null; S.held = false; }
 
   // from the game's effect events: a hard hit
   function wall(race, f) {
@@ -57,6 +57,7 @@
   function update(race, p, dt) {
     if (!S.el) return;
     if (p.speed > 8) S.moved = true;
+    if (S.held) return; // (a line that stays, see busy: no tip takes its place)
     const on = F1.Game.settings.hints !== false;
     // (a tip already up goes as soon as the car is out or home: it sat under the RETIRED banner)
     if (S.cur) { S.t -= dt; if (S.t <= 0 || !on || p.retired || p.finished) { hide(); S.wait = GAP; } return; }
@@ -82,10 +83,10 @@
     }
   }
   // the picture stands still while the graphics build shaders (another hour of the day, js/render3d.js building):
-  // said on the screen, in a tip's place, until it moves again
+  // said on the screen, in a tip's place, until it moves again. Also for as long as a host's computer is too slow (js/net.js tellSlow)
   function busy(text) {
     if (!S.el) return;
-    if (text) { S.cur = null; S.el.innerHTML = text; S.el.classList.add('on'); } else hide();
+    if (text) { S.cur = null; S.held = true; S.el.innerHTML = text; S.el.classList.add('on'); } else if (S.held) hide();
   }
   function resetSeen() { S.seen = {}; store.set({}); }
 

@@ -121,7 +121,7 @@
   function contact(race, a, b, power) {
     const p = level(race); if (!p || !race.green) return;
     // (several players: nobody answers for what the AI did with his car, js/netsim.js)
-    const x = open(race, a, b, power, p, 0), N = race.net; if (x && N && N.dim && (N.dim(a) || N.dim(b))) { x.fault = null; x.why = AI_DROVE; }
+    const x = open(race, a, b, power, p, 0), N = race.net; if (x && N && N.dim && (N.dim(a, b) || N.dim(b, a))) { x.fault = null; x.why = AI_DROVE; }
   }
   const AI_DROVE = 'the AI held the wheel of a player\'s car';
   function open(race, a, b, power, p, far, at) { // (at: when they touched, if that was a while ago)
