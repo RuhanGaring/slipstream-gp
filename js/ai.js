@@ -228,6 +228,37 @@
     return vt;
   }
 
+  // Alongside into a corner: whose corner it is (2026-12-13). The car on the inside owns it when its
+  // nose is at least at the other car's middle; otherwise the car ahead on the outside does. The
+  // other one gives way: lifts and tucks in behind, rather than turning in on a car it cannot beat to
+  // the apex. (Before, only the car behind on the outside lifted; one behind on the inside kept
+  // its foot in and was turned in on.)
+  function whoseCorner(race, car, vt, vtP) {
+    const b = car.brain, tr = race.track, i = car.loc.i;
+    const al = b.alongside;
+    const alds = al ? relS(tr, car, al) : 0;
+    if (al) {
+      const inside = nextCornerSign(tr, i, 120), half = 0.5 * car.spec.len;
+      // (a corner, that is, which the cars slow for or lean on their tyres in: two cars go through a flat-out kink side
+      // by side, and one of them used to brake for it at 270 km/h)
+      let real = false;
+      for (let q = 0, n = Math.round(80 / tr.ds); q <= n && !real; q += 3) { const j = (i + q) % tr.N; real = !!tr.brk[j] || Math.abs(tr.line.kap[j]) > 1 / 500 && loadAt(b.prof, j) > 0.5; }
+      if (inside && real) {
+        const onIn = Math.sign(al.loc.d - car.loc.d) === -inside;
+        const owns = onIn ? alds <= half : alds < -half;
+        // (judged at the turn-in: down the inside under braking a car may still get its nose there; the
+        // car behind on the outside gives way at once, as before)
+        let turnIn = false;
+        for (let q = 0, n = Math.round(25 / tr.ds); q <= n && !turnIn; q += 2) if (Math.abs(tr.line.kap[(i + q) % tr.N]) > 1 / 250) turnIn = true;
+        // (giving way is easing off, not stopping: two cars that each stayed a touch slower than the other one came to a stand
+        // in the middle of the first corner, and the field behind them with them)
+        if (!owns && (alds > -half || b.squeezed) && (!onIn || turnIn)) vt = Math.min(vt, Math.max(al.speed - 0.5, P.giveMin * vtP));
+        b.owns = owns;
+      }
+    }
+    return vt;
+  }
+
   function drive(race, car, dt) {
     const b = car.brain, tr = race.track;
     car.ctl.steer = 0;
@@ -306,32 +337,7 @@
     // follow / avoid: the nearest car ahead that sits in our lane (now or where we are heading)
     if (b.near) {
       vt = carAhead(race, car, v, leadIdx, vt, lap1);
-      // Alongside into a corner: whose corner it is (2026-12-13). The car on the inside owns it when its
-      // nose is at least at the other car's middle; otherwise the car ahead on the outside does. The
-      // other one gives way: lifts and tucks in behind, rather than turning in on a car it cannot beat to
-      // the apex. (Before, only the car behind on the outside lifted; one behind on the inside kept
-      // its foot in and was turned in on.)
-      const al = b.alongside;
-      const alds = al ? relS(tr, car, al) : 0;
-      if (al) {
-        const inside = nextCornerSign(tr, i, 120), half = 0.5 * car.spec.len;
-        // (a corner, that is, which the cars slow for or lean on their tyres in: two cars go through a flat-out kink side
-        // by side, and one of them used to brake for it at 270 km/h)
-        let real = false;
-        for (let q = 0, n = Math.round(80 / tr.ds); q <= n && !real; q += 3) { const j = (i + q) % tr.N; real = !!tr.brk[j] || Math.abs(tr.line.kap[j]) > 1 / 500 && loadAt(b.prof, j) > 0.5; }
-        if (inside && real) {
-          const onIn = Math.sign(al.loc.d - car.loc.d) === -inside;
-          const owns = onIn ? alds <= half : alds < -half;
-          // (judged at the turn-in: down the inside under braking a car may still get its nose there; the
-          // car behind on the outside gives way at once, as before)
-          let turnIn = false;
-          for (let q = 0, n = Math.round(25 / tr.ds); q <= n && !turnIn; q += 2) if (Math.abs(tr.line.kap[(i + q) % tr.N]) > 1 / 250) turnIn = true;
-          // (giving way is easing off, not stopping: two cars that each stayed a touch slower than the other one came to a stand
-          // in the middle of the first corner, and the field behind them with them)
-          if (!owns && (alds > -half || b.squeezed) && (!onIn || turnIn)) vt = Math.min(vt, Math.max(al.speed - 0.5, P.giveMin * vtP));
-          b.owns = owns;
-        }
-      }
+      vt = whoseCorner(race, car, vt, vtP);
     }
     const vtT = vt;
     // a broken front wing cannot wait for the strategy call: box at the next entry
