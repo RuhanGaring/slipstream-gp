@@ -71,6 +71,21 @@ check('toe: front tyres wear faster', sc[0], scT[0], (a, b) => b > a);
 check('toe: rear tyres run hotter', sc[3], scT[3], (a, b) => b > a);
 // (camber wears the inner shoulder: the car model's tread strips, w.wz[0], not a setup multiplier)
 check('more camber: front inner shoulder wears more', sc[4] * 1e3, scC[4] * 1e3, (a, b) => b > a);
+// (camber as a choice, front and rear each for itself; whole laps and wear: tools/cambertest.js)
+const pull = s => {
+  const c = make(s, 60 / 3.6);
+  c.gear = 2;
+  run(c, 1.5, q => { q.ctl.throttle = 1; q.ctl.brake = 0; });
+  return c.u * 3.6;
+};
+const more = (a, b) => b > a, less = (a, b) => b < a;
+const g0 = lateral(null, 250), stop0 = stop(null), pull0 = pull(null);
+check('front camber -3.5: more g at 250', g0, lateral({ camF: -3.5 }, 250), more);
+check('front camber -2.5: less g at 250', g0, lateral({ camF: -2.5 }, 250), less);
+check('front camber -3.5: longer stop', stop0, stop({ camF: -3.5 }), more);
+check('front camber -2.5: shorter stop', stop0, stop({ camF: -2.5 }), less);
+check('rear camber -2.2: less pull from 60', pull0, pull({ camR: -2.2 }), less);
+check('rear camber -0.7: more pull from 60', pull0, pull({ camR: -0.7 }), more);
 const tr0 = traction({ dOn: 20 }), tr1 = traction({ dOn: 100 });
 check('diff on throttle up: rears held together', tr0[1], tr1[1], (a, b) => b < a);
 check('diff off throttle up: rears held on a lift', coast({ dOff: 15 }), coast({ dOff: 90 }), (a, b) => b < a);

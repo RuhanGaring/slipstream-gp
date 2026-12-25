@@ -283,9 +283,43 @@
   const SPEC = Object.assign({}, SPEC_CLASSIC, SPEC_V2);
   const muFit = (c3, Fz) => { const q = Math.min(16, Math.max(0.06, Fz / 1000)); return c3[0] + c3[1] * q + c3[2] * q * q; };
   // grip against camber (degrees), the reference's shape: a gain peaking at camOpt, less for positive camber
+  const CAM_BEST_F = 2.5;
+  const CAM_BEST_R = 2.25;
   function camberGrip(cam, front) {
-    if (cam <= 0) { const x = -cam / (front ? 2.5 : 2.25); return 1 + (front ? 0.054 : 0.042) * x * Math.exp(1 - x); }
+    if (cam <= 0) { const x = -cam / (front ? CAM_BEST_F : CAM_BEST_R); return 1 + (front ? 0.054 : 0.042) * x * Math.exp(1 - x); }
     return 1 - 0.02 * (1 - Math.exp(-cam / 0.7)) - 0.0024 * cam;
+  }
+  // A setup's camber (js/setup.js) against the car's own. The curve above holds at one load: its best lean puts the tread
+  // flat on the road there. More load means more side force, which rolls the tread onto its outer shoulder, and a tyre
+  // squashed deeper, which a degree of lean tilts less. So the best lean grows with the load, and a fast corner, pushed
+  // down by the air, wants more of it than a slow one.
+  // The reference does not say which load. At CAM_LOAD_F (N) a fast lap wants more front camber than the car's own and a
+  // stop and go lap less. The rear follows from it: the height between the tread's edges against the depth the tyre is
+  // squashed, lean x width x spring rate / load, is taken as the same at the best lean of both axles.
+  const TREAD_WIDTH_F = 0.275; // m, the reference's tyres
+  const TREAD_WIDTH_R = 0.375;
+  const CAM_LOAD_F = 2500;
+  const CAM_LOAD_R = CAM_LOAD_F * (CAM_BEST_R * TREAD_WIDTH_R * SPEC.kTR) / (CAM_BEST_F * TREAD_WIDTH_F * SPEC.kTF);
+  const CAM_LOAD_MIN = 200; // N, a wheel almost off the road
+  function camberScale(Fz, front) {
+    return (front ? CAM_LOAD_F : CAM_LOAD_R) / Math.max(CAM_LOAD_MIN, Fz);
+  }
+  // Side grip at `lean` where the car's own camber would stand at `ownLean` (degrees, negative into the side force).
+  function setupSideGrip(ownLean, lean, Fz, front) {
+    const scale = camberScale(Fz, front);
+    const change = camberGrip(lean * scale, front) / camberGrip(ownLean * scale, front);
+    return camberGrip(ownLean, front) * change;
+  }
+  // Braking and driving grip at a lean `off` degrees away from the one the side force asks for: the curve past its best.
+  function offBestGrip(off, scale, front) {
+    return camberGrip(-(front ? CAM_BEST_F : CAM_BEST_R) - Math.abs(off) * scale, front);
+  }
+  // Braking and driving grip at `lean` over that at `ownLean` (degrees, positive towards +y as the side force is).
+  // sideUse: the side force now over the most there is, -1 to 1. On a straight it is 0 and the best is an upright wheel.
+  function setupLongGrip(ownLean, lean, sideUse, Fz, front) {
+    const scale = camberScale(Fz, front);
+    const best = (front ? CAM_BEST_F : CAM_BEST_R) / scale * sideUse;
+    return offBestGrip(lean - best, scale, front) / offBestGrip(ownLean - best, scale, front);
   }
   // grip against temperature, flatter than the current model's (the reference: 1 per cent 12 degrees off
   // the window, 2 at 20, 5 at 37 hot or 32 cold, levelling at 11 to 14 per cent far off)
@@ -1618,7 +1652,11 @@
       // the outer shoulder under load, so teams run the most negative static camber Pirelli allows; the
       // optimum was -1, which cost the outside front 7 per cent at hairpin lock once caster leaned it)
       const cOpt = w.front ? CAM_OPT_F : CAM_OPT_R;
-      const muXc = c.v2 ? mu * muLX * (1 - 0.001 * w.camber * w.camber) : mu * sp.muX * (1 - 0.004 * w.camber * w.camber);
+      let muXc = c.v2 ? mu * muLX * (1 - 0.001 * w.camber * w.camber) : mu * sp.muX * (1 - 0.004 * w.camber * w.camber);
+      // gam: the lean, its top toward +y (right) positive, and ownGam what it would be without the setup's change
+      const leanSide = w.y < 0 ? -1 : 1, gam = w.camber * leanSide;
+      const camSet = c.v2 && (w.front ? sp.camSetF : sp.camSetR) || 0, ownGam = (w.camber - camSet) * leanSide;
+      if (camSet) muXc *= setupLongGrip(ownGam, gam, U.clamp((w.Fy || 0) / Math.max(1, mu * Fz), -1, 1), Fz, w.front);
       const Dx = muXc * Fz * rip;
       // this wheel's peak slips at its load (w.kPk and w.aPk are read by ABS, TC and the HUD's slide)
       const kPk = w.kPk = sp.kappaPk * peakScale(Fz, PK_QK), aPk = w.aPk = (sp.alphaPkF ? (w.front ? sp.alphaPkF : sp.alphaPkR) : sp.alphaPk) * peakScale(Fz, sp.pkQA || PK_QA), tPk = Math.tan(aPk);
@@ -1653,9 +1691,8 @@
       w.alpha += (alphaKin - w.alpha) * (1 - Math.exp(-(Math.abs(vxw) + RELAX_V0) * dt / sig));
       const tanA0 = Math.tan(U.clamp(w.alpha, -1.3, 1.3));
       // Camber, the overhaul's: what matters is the wheel's lean against the way its side force pushes (the
-      // reference tyre's DCAMBER grip and CAMBER_GAIN thrust are both taken that way). gam: the lean, degrees,
-      // its top toward +y (right) positive; dirF: the side force's direction from the slip, full at a quarter of
-      // the peak slip. A wheel leaning into its force (the loaded outside one, its top toward the corner) gets
+      // reference tyre's DCAMBER grip and CAMBER_GAIN thrust are both taken that way).
+      // dirF: the side force's direction from the slip, full at a quarter of the peak slip. A wheel leaning into its force (the loaded outside one, its top toward the corner) gets
       // camberGrip's gain; the inside wheel, leaning away, gets the loss for the other side, where before every
       // wheel got the gain of its lean toward the car. On a straight (no side force) the lean gives nothing.
       // The camber thrust is inside the slip curve, as an equivalent slip angle (the thrust over the cornering
@@ -1664,8 +1701,8 @@
       // first CAM_V0 m/s, so a parked car's wheels do not push against each other.
       let muY, tanA = tanA0;
       if (c.v2) {
-        const gam = w.camber * (w.y < 0 ? -1 : 1), dirF = U.clamp(-4 * tanA0 / tPk, -1, 1);
-        muY = mu * camberGrip(-gam * dirF, w.front);
+        const dirF = U.clamp(-4 * tanA0 / tPk, -1, 1);
+        muY = mu * (camSet ? setupSideGrip(-ownGam * dirF, -gam * dirF, Fz, w.front) : camberGrip(-gam * dirF, w.front));
         tanA = tanA0 - (w.front ? sp.camThrF : sp.camThrR) * (gam / 57.3) * tPk / (muY * MF2_B * MF2.C) * Math.min(1, Math.abs(vxw) / CAM_V0);
       } else muY = mu * (1 - 0.005 * (w.camber - cOpt) * (w.camber - cOpt)) * (w.front ? turnF : 1);
       const Dy = muY * Fz * rip;
