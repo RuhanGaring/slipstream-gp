@@ -205,7 +205,7 @@
     jump: 'JUMP START  +5 SEC PENALTY', limits: 'TRACK LIMITS  +5 SEC PENALTY', stop: 'MANDATORY STOP NOT SERVED  +30 SEC', sc: 'OVERTAKING UNDER SAFETY CAR  +5 SEC',
   };
   const PARTS = ['fwL', 'fwR', 'nose', 'sFL', 'sFR', 'sRL', 'sRR', 'podL', 'podR', 'floor', 'rw', 'gbox', 'wheel0', 'wheel1', 'wheel2', 'wheel3'];
-  const COMPS = 'SMHIW', FAILS = ['', 'ENGINE', 'GEARBOX', 'WHEEL'], LEGS = ['wait', 'out', 'lead', 'in'], SCST = ['none', 'pending', 'deployed', 'ending'];
+  const FAILS = ['', 'ENGINE', 'GEARBOX', 'WHEEL'], LEGS = ['wait', 'out', 'lead', 'in'], SCST = ['none', 'pending', 'deployed', 'ending'];
   const num = (x, lo, hi) => typeof x === 'number' && x >= lo && x <= hi, int = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
   const EV_CAP = 400, FWD_CAP = 200, KEEP = new Set(['res', 'own', 'chq', 'was', 'pen', 'rul']); // events waiting to go out, at most: any, those passed on for others; and the host's word that always goes
   const AHEAD = 6; // steps: a state further ahead of this race than this waits for its step
