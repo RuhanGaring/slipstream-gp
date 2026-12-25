@@ -33,7 +33,8 @@
   function makeGroups(flood) {
     const m = flood.lamp.instanceMatrix.array, face = faceArea(flood.lamp.geometry), groups = [], cells = new Map();
     for (let o = 0; o < flood.n * 16; o += 16) {
-      const width = Math.hypot(m[o], m[o + 1], m[o + 2]), height = Math.hypot(m[o + 4], m[o + 5], m[o + 6]), depth = Math.hypot(m[o + 8], m[o + 9], m[o + 10]) || 1;
+      const width = Math.hypot(m[o], m[o + 1], m[o + 2]), height = Math.hypot(m[o + 4], m[o + 5], m[o + 6]),
+        depth = Math.hypot(m[o + 8], m[o + 9], m[o + 10]) || 1;
       if (!(width * height > 0)) continue;
       const x = m[o + 12], y = m[o + 13], z = m[o + 14], cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
       let group = groupNear(cells, cx, cz, x, y, z);
@@ -57,7 +58,11 @@
     if (k > MAX) return;
     best.copyWithin((k + 1) * LIGHT, k * LIGHT, MAX * LIGHT);
     const o = k * LIGHT;
-    best[o] = strength; best[o + 1] = x; best[o + 2] = y; best[o + 3] = z; best[o + 4] = spread;
+    best[o] = strength;
+    best[o + 1] = x;
+    best[o + 2] = y;
+    best[o + 3] = z;
+    best[o + 4] = spread;
     if (found <= MAX) found++;
   }
   function addGroup(heads, eye, cone, spill) {
@@ -68,8 +73,11 @@
       if (!(facing > 0)) continue;
       const seen = heads[i + 6] * facing / (d * d), beam = U.smooth(U.clamp((facing - cone[0]) / (cone[1] - cone[0]), 0, 1));
       const light = seen * U.lerp(spill, 1, beam);
-      strength += light; area += seen;
-      X += x / d * light; Y += y / d * light; Z += z / d * light;
+      strength += light;
+      area += seen;
+      X += x / d * light;
+      Y += y / d * light;
+      Z += z / d * light;
     }
     if (!(strength > 0)) return;
     const l = Math.hypot(X, Y, Z) || 1;
@@ -84,7 +92,8 @@
     if (!(light > 0)) return 0;
     if (!groupsOf.has(flood)) groupsOf.set(flood, makeGroups(flood));
     const spill = flood.city ? STREET_SPILL : TOWER_SPILL;
-    for (const g of groupsOf.get(flood)) if (Math.abs(g.x - eye.x) <= REACH && Math.abs(g.z - eye.z) <= REACH) addGroup(g.heads, eye, cone, spill);
+    for (const g of groupsOf.get(flood))
+      if (Math.abs(g.x - eye.x) <= REACH && Math.abs(g.z - eye.z) <= REACH) addGroup(g.heads, eye, cone, spill);
     const n = Math.min(MAX, found), next = found > MAX ? best[MAX * LIGHT] : 0;
     for (let i = 0; i < n; i++) {
       const o = i * LIGHT, strength = best[o], fade = next / strength;

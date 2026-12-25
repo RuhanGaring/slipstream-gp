@@ -88,6 +88,8 @@ for (const [name, ring] of Object.entries(BAYS)) {
   }
   const bad = off / looks > ALLOWED;
   failed = failed || bad;
-  console.log(`${bad ? 'FAIL ' : 'ok   '} ${name.padEnd(9)} ${(100 * off / looks).toFixed(2)} % more than a quarter off, table made in ${took.toFixed(0)} ms`);
+  console.log(`${bad ? 'FAIL ' : 'ok   '} ${name.padEnd(9)} ${(100 * off / looks).toFixed(
+    2
+  )} % more than a quarter off, table made in ${took.toFixed(0)} ms`);
 }
 process.exit(failed ? 1 : 0);

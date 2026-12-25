@@ -15,13 +15,15 @@
   if (!THREE) return;
 
   const PLACES = 6;                      // round the lap, evenly; the tunnel has its own
-  const MAX_SIZE = 128;                  // a face, in pixels: 1.6 MB a place. By night the sky map is painted at 256, and six of those are 40 MB
+  // a face, in pixels: 1.6 MB a place. By night the sky map is painted at 256, and six of those are 40 MB
+  const MAX_SIZE = 128;
   const DRAW_COST = 1500;                // triangles one draw counts as
   const PART_COST = 20000, FRAME_COST = 20000; // triangles: one part of a picture, and what a frame of the race gives
   const FRAME_MS = 1;                    // and no more of this thread than that
   const OTHER_HOUR = 0.5;                // hours from the pictures' own before they show another time of day
   const ALONE = Infinity;                // the cost of a step that takes no other with it
-  const FADE_MS = 1000, SETTLE_MS = 1500, LOOK_MS = 250; // new pictures come up; other light must have stood that long; how often it is looked at
+  // new pictures come up; other light must have stood that long; how often it is looked at
+  const FADE_MS = 1000, SETTLE_MS = 1500, LOOK_MS = 250;
   const PHOTO_MS = 4000;                 // the longest the loading screen waits for the sky's photo
   const MOVED = 0.2;                     // m the car moves before its lamps are laid anew
   const MIX_STEP = 0.02, ROOF_STEP = 0.03; // changes of the mix too small to show
@@ -41,41 +43,59 @@
   // The scenery as one camera sees it, in one draw or, during a race, some meshes at a time
   class PartedDraw {
     constructor(renderer, scenery, whole) {
-      this.renderer = renderer; this.scenery = scenery; this.whole = whole;
-      this.parts = null; this.drawn = 0; this.done = false;
+      this.renderer = renderer;
+      this.scenery = scenery;
+      this.whole = whole;
+      this.parts = null;
+      this.drawn = 0;
+      this.done = false;
     }
     split(camera) {
       camera.updateMatrixWorld();
-      frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), this.renderer.coordinateSystem);
+      frustum.setFromProjectionMatrix(
+        viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), this.renderer.coordinateSystem
+      );
       const parts = [new Set()];
       let filled = 0;
       for (const mesh of this.scenery.children) {
         if (mesh.userData.keep || !mesh.visible || !inView(mesh)) continue;
         const cost = costOf(mesh);
-        if (filled && filled + cost > PART_COST) { parts.push(new Set()); filled = 0; }
+        if (filled && filled + cost > PART_COST) {
+          parts.push(new Set());
+          filled = 0;
+        }
         filled += cost;
         parts[parts.length - 1].add(mesh);
       }
       return parts;
     }
     measured(camera) {
-      const info = this.renderer.info, calls = info.autoReset ? 0 : info.render.calls, triangles = info.autoReset ? 0 : info.render.triangles;
+      const info = this.renderer.info, calls = info.autoReset ? 0 : info.render.calls,
+        triangles = info.autoReset ? 0 : info.render.triangles;
       this.renderer.render(this.scenery, camera);
       return (info.render.calls - calls) * DRAW_COST + info.render.triangles - triangles;
     }
     // draws the next part and says what it cost
     draw(camera) {
-      if (this.whole) { this.done = true; return this.measured(camera); }
+      if (this.whole) {
+        this.done = true;
+        return this.measured(camera);
+      }
       if (!this.parts) this.parts = this.split(camera);
-      const { renderer, scenery, parts } = this, first = this.drawn === 0, last = this.drawn >= parts.length - 1, part = parts[this.drawn++];
+      const { renderer, scenery, parts } = this, first = this.drawn === 0, last = this.drawn >= parts.length - 1,
+        part = parts[this.drawn++];
       this.done = last;
       // (what is laid over all of it, cloud, roof and lamps, goes with the first or the last part, by its place in the order)
       const out = o => (o.userData.keep ? (o.renderOrder < 0 ? !first : !last) : !part.has(o));
       const hidden = scenery.children.filter(o => o.visible && out(o)), autoClear = renderer.autoClear, background = scenery.background;
       for (const o of hidden) o.visible = false;
-      if (!first) { renderer.autoClear = false; scenery.background = null; }
+      if (!first) {
+        renderer.autoClear = false;
+        scenery.background = null;
+      }
       try { return this.measured(camera); } finally {
-        renderer.autoClear = autoClear; scenery.background = background;
+        renderer.autoClear = autoClear;
+        scenery.background = background;
         for (const o of hidden) o.visible = true;
       }
     }
@@ -84,7 +104,8 @@
   // The sun's shadow of the scenery round one place
   class PlaceShadow {
     constructor(renderer, sunDir) {
-      this.renderer = renderer; this.sunDir = sunDir.clone();
+      this.renderer = renderer;
+      this.sunDir = sunDir.clone();
       this.target = new THREE.WebGLRenderTarget(SHADOW_SIZE, SHADOW_SIZE);
       this.camera = new THREE.OrthographicCamera(-SHADOW_REACH, SHADOW_REACH, SHADOW_REACH, -SHADOW_REACH, 1, SHADOW_HEIGHT * 2);
       this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
@@ -94,39 +115,52 @@
       camera.position.copy(position).addScaledVector(this.sunDir, SHADOW_HEIGHT);
       camera.up.set(steep ? 1 : 0, steep ? 0 : 1, 0);
       camera.lookAt(position);
-      camera.updateMatrixWorld(true); camera.updateProjectionMatrix();
+      camera.updateMatrixWorld(true);
+      camera.updateProjectionMatrix();
     }
     draw(pass) {
       const { renderer } = this, scenery = pass.scenery, background = scenery.background;
       const hidden = scenery.children.filter(o => o.visible && (o.userData.crown || o.userData.keep));
       for (const o of hidden) o.visible = false;
-      scenery.background = null; scenery.overrideMaterial = this.depth;
+      scenery.background = null;
+      scenery.overrideMaterial = this.depth;
       try {
-        renderer.setRenderTarget(this.target); renderer.setClearColor(0xffffff, 1);
+        renderer.setRenderTarget(this.target);
+        renderer.setClearColor(0xffffff, 1);
         if (!pass.drawn) renderer.clear();
         return pass.draw(this.camera);
       } finally {
-        scenery.overrideMaterial = null; scenery.background = background;
+        scenery.overrideMaterial = null;
+        scenery.background = background;
         for (const o of hidden) o.visible = true;
       }
     }
     // as the scenery's material reads it
     map() {
       const toTexture = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
-      return { texture: this.target.texture, matrix: toTexture.multiply(this.camera.projectionMatrix).multiply(this.camera.matrixWorldInverse) };
+      return {
+        texture: this.target.texture, matrix: toTexture.multiply(this.camera.projectionMatrix).multiply(this.camera.matrixWorldInverse)
+      };
     }
-    dispose() { this.target.dispose(); this.depth.dispose(); }
+    dispose() {
+      this.target.dispose();
+      this.depth.dispose();
+    }
   }
 
   // ---------- the map the cars read ----------
-  const FACES = [[2, 1, 0, 1, 1, 1], [0, 2, 1, -1, 1, -1], [0, 1, 2, -1, 1, 1], [2, 1, 0, -1, 1, -1], [0, 2, 1, -1, -1, 1], [0, 1, 2, 1, 1, -1]]; // a cube's side: which of u, v, 1 goes along x, y, z, and its sign
+  // a cube's side: which of u, v, 1 goes along x, y, z, and its sign
+  const FACES = [
+    [2, 1, 0, 1, 1, 1], [0, 2, 1, -1, 1, -1], [0, 1, 2, -1, 1, 1], [2, 1, 0, -1, 1, -1], [0, 2, 1, -1, -1, 1], [0, 1, 2, 1, 1, -1]
+  ];
   // The filtered map's layout as one mesh (three's PMREMGenerator: its levels' planes, sizes and blurs), every corner with the
   // direction it stands for and its level's blur. The last and widest level, the only one the surfaces' diffuse light is read from
   // (three's getIBLIrradiance), says 0: see the lamps in MIX_FRAGMENT
   function filterLayout(filter, width, height) {
     const corners = [], directions = [];
     filter._lodPlanes.forEach((plane, level) => {
-      const size = filter._sizeLods[level], x0 = 3 * size * Math.max(0, level - filter._lodMax + 4), y0 = 4 * (filter._cubeSize - size), blur = level === filter._lodPlanes.length - 1 ? 0 : filter._sigmas[level] || 0.6 / size;
+      const size = filter._sizeLods[level], x0 = 3 * size * Math.max(0, level - filter._lodMax + 4), y0 = 4 * (filter._cubeSize - size),
+        blur = level === filter._lodPlanes.length - 1 ? 0 : filter._sigmas[level] || 0.6 / size;
       const { position, uv, faceIndex } = plane.attributes;
       for (let i = 0; i < position.count; i++) {
         corners.push((x0 + (position.getX(i) + 1) * 1.5 * size) / width * 2 - 1, (y0 + (position.getY(i) + 1) * size) / height * 2 - 1, 0);
@@ -165,24 +199,37 @@ void main() {
   class Mixer {
     constructor() {
       const n = F1.R3MirrorLamps.MAX;
-      this.uniforms = { uFrom: { value: null }, uTo: { value: null }, uTunnel: { value: null }, uMix: { value: new THREE.Vector2() }, uAlpha: { value: 1 },
-        uLights: { value: 0 }, uLightCol: { value: new THREE.Color() }, uLight: { value: Array.from({ length: n }, () => new THREE.Vector4()) }, uSpread: { value: new Array(n).fill(0) } };
-      this.sheet = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, transparent: true, side: THREE.DoubleSide, uniforms: this.uniforms, vertexShader: MIX_VERTEX, fragmentShader: MIX_FRAGMENT }));
+      this.uniforms = {
+        uFrom: { value: null }, uTo: { value: null }, uTunnel: { value: null }, uMix: { value: new THREE.Vector2() }, uAlpha: { value: 1 },
+        uLights: { value: 0 }, uLightCol: { value: new THREE.Color() },
+        uLight: { value: Array.from({ length: n }, () => new THREE.Vector4()) }, uSpread: { value: new Array(n).fill(0) } };
+      this.sheet = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+        depthTest: false, depthWrite: false, toneMapped: false, transparent: true, side: THREE.DoubleSide, uniforms: this.uniforms,
+        vertexShader: MIX_VERTEX, fragmentShader: MIX_FRAGMENT
+      }));
       this.sheet.frustumCulled = false;
-      this.scene = new THREE.Scene(); this.scene.add(this.sheet);
-      this.camera = new THREE.Camera(); this.size = 0;
+      this.scene = new THREE.Scene();
+      this.scene.add(this.sheet);
+      this.camera = new THREE.Camera();
+      this.size = 0;
     }
     fit(size, filter, out) {
       if (this.size === size) return;
       this.sheet.geometry.dispose();
-      this.sheet.geometry = filterLayout(filter, out.width, out.height); this.size = size;
+      this.sheet.geometry = filterLayout(filter, out.width, out.height);
+      this.size = size;
     }
     draw(renderer, out) {
       const target = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate, autoClear = renderer.autoClear;
-      out.viewport.set(0, 0, out.width, out.height); out.scissorTest = false;
-      renderer.shadowMap.autoUpdate = false; renderer.autoClear = false;
-      renderer.setRenderTarget(out); renderer.render(this.scene, this.camera);
-      renderer.setRenderTarget(target); renderer.shadowMap.autoUpdate = shadows; renderer.autoClear = autoClear;
+      out.viewport.set(0, 0, out.width, out.height);
+      out.scissorTest = false;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.autoClear = false;
+      renderer.setRenderTarget(out);
+      renderer.render(this.scene, this.camera);
+      renderer.setRenderTarget(target);
+      renderer.shadowMap.autoUpdate = shadows;
+      renderer.autoClear = autoClear;
     }
   }
 
@@ -191,25 +238,56 @@ void main() {
 
   class Mirrors {
     constructor(host) {
-      this.host = host; this.failed = false;
-      this.job = null; this.jobLight = ''; this.jobHour = 0; this.whole = true; // (the pictures being made, for which light and hour, and whether each is drawn in one go)
-      this.scenery = null; this.sceneryOf = null; this.sceneryMat = null;
-      this.mixer = null; this.smallFilter = null;
+      this.host = host;
+      this.failed = false;
+      // (the pictures being made, for which light and hour, and whether each is drawn in one go)
+      this.job = null;
+      this.jobLight = '';
+      this.jobHour = 0;
+      this.whole = true;
+      this.scenery = null;
+      this.sceneryOf = null;
+      this.sceneryMat = null;
+      this.mixer = null;
+      this.smallFilter = null;
       this.empty();
     }
     empty() {
-      this.places = []; this.tunnel = null; this.root = null; this.light = ''; this.hour = 0; // (the pictures, the circuit, the light and the hour they are of)
-      this.wanted = ''; this.wantedAt = 0; this.lookedAt = 0;                  // (the light there is now, since when, and when it was looked at)
-      this.mixed = null; this.lit = 0; this.litAt = new THREE.Vector3(); this.fadeEnd = this.fadeFrom = 0;
+      // (the pictures, the circuit, the light and the hour they are of)
+      this.places = [];
+      this.tunnel = null;
+      this.root = null;
+      this.light = '';
+      this.hour = 0;
+      // (the light there is now, since when, and when it was looked at)
+      this.wanted = '';
+      this.wantedAt = 0;
+      this.lookedAt = 0;
+      this.mixed = null;
+      this.lit = 0;
+      this.litAt = new THREE.Vector3();
+      this.fadeEnd = this.fadeFrom = 0;
     }
     showing(root) { return !!root && this.root === root; }
 
-    dropPictures() { letGo(this.places); letGo([this.tunnel]); this.empty(); }
-    dropScenery() { if (this.scenery) this.scenery.userData.free(); this.scenery = this.sceneryOf = this.sceneryMat = null; }
-    stop() { if (this.job) this.job.return(); this.job = null; }
+    dropPictures() {
+      letGo(this.places);
+      letGo([this.tunnel]);
+      this.empty();
+    }
+    dropScenery() {
+      if (this.scenery) this.scenery.userData.free();
+      this.scenery = this.sceneryOf = this.sceneryMat = null;
+    }
+    stop() {
+      if (this.job) this.job.return();
+      this.job = null;
+    }
     free() {
       if (!this.root && !this.job && !this.scenery) return;
-      this.stop(); this.dropPictures(); this.dropScenery();
+      this.stop();
+      this.dropPictures();
+      this.dropScenery();
       if (this.smallFilter) this.smallFilter.dispose();
       this.smallFilter = null;
     }
@@ -222,12 +300,15 @@ void main() {
 
     // One step of the work. The frame it runs in keeps its target and settings
     step(work) {
-      const { renderer } = this.host, target = renderer.getRenderTarget(), colour = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
+      const { renderer } = this.host, target = renderer.getRenderTarget(), colour = renderer.getClearColor(new THREE.Color()),
+        alpha = renderer.getClearAlpha();
       const shadows = renderer.shadowMap.autoUpdate, autoClear = renderer.autoClear;
       renderer.shadowMap.autoUpdate = false;
       try { return work(); } finally {
-        renderer.setRenderTarget(target); renderer.setClearColor(colour, alpha);
-        renderer.shadowMap.autoUpdate = shadows; renderer.autoClear = autoClear;
+        renderer.setRenderTarget(target);
+        renderer.setClearColor(colour, alpha);
+        renderer.shadowMap.autoUpdate = shadows;
+        renderer.autoClear = autoClear;
       }
     }
     // (kept with the pictures: it shares the scenery's meshes, and its few shaders are not built again when the weather turns)
@@ -236,12 +317,16 @@ void main() {
       if (this.scenery && this.sceneryOf === root && this.sceneryMat === material) return false;
       this.dropScenery();
       this.scenery = F1.R3Reflect.direct(this.host.renderer, root, this.host.leftOut, material);
-      this.sceneryOf = root; this.sceneryMat = material;
+      this.sceneryOf = root;
+      this.sceneryMat = material;
       return true;
     }
     placeAt(track, sample, roof) {
       const i = (sample % track.N + track.N) % track.N;
-      return { s: i / track.N, position: new THREE.Vector3(track.x[i], track.z ? track.z[i] : 0, track.y[i]), roof, visible: true, map: null, shadow: null, face: 0, draw: null };
+      return {
+        s: i / track.N, position: new THREE.Vector3(track.x[i], track.z ? track.z[i] : 0, track.y[i]), roof, visible: true, map: null,
+        shadow: null, face: 0, draw: null
+      };
     }
     *drawShadow(place, shadow) {
       const pass = new PartedDraw(this.host.renderer, this.scenery, this.whole);
@@ -295,7 +380,10 @@ void main() {
           if (shadow && !place.roof) yield* this.drawShadow(place, shadow);
           yield* this.drawFaces(place);
           yield* this.filterFaces(place, cube);
-          if (fresh) { this.step(() => this.use(lap, tunnel, root, light, cube)); yield ALONE; }
+          if (fresh) {
+            this.step(() => this.use(lap, tunnel, root, light, cube));
+            yield ALONE;
+          }
         }
         done = true;
         if (!fresh) this.step(() => this.use(lap, tunnel, root, light, cube));
@@ -309,27 +397,47 @@ void main() {
     use(lap, tunnel, root, light, cube) {
       const target = this.host.cube, before = this.places;
       if (!target.out) target.out = this.filter().fromCubemap(cube.texture);
-      if (before !== lap) { letGo(before); letGo([this.tunnel]); }
-      if (target.ready && this.showing(root)) { this.fadeFrom = performance.now(); this.fadeEnd = this.fadeFrom + FADE_MS; }
+      if (before !== lap) {
+        letGo(before);
+        letGo([this.tunnel]);
+      }
+      if (target.ready && this.showing(root)) {
+        this.fadeFrom = performance.now();
+        this.fadeEnd = this.fadeFrom + FADE_MS;
+      }
       if (!this.mixer) this.mixer = new Mixer();
       this.mixer.fit(this.size(), this.filter(), target.out);
       if (before !== lap) this.wanted = light;
-      this.places = lap; this.tunnel = tunnel && tunnel.map ? tunnel : null; this.root = root; this.light = light; this.hour = this.jobHour;
-      this.mixed = null; target.ready = true;
+      this.places = lap;
+      this.tunnel = tunnel && tunnel.map ? tunnel : null;
+      this.root = root;
+      this.light = light;
+      this.hour = this.jobHour;
+      this.mixed = null;
+      target.ready = true;
     }
     // Steps until they have cost that much or taken FRAME_MS. A fault ends it for good: the cars mirror the sky map then
     work(cost) {
       const t = performance.now();
       try {
         for (let spent = 0; spent < cost && (!spent || performance.now() - t < FRAME_MS);) {
-          if (!this.job) { this.jobLight = this.host.light(); this.jobHour = this.host.hour(); this.job = this.make(this.host.state.root, this.jobLight); }
+          if (!this.job) {
+            this.jobLight = this.host.light();
+            this.jobHour = this.host.hour();
+            this.job = this.make(this.host.state.root, this.jobLight);
+          }
           const step = this.job.next();
-          if (step.done) { this.job = null; return; }
+          if (step.done) {
+            this.job = null;
+            return;
+          }
           spent += step.value || 1;
         }
       } catch (e) {
         console.warn('mirrors:', e);
-        this.job = null; this.failed = true; this.host.cube.ready = false;
+        this.job = null;
+        this.failed = true;
+        this.host.cube.ready = false;
       }
     }
 
@@ -348,7 +456,10 @@ void main() {
       let t = performance.now();
       while (host.state.root === root && !this.failed && (this.job || !this.showing(root) || this.light !== host.light())) {
         this.work(1);
-        if (performance.now() - t > 12) { await new Promise(r => U.later(r, 0)); t = performance.now(); }
+        if (performance.now() - t > 12) {
+          await new Promise(r => U.later(r, 0));
+          t = performance.now();
+        }
       }
       return true;
     }
@@ -378,19 +489,30 @@ void main() {
       if (!this.job && this.root && now - this.lookedAt < LOOK_MS) return;
       this.lookedAt = now;
       const light = this.job ? this.wanted : host.light();
-      if (light !== this.wanted) { this.wanted = light; this.wantedAt = now; }
-      if (this.job || !this.root || light !== this.light && now - this.wantedAt > SETTLE_MS) { this.whole = false; this.work(FRAME_COST); }
+      if (light !== this.wanted) {
+        this.wanted = light;
+        this.wantedAt = now;
+      }
+      if (this.job || !this.root || light !== this.light && now - this.wantedAt > SETTLE_MS) {
+        this.whole = false;
+        this.work(FRAME_COST);
+      }
     }
     placeFor(k) {
       const n = this.places.length;
-      for (let back = 0; back < n; back++) { const place = this.places[(k - back + n) % n]; if (place.map) return place; }
+      for (let back = 0; back < n; back++) {
+        const place = this.places[(k - back + n) % n];
+        if (place.map) return place;
+      }
       return null;
     }
     mix(car) {
       const { host, mixer, mixed } = this, n = this.places.length, u = mixer.uniforms;
-      const lap = car && car.loc ? car.loc.i / host.state.tr.N : mixed ? mixed.lap : 0, k = Math.floor(lap * n), toNext = U.smooth(lap * n - k), roof = this.tunnel ? host.state.carRoofE || 0 : 0;
+      const lap = car && car.loc ? car.loc.i / host.state.tr.N : mixed ? mixed.lap : 0, k = Math.floor(lap * n),
+        toNext = U.smooth(lap * n - k), roof = this.tunnel ? host.state.carRoofE || 0 : 0;
       // (what changed too little to show is not drawn: the mix, and the lamps while the car stands)
-      const same = !!mixed && mixed.k === k % n && Math.abs(mixed.toNext - toNext) < MIX_STEP && Math.abs(mixed.roof - roof) < ROOF_STEP && !(roof === 0 && mixed.roof > 0);
+      const same = !!mixed && mixed.k === k % n && Math.abs(mixed.toNext - toNext) < MIX_STEP && Math.abs(mixed.roof - roof) < ROOF_STEP
+        && !(roof === 0 && mixed.roof > 0);
       const eye = host.positionOf(car), moved = !!eye && this.litAt.distanceToSquared(eye) > MOVED * MOVED;
       if (same && !this.fadeEnd && !moved) return;
       const before = this.lit;
@@ -399,8 +521,10 @@ void main() {
       if (same && !this.fadeEnd && !this.lit && !before) return;
       if (!same) this.mixed = { k: k % n, toNext, roof, lap };
       u.uAlpha.value = this.fade();
-      u.uFrom.value = this.placeFor(k % n).map.texture; u.uTo.value = this.placeFor((k + 1) % n).map.texture;
-      u.uTunnel.value = (this.tunnel || this.places[0]).map.texture; u.uMix.value.set(toNext, roof);
+      u.uFrom.value = this.placeFor(k % n).map.texture;
+      u.uTo.value = this.placeFor((k + 1) % n).map.texture;
+      u.uTunnel.value = (this.tunnel || this.places[0]).map.texture;
+      u.uMix.value.set(toNext, roof);
       mixer.draw(host.renderer, host.cube.out);
     }
     // how much of the new pictures this frame lays over what is there: equal steps up to all of it

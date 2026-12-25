@@ -96,9 +96,32 @@
       yield 'quay stones'; let P = [], left = 0; for (let k = 0; k + 1 < L.length + (ring ? 1 : 0); k++) { const a = L[k], c = L[(k + 1) % L.length], l = Math.hypot(c[0] - a[0], c[1] - a[1]); for (; left < l; left += 3) P.push([a[0] + (c[0] - a[0]) * left / l, a[1] + (c[1] - a[1]) * left / l]); left -= l; } const n = P.length; if (n < 6) continue; const I = ring ? k => (k + n) % n : k => U.clamp(k, 0, n - 1);
       const even = t => { for (let q = 0; q < t; q++) { const O = P; P = O.map((p, k) => { const a = O[I(k - 1)], c = O[I(k + 1)]; return ring || (k && k < n - 1) ? [p[0] * 0.5 + (a[0] + c[0]) * 0.25, p[1] * 0.5 + (a[1] + c[1]) * 0.25] : p; }); } };
       let D = []; const side = () => { let v = 0; D = P.map((p, k) => { const a = P[I(k - 1)], c = P[I(k + 1)], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1; return [(c[1] - a[1]) / l, -(c[0] - a[0]) / l]; }); for (let k = 0; k < n; k += 5) v += site.inland(P[k][0] + D[k][0] * 3, P[k][1] + D[k][1] * 3) < site.inland(P[k][0] - D[k][0] * 3, P[k][1] - D[k][1] * 3) ? 1 : -1; if (v < 0) for (const d of D) { d[0] = -d[0]; d[1] = -d[1]; } return v < 0; };
-      even(16); side(); for (let q = 0; q < 2; q++) { P = P.map((p, k) => { const v = site.inland(p[0], p[1]), m = v > 0.7 - OFF ? v - 0.7 + OFF : v < -OFF - 1.4 ? v + OFF + 1.4 : 0; return m ? [p[0] + D[k][0] * m, p[1] + D[k][1] * m] : p; }); even(3); }
-      // (close by the lap the ground keeps the road's height, and its triangles reached a metre or two past the edge for a few metres of Vieux Mole: let out there, and only there)
-      side(); for (let q = 0; q < 2; q++) { const need = P.map((p, k) => { if (site.rock && rockOff(site.rock, p[0], p[1]) < site.rock.w * 1.02) return 0; let far = 0; for (let e = 0.3; e <= 2.4; e += 0.3) if (drawn(p[0] + D[k][0] * e, p[1] + D[k][1] * e) > 0.12) far = e + 0.25; return far; }); if (!need.some(v => v > 0)) break; P = P.map((p, k) => { let m = 0; for (let e = -4; e <= 4; e++) m = Math.max(m, need[I(k + e)] * (1 - Math.max(0, Math.abs(e) - 1) * 0.3)); return m > 0 ? [p[0] + D[k][0] * m, p[1] + D[k][1] * m] : p; }); }
+      even(16);
+      side();
+      for (let q = 0; q < 2; q++) {
+        P = P.map((p, k) => {
+          const v = site.inland(p[0], p[1]), m = v > 0.7 - OFF ? v - 0.7 + OFF : v < -OFF - 1.4 ? v + OFF + 1.4 : 0;
+          return m ? [p[0] + D[k][0] * m, p[1] + D[k][1] * m] : p;
+        });
+        even(3);
+      }
+      // (close by the lap the ground keeps the road's height, and its triangles reached a metre or two past the edge for a few metres of
+      // Vieux Mole: let out there, and only there)
+      side();
+      for (let q = 0; q < 2; q++) {
+        const need = P.map((p, k) => {
+          if (site.rock && rockOff(site.rock, p[0], p[1]) < site.rock.w * 1.02) return 0;
+          let far = 0;
+          for (let e = 0.3; e <= 2.4; e += 0.3) if (drawn(p[0] + D[k][0] * e, p[1] + D[k][1] * e) > 0.12) far = e + 0.25;
+          return far;
+        });
+        if (!need.some(v => v > 0)) break;
+        P = P.map((p, k) => {
+          let m = 0;
+          for (let e = -4; e <= 4; e++) m = Math.max(m, need[I(k + e)] * (1 - Math.max(0, Math.abs(e) - 1) * 0.3));
+          return m > 0 ? [p[0] + D[k][0] * m, p[1] + D[k][1] * m] : p;
+        });
+      }
       const flip = side();
       const In = (k, d) => [P[k][0] - D[k][0] * d, P[k][1] - D[k][1] * d], steep = P.map((p, k) => { const q = In(k, 18); return (!lite && Math.max(0, site.H(q[0], q[1])) > 10) || (site.rock && rockOff(site.rock, p[0], p[1]) < site.rock.w * 1.02) ? 1 : 0; }), rough = steep.map((v, k) => { let m = 0; for (let e = -4; e <= 4; e++) m += steep[I(k + e)]; return m > 4; }), near = P.map(p => { let d = 1e9; tr.hash.near(p[0], p[1], 170, i => { d = Math.min(d, (p[0] - tr.x[i]) ** 2 + (p[1] - tr.y[i]) ** 2); }); return Math.sqrt(d); });
       let Y = P.map((p, k) => { const q = In(k, OFF + 3.5); return U.clamp(gy(q[0], q[1]), 1.9, 3); }); for (let t = 0; t < 14; t++) { const O = Y; Y = O.map((y, k) => y * 0.5 + (O[I(k - 1)] + O[I(k + 1)]) * 0.25); }
@@ -108,14 +131,50 @@
       for (let k = 0; k < end; k = lite && k < end - 1 ? Math.min(k + 2, end - 1) : k + 1) {
         if ((k & 63) === (lite ? 62 : 63)) yield 'quay stones'; const i = I(k % n), p = P[i], [dx, dz] = D[i], y = Y[i], i0 = was; if (k) s += Math.hypot(p[0] - P[i0][0], p[1] - P[i0][1]); was = i; const us = s / 3;
         if (rough[i]) {
-          const q = In(i, OFF), h = Math.max(1.8, gy(q[0], q[1])), v = [plain.v(q[0], -3, q[1], dx, 0, dz, us, 0), plain.v(q[0], h, q[1], dx, 0, dz, us, (h + 3) / 3)]; if (A && A.rough) { const [a, c] = A.rough; for (const t of [[a, v[0], v[1]], [a, v[1], c], [a, v[1], v[0]], [a, c, v[1]]]) plain.t(...t); } else if (A) shut(i0, v);
-          // (Low: a low foot along the quay's line, just over the ground that reaches out there: at the headland's ends the rock does not hide it)
-          let led = null; if (lite) { let t = -0.4; for (let e = -4; e <= 4; e += 2) for (let o = -0.6; o <= OFF; o += 0.6) { const c = In(I(k + e), o); t = Math.max(t, drawn(c[0], c[1]) + 0.12); } t = Math.min(t, h);
-            // (of the face's own stone, its line and height uneven, dark where the water wets it, and rising to the face behind: smooth and in the quay's concrete it lay round the rock as a yellow ledge)
-            const e = m => { const v = Math.sin((i + 1) * m) * 43758.5453; return v - Math.floor(v); }, out = 1.1 * e(12.9898), v = 0.17 + 0.13 * e(78.233), y1 = t + 0.45 * e(39.425), y2 = Math.max(y1, Math.min(t + 0.6 + 1.5 * e(94.673), h + 0.4)), o = In(i, -out), z = [v * 0.72, v * 0.6, v * 0.44];
-            led = [[o[0], -3, o[1], [0.03, 0.03, 0.026]], [o[0], y1, o[1], z.map(c => c * 0.3)], [q[0], y2, q[1], z]]; // (it faces the sky and so takes the full sun: in the lighter stones' grey it was a pale slab)
-            if (A && A.led) { const F = kept(g).foot || (kept(g).foot = { P: [], N: [], Q: [] }); for (const e of [0, 1]) { const a0 = A.led[e], a1 = A.led[e + 1], b0 = led[e], b1 = led[e + 1]; for (const T of flip ? [[a0, b0, a1], [b0, b1, a1]] : [[a0, a1, b0], [b0, a1, b1]]) { const [a, b, c] = T, u = [0, 1, 2].map(k => b[k] - a[k]), w = [0, 1, 2].map(k => c[k] - a[k]), m = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...m) || 1; for (const p of T) { F.P.push(p[0], p[1], p[2]); F.N.push(m[0] / l, m[1] / l, m[2] / l); F.Q.push(...p[3]); } } } } }
-          A = { rough: v, led }; C.nQuay.rough += 3;
+          const q = In(i, OFF), h = Math.max(1.8, gy(q[0], q[1])),
+            v = [plain.v(q[0], -3, q[1], dx, 0, dz, us, 0), plain.v(q[0], h, q[1], dx, 0, dz, us, (h + 3) / 3)];
+          if (A && A.rough) {
+            const [a, c] = A.rough;
+            for (const t of [[a, v[0], v[1]], [a, v[1], c], [a, v[1], v[0]], [a, c, v[1]]]) plain.t(...t);
+          } else if (A) shut(i0, v);
+          // (Low: a low foot along the quay's line, just over the ground that reaches out there: at the headland's ends the rock does not
+          // hide it)
+          let led = null;
+          if (lite) {
+            let t = -0.4;
+            for (let e = -4; e <= 4; e += 2) for (let o = -0.6; o <= OFF; o += 0.6) {
+              const c = In(I(k + e), o);
+              t = Math.max(t, drawn(c[0], c[1]) + 0.12);
+            }
+            t = Math.min(t, h);
+            // (of the face's own stone, its line and height uneven, dark where the water wets it, and rising to the face behind: smooth and
+            // in the quay's concrete it lay round the rock as a yellow ledge)
+            const e = m => {
+              const v = Math.sin((i + 1) * m) * 43758.5453;
+              return v - Math.floor(v);
+            },
+              out = 1.1 * e(12.9898), v = 0.17 + 0.13 * e(78.233), y1 = t + 0.45 * e(39.425),
+              y2 = Math.max(y1, Math.min(t + 0.6 + 1.5 * e(94.673), h + 0.4)), o = In(i, -out), z = [v * 0.72, v * 0.6, v * 0.44];
+            // (it faces the sky and so takes the full sun: in the lighter stones' grey it was a pale slab)
+            led = [[o[0], -3, o[1], [0.03, 0.03, 0.026]], [o[0], y1, o[1], z.map(c => c * 0.3)], [q[0], y2, q[1], z]];
+            if (A && A.led) {
+              const F = kept(g).foot || (kept(g).foot = { P: [], N: [], Q: [] });
+              for (const e of [0, 1]) {
+                const a0 = A.led[e], a1 = A.led[e + 1], b0 = led[e], b1 = led[e + 1];
+                for (const T of flip ? [[a0, b0, a1], [b0, b1, a1]] : [[a0, a1, b0], [b0, a1, b1]]) {
+                  const [a, b, c] = T, u = [0, 1, 2].map(k => b[k] - a[k]), w = [0, 1, 2].map(k => c[k] - a[k]),
+                    m = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...m) || 1;
+                  for (const p of T) {
+                    F.P.push(p[0], p[1], p[2]);
+                    F.N.push(m[0] / l, m[1] / l, m[2] / l);
+                    F.Q.push(...p[3]);
+                  }
+                }
+              }
+            }
+          }
+          A = { rough: v, led };
+          C.nQuay.rough += 3;
           if (!lite && near[i] < 170 && !(site.rock && rockOff(site.rock, p[0], p[1]) < site.rock.w * 1.02)) for (const [o, h1, sz] of [[0.4, -0.1, 1.25], [2.6, 0.75, 1.05]]) for (let e = 0; e < 2; e++) { const c = In(i, o + (r() - 0.5) * 1.2), t = (e - 0.5) * 1.5 + (r() - 0.5) * 0.8, z = sz * (0.7 + 0.6 * r() * r()), v = 0.17 + 0.16 * r(); stone(RB.P, RB.N, RB.Q, Math.floor(r() * 6), c[0] - dz * t, h1 + 0.4 * (r() - 0.5), c[1] + dx * t, z, r, [v, v * 0.95, v * 0.86], Y0 => 0.32 + 0.68 * U.smooth((Y0 - h1 + 0.5 * z) / (1.1 * z))); }
           continue;
         }
@@ -145,7 +204,20 @@
     const g = C.of(tr); if (!g) return false; shapes(); const site = g.site, r = U.rng(6113 + (tr.def.seed || 1)), w = site.pierW, mid = basin(site), TOP = 2.6;
     // (A mole's first point lies on the shore, and where the lap runs along it that was inside the circuit's wall: on Cap Sirenne its kerb
     // reached 1.5 m out on the run-off. It is taken back along its own line until all of its width is behind the wall)
-    const LF = F1.CityFloor.wallOf(tr), back = pl => { let p = pl; for (let t = 0; t < 40; t++) { const a = p[0], c = p[1], l = Math.hypot(c[0] - a[0], c[1] - a[1]); if (l < 3) break; const x = (c[0] - a[0]) / l, z = (c[1] - a[1]) / l; let m = 60; for (const e of [-w * 0.3, 0]) for (const o of [-0.55 * w, 0, 0.55 * w]) m = Math.min(m, LF(a[0] + x * e - z * o, a[1] + z * e + x * o)); if (m > 0.2) break; p = [[a[0] + x, a[1] + z], ...p.slice(1)]; } return p; };
+    const LF = F1.CityFloor.wallOf(tr), back = pl => {
+      let p = pl;
+      for (let t = 0; t < 40; t++) {
+        const a = p[0], c = p[1], l = Math.hypot(c[0] - a[0], c[1] - a[1]);
+        if (l < 3) break;
+        const x = (c[0] - a[0]) / l, z = (c[1] - a[1]) / l;
+        let m = 60;
+        for (const e of [-w * 0.3, 0])
+          for (const o of [-0.55 * w, 0, 0.55 * w]) m = Math.min(m, LF(a[0] + x * e - z * o, a[1] + z * e + x * o));
+        if (m > 0.2) break;
+        p = [[a[0] + x, a[1] + z], ...p.slice(1)];
+      }
+      return p;
+    };
     for (const pl0 of site.piers) {
       const pl = back(pl0);
       // (High: one body along the whole line, mitred where it bends: made of a box a stretch, its walls stood apart at every corner)
@@ -196,7 +268,13 @@
         for (; left < l; left += 24) { const p = at(left, w / 2 - 1.5); rock.add(pole, mat(p[0], TOP + 2.3, p[1], 0, 1, 4.6, 1), rgb('#2e3a3a')); rock.add(box, mat(p[0], TOP + 4.7, p[1], ry, 0.34, 0.42, 0.34), rgb('#e9e4d6')); } left -= l;
       }
       // (a light at the head: a small round tower, white below and green or red above)
-      if (!lite) { const e = pl[pl.length - 1], f = pl[pl.length - 2], l = Math.hypot(e[0] - f[0], e[1] - f[1]) || 1, x = e[0] - (e[0] - f[0]) / l, z = e[1] - (e[1] - f[1]) / l, c = pl0 === site.piers[0] ? '#1f7a4c' : '#b3282d'; rock.add(pole, mat(x, TOP + 2.4, z, 0, 14, 4.8, 14), rgb('#efece4')); rock.add(pole, mat(x, TOP + 5.6, z, 0, 9, 1.6, 9), rgb(c)); rock.add(box, mat(x, TOP + 4.85, z, 0.4, 2.5, 0.16, 2.5), rgb('#efece4')); }
+      if (!lite) {
+        const e = pl[pl.length - 1], f = pl[pl.length - 2], l = Math.hypot(e[0] - f[0], e[1] - f[1]) || 1, x = e[0] - (e[0] - f[0]) / l,
+          z = e[1] - (e[1] - f[1]) / l, c = pl0 === site.piers[0] ? '#1f7a4c' : '#b3282d';
+        rock.add(pole, mat(x, TOP + 2.4, z, 0, 14, 4.8, 14), rgb('#efece4'));
+        rock.add(pole, mat(x, TOP + 5.6, z, 0, 9, 1.6, 9), rgb(c));
+        rock.add(box, mat(x, TOP + 4.85, z, 0.4, 2.5, 0.16, 2.5), rgb('#efece4'));
+      }
     }
     return true;
   };
@@ -249,7 +327,8 @@
       const cx = (a + 0.5) * S, cy = (b + 0.5) * S, gx = (z[1] + z[2] - z[0] - z[3]) / (2 * S), gz = (z[2] + z[3] - z[0] - z[1]) / (2 * S), sl = Math.hypot(gx, gz); if (sl < 0.3) continue;
       const P = [[a, b], [a + 1, b], [a + 1, b + 1], [a, b + 1]], e = []; for (let q = 0; q < 4; q++) { const z0 = z[q], z1 = z[(q + 1) % 4]; if ((z0 < lv) === (z1 < lv)) continue; const t = (lv - z0) / (z1 - z0), p = P[q], o = P[(q + 1) % 4]; e.push([(p[0] + (o[0] - p[0]) * t) * S, (p[1] + (o[1] - p[1]) * t) * S]); } if (e.length !== 2) continue;
       let [A, B] = e; const dx = -gx / sl, dz = -gz / sl; if (-(B[1] - A[1]) * dx + (B[0] - A[0]) * dz < 0) [A, B] = [B, A]; const l = Math.hypot(B[0] - A[0], B[1] - A[1]); if (l < 0.4) continue; const u0 = (A[0] * -dz + A[1] * dx) / 3, u1 = u0 + l / 3, back = Math.min(5.5, WH / sl + 0.5);
-      // (its corners must have room as well as its middle: at a hairpin's lower leg a ledge reached 2.5 m out over the barrier and the road)
+      // (its corners must have room as well as its middle: at a hairpin's lower leg a ledge reached 2.5 m out over the barrier and the
+      // road)
       if (![A, B, [A[0] - dx * back, A[1] - dz * back], [B[0] - dx * back, B[1] - dz * back]].every(p => ok(p[0], p[1]))) continue;
       const y0 = lv - 0.7, y1 = lv + WH, w = [wl.v(A[0], y0, A[1], dx, 0, dz, u0, 0), wl.v(B[0], y0, B[1], dx, 0, dz, u1, 0), wl.v(B[0], y1, B[1], dx, 0, dz, u1, (WH + 0.7) / 3), wl.v(A[0], y1, A[1], dx, 0, dz, u0, (WH + 0.7) / 3)]; wl.t(w[0], w[1], w[2]); wl.t(w[0], w[2], w[3]);
       const c = [cap.v(A[0] + dx * 0.1, y1, A[1] + dz * 0.1, 0, 1, 0, u0 * 2, 0), cap.v(B[0] + dx * 0.1, y1, B[1] + dz * 0.1, 0, 1, 0, u1 * 2, 0), cap.v(B[0] - dx * back, y1 - 0.02, B[1] - dz * back, 0, 1, 0, u1 * 2, back / 1.5), cap.v(A[0] - dx * back, y1 - 0.02, A[1] - dz * back, 0, 1, 0, u0 * 2, back / 1.5)]; cap.t(c[0], c[1], c[2]); cap.t(c[0], c[2], c[3]);
@@ -262,12 +341,22 @@
       for (let d = 0; d < len; d += st) { const p = at(d + st / 2), t = gy(p[0], p[1]) + 0.22, v = 0.33 + 0.05 * r(); y = t; hedge.add(box, mat(p[0], t - 0.35, p[1], ry, st + 0.02, 0.7, 2.3), new THREE.Color(v, v * 0.95, v * 0.86)); if (Math.round(d / st) % 4 === 0) for (const e of [-1.35, 1.35]) hedge.add(box, mat(p[0] - tr.ny[i] * e, t + 0.15, p[1] + tr.nx[i] * e, ry, st * 4, 1.1, 0.28), rgb('#cfc5b1')); } void y; stairs++; next = s + 60 + 50 * r();
     }
     C.made = { terrace: Math.round(made), stairs };
-    yield* headland(tr, g, gy, b); if (kept(g).rubble && !kept(g).tex) kept(g).tex = yield* rockMap(); // (a harbour without a headland has its breakwater's blocks all the same)
+    // (a harbour without a headland has its breakwater's blocks all the same)
+    yield* headland(tr, g, gy, b);
+    if (kept(g).rubble && !kept(g).tex) kept(g).tex = yield* rockMap();
   };
 
   // The same for Low and below: the headland's face alone, as one geometry.
   C.face = function* (tr, gy, b) {
-    const g = C.of(tr), D = g && g.site.rock ? yield* headland(tr, g, gy, b, true) : null; if (!D) return null; const F = kept(g).foot; if (F) { kept(g).foot = null; for (const k of ['P', 'N', 'Q']) for (const v of F[k]) D[k].push(v); } const o = new THREE.BufferGeometry(), n = D.P.length / 3; C.nFace = n / 3;
+    const g = C.of(tr), D = g && g.site.rock ? yield* headland(tr, g, gy, b, true) : null;
+    if (!D) return null;
+    const F = kept(g).foot;
+    if (F) {
+      kept(g).foot = null;
+      for (const k of ['P', 'N', 'Q']) for (const v of F[k]) D[k].push(v);
+    }
+    const o = new THREE.BufferGeometry(), n = D.P.length / 3;
+    C.nFace = n / 3;
     for (const [k, a, w] of [['position', D.P, 3], ['normal', D.N, 3], ['color', D.Q, 3], ['uv', new Float32Array(n * 2), 2]]) o.setAttribute(k, new THREE.Float32BufferAttribute(a, w)); return o;
   };
 
@@ -395,7 +484,12 @@
   // (one blob of leaves: a ball of eighty sides with its corners pushed about, light above and dark below)
   function blob(r, d, hx, hy, y, G0) { const g = new THREE.IcosahedronGeometry(1, d), p = g.attributes.position, at = new Map(); for (let e = 0; e < p.count; e++) { const key = [p.getX(e), p.getY(e), p.getZ(e)].map(v => v.toFixed(3)).join(); let s = at.get(key); if (!s) at.set(key, s = 0.78 + 0.44 * r()); G0.push([p.getX(e) * s * hx + G0.dx, y + p.getY(e) * s * hy, p.getZ(e) * s * hx + G0.dz, 0.42 + 0.58 * U.smooth((p.getY(e) * s + 0.8) / 1.5), p.getX(e), p.getY(e) + 0.35, p.getZ(e)]); } g.dispose(); }
   function drawRock(tr, root) {
-    const g = C.of(tr), D = g && kept(g).rock, RB = g && kept(g).rubble; if (!(D || RB) || !root.add) return; kept(g).rock = kept(g).rubble = null; const S = F1.R3S, grp = new THREE.Group(); grp.name = 'harbourRock'; C.nRock = D ? { face: D.P.length / 9, pines: D.pines.length, scrub: D.scrub.length } : { face: 0, pines: 0, scrub: 0 };
+    const g = C.of(tr), D = g && kept(g).rock, RB = g && kept(g).rubble;
+    if (!(D || RB) || !root.add) return;
+    kept(g).rock = kept(g).rubble = null;
+    const S = F1.R3S, grp = new THREE.Group();
+    grp.name = 'harbourRock';
+    C.nRock = D ? { face: D.P.length / 9, pines: D.pines.length, scrub: D.scrub.length } : { face: 0, pines: 0, scrub: 0 };
     const geo = (P, N, Q) => { const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); o.setAttribute('color', new THREE.Float32BufferAttribute(Q, 3)); return o; };
     // (what is smaller than the mesh: the rock picture laid on from the side it is seen from and from above, at nine metres, at two
     // and a half and, for what is far off, at forty; streaks drawn out downwards; grass where it is flat enough to hold earth)
@@ -418,7 +512,17 @@
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(0.52, roughnessFactor, smoothstep(0.45, 1.0, rkY));')
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize((viewMatrix * vec4(rkM, 0.0)).xyz);');
     }; return S && S.patch ? S.patch(mR) : mR; };
-    if (D) { const mesh = new THREE.Mesh(geo(D.P, D.N, D.Q), stoneM(0)); mesh.receiveShadow = true; grp.add(mesh); } if (RB) { const m = new THREE.Mesh(geo(RB.P, RB.N, RB.Q), stoneM(1)); m.receiveShadow = true; grp.add(m); C.nRock.rubble = RB.P.length / 9; }
+    if (D) {
+      const mesh = new THREE.Mesh(geo(D.P, D.N, D.Q), stoneM(0));
+      mesh.receiveShadow = true;
+      grp.add(mesh);
+    }
+    if (RB) {
+      const m = new THREE.Mesh(geo(RB.P, RB.N, RB.Q), stoneM(1));
+      m.receiveShadow = true;
+      grp.add(m);
+      C.nRock.rubble = RB.P.length / 9;
+    }
     const r = U.rng(77), mL = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }); if (S && S.patch) S.patch(mL);
     const inst = (list, make, tones) => {
       if (!list.length) return; const G0 = []; G0.dx = G0.dz = 0; make(G0); const P = [], N = [], Q = []; for (const v of G0) { P.push(v[0], v[1], v[2]); const l = Math.hypot(v[4], v[5], v[6]) || 1; N.push(v[4] / l, v[5] / l, v[6] / l); if (v[7]) Q.push(v[7] * 1.15, v[7] * 0.85, v[7] * 0.62); else Q.push(v[3], v[3], v[3]); }

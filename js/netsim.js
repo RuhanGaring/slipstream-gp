@@ -211,7 +211,8 @@
   const PARTS = ['fwL', 'fwR', 'nose', 'sFL', 'sFR', 'sRL', 'sRR', 'podL', 'podR', 'floor', 'rw', 'gbox', 'wheel0', 'wheel1', 'wheel2', 'wheel3'];
   const FAILS = ['', 'ENGINE', 'GEARBOX', 'WHEEL'], LEGS = ['wait', 'out', 'lead', 'in'], SCST = ['none', 'pending', 'deployed', 'ending'];
   const num = (x, lo, hi) => typeof x === 'number' && x >= lo && x <= hi, int = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
-  const EV_CAP = 400, FWD_CAP = 200, KEEP = new Set(['res', 'own', 'chq', 'was', 'pen', 'rul', 'lit']); // events waiting to go out, at most: any, those passed on for others; and the host's word that always goes
+  // events waiting to go out, at most: any, those passed on for others; and the host's word that always goes
+  const EV_CAP = 400, FWD_CAP = 200, KEEP = new Set(['res', 'own', 'chq', 'was', 'pen', 'rul', 'lit']);
   const AHEAD = 6; // steps: a state further ahead of this race than this waits for its step
   const NEAR2 = 60 * 60; // m2: a car this near to a player's own is told of in every packet
   const WAIT = 6000; // steps: so far ahead of this race a state may be and waits for its step (this machine stood still, and makes up for it)
@@ -235,7 +236,8 @@
     hit: is.row(is.any, CAR, DENT, DENT, DENT, DENT, DENT, DENT, DENT, DENT),
     imp: is.row(is.any, CAR, CAR, STEP, STEP, is.num(-2e4, 2e4), is.num(-2e4, 2e4), is.int(-1, 19)),
     was: is.row(is.any, CAR, is.int(0, 999), TIME, is.num(0, 1e6), is.num(-1, 1e6), is.list(3, 3, is.num(-1, 1e4)), is.int(0, 99), is.bit, TIME), best: is.row(is.any, CAR, is.num(0, 1e6), is.int(0, 999)),
-    ret: is.row(is.any, CAR), pen: is.row(is.any, CAR, is.num(0, 999)), rul: is.row(is.any, CAR, CAR, is.int(-2, 19), is.num(0, 60)), chq: is.row(is.any, TIME), lit: is.row(is.any, STEP), own: is.row(is.any, CAR, is.int(0, 15)),
+    ret: is.row(is.any, CAR), pen: is.row(is.any, CAR, is.num(0, 999)), rul: is.row(is.any, CAR, CAR, is.int(-2, 19), is.num(0, 60)),
+    chq: is.row(is.any, TIME), lit: is.row(is.any, STEP), own: is.row(is.any, CAR, is.int(0, 15)),
     flags: is.row(is.any, is.list(0, 20, is.row(CAR, is.num(0, 1e5), is.bit)), is.list(0, 20, CAR), is.int(0, 999)),
     res: is.row(is.any, is.list(1, 20, is.row(CAR, is.int(0, 999), is.num(-1, 1e6), is.num(0, 9999), is.num(-1, 1e6), is.int(0, 99), is.bit, is.int(0, 99)))),
   };
@@ -253,9 +255,16 @@
   class LetGo {
     // m/s along and across the road, m/s2 along it, m from the middle
     constructor(along, across, gain, d) {
-      this.v = Math.max(0, along); this.w = across; this.a = U.clamp(gain, -60, 20); this.d = d;
-      this.steps = 0; this.driven = 0; // steps the AI has had it, and m driven since
-      this.ahead = 0; this.aside = 0; // m from where the car would have come by itself
+      this.v = Math.max(0, along);
+      this.w = across;
+      this.a = U.clamp(gain, -60, 20);
+      this.d = d;
+      // steps the AI has had it, and m driven since
+      this.steps = 0;
+      this.driven = 0;
+      // m from where the car would have come by itself
+      this.ahead = 0;
+      this.aside = 0;
     }
     get over() { return this.steps > P.ownN; }
     step(v, d) {
@@ -272,7 +281,15 @@
     constructor(race, cfg) {
       const N = race.cars.length;
       this.race = race; this.me = cfg.me | 0; this.host = this.me === 0; this.n = 0;
-      this.hold = num(cfg.hold, 0.2, 5) ? cfg.hold : 1.5; this.lit = cfg.wait ? null : 0; this.auto = false; this.backT = 0; this.autoN = -1e9; this.letGo = null; this.gain = 0; this.lastV = 0; // (autoN: the last step the AI had the wheel at)
+      // (autoN: the last step the AI had the wheel at)
+      this.hold = num(cfg.hold, 0.2, 5) ? cfg.hold : 1.5;
+      this.lit = cfg.wait ? null : 0;
+      this.auto = false;
+      this.backT = 0;
+      this.autoN = -1e9;
+      this.letGo = null;
+      this.gain = 0;
+      this.lastV = 0;
       this.who = new Int8Array(N); // which machine owns each car
       this.humans = [];
       for (const k in cfg.who || {}) { const i = +k; if (race.cars[i]) { this.who[i] = cfg.who[k]; this.humans.push(race.cars[i]); race.cars[i].isPlayer = true; } }
@@ -320,7 +337,18 @@
     // ----- in the race's step -----
     // (states that waited are taken in before the step is counted, as if they had come between two steps: every car is moved on in
     // this step too, and counted first, it was a step too far on: 28 cm at 250 km/h)
-    pre() { if (this.early.length) this.due(); this.n++; this.hands(); if (this.books.size) this.even(); this.race.physLod = false; for (const b of this.body) if (b) { if (!b.over && !b.apart) b.apart = true; b.over = false; } if (this.rules) this.rules.pre(); }
+    pre() {
+      if (this.early.length) this.due();
+      this.n++;
+      this.hands();
+      if (this.books.size) this.even();
+      this.race.physLod = false;
+      for (const b of this.body) if (b) {
+        if (!b.over && !b.apart) b.apart = true;
+        b.over = false;
+      }
+      if (this.rules) this.rules.pre();
+    }
     // a car owned elsewhere: moved, and true; one of this machine's own: false
     move(c, dt) {
       const b = this.body[c.id]; if (!b) return false;
@@ -425,7 +453,9 @@
       }
       if (dv > 1e-6 || rem.r !== r) {
         q.kick(this.n, rem.vx - vx, rem.vy - vy, U.clamp(rem.r - r, -4, 4)); this.contacts++;
-        const m = own.spec.mass + own.fuel, O = B1.open || (B1.open = { k0: this.n, k1: this.n, x: 0, y: 0, dim: this.dim(own, rem) || !this.known(rem) || q.ex * q.ex + q.ey * q.ey > P.wayMax * P.wayMax });
+        const m = own.spec.mass + own.fuel, O = B1.open || (B1.open = {
+          k0: this.n, k1: this.n, x: 0, y: 0, dim: this.dim(own, rem) || !this.known(rem) || q.ex * q.ex + q.ey * q.ey > P.wayMax * P.wayMax
+        });
         let ax = own.vx - ox, ay = own.vy - oy; const f0 = Math.exp((B1.ut - this.n) / P.partN); B1.ux *= f0; B1.uy *= f0; B1.ut = this.n; const all = Math.hypot(B1.ux + ax, B1.uy + ay);
         if (all > P.hitV) { const f = Math.max(0, 1 - (all - P.hitV) / Math.max(1e-6, Math.hypot(ax, ay))); ax *= f; ay *= f; own.vx = ox + ax; own.vy = oy + ay; own.r = or + (own.r - or) * f; }
         O.k1 = this.n; O.x += ax * m; O.y += ay * m; B1.ux += ax; B1.uy += ay;
@@ -472,9 +502,19 @@
       return !o || this.letGo.led(this.gap(c, o), o.loc.d - c.loc.d);
     }
     // m along the road from c to o
-    gap(c, o) { const L = this.race.track.L; return ((o.loc.s - c.loc.s) % L + L * 1.5) % L - L / 2; }
-    along(c) { const T = this.race.track, i = c.loc.i; return c.vx * T.tx[i] + c.vy * T.ty[i]; } // m/s
-    across(c) { const T = this.race.track, i = c.loc.i; return c.vx * T.nx[i] + c.vy * T.ny[i]; }
+    gap(c, o) {
+      const L = this.race.track.L;
+      return ((o.loc.s - c.loc.s) % L + L * 1.5) % L - L / 2;
+    }
+    // m/s
+    along(c) {
+      const T = this.race.track, i = c.loc.i;
+      return c.vx * T.tx[i] + c.vy * T.ty[i];
+    }
+    across(c) {
+      const T = this.race.track, i = c.loc.i;
+      return c.vx * T.nx[i] + c.vy * T.ny[i];
+    }
     release(own) {
       const c = this.race.player;
       if (!own) this.letGo = null;
@@ -729,7 +769,10 @@
         } break;
         case 'chq': if (from === 0) { ok = true; this.flag(m[1]); } break;
         case 'flags': if (from === 0) ok = this.flags(m); break;
-        case 'lit': if (from === 0 && !this.host && this.lit == null) { ok = true; this.litAt(m[1]); } break;
+        case 'lit': if (from === 0 && !this.host && this.lit == null) {
+          ok = true;
+          this.litAt(m[1]);
+        } break;
         case 'own': if (from === 0 && c) { ok = true; this.own(c, m[2]); } break;
         case 'res': if (from === 0) ok = this.table(m[1]); break;
         case 'was': if (from === 0 && c && this.eyes) ok = this.was(c, m); break;

@@ -419,7 +419,8 @@
   // while a circuit loads are not worth a copy of their own, so every mesh is drawn as it stands, by the copy's light, in its
   // surface's one colour. Trees as the copy has them. The geometry belongs to the scenery and is never let go here; what is
   // made here is (userData.free).
-  const CROWN = [[0, 1, 0], [0, 0.25, 0], [1, 0.62, 0], [-1, 0.62, 0], [0, 0.62, 1], [0, 0.62, -1]]; // a double pyramid over the trunk's height
+  // a double pyramid over the trunk's height
+  const CROWN = [[0, 1, 0], [0, 0.25, 0], [1, 0.62, 0], [-1, 0.62, 0], [0, 0.62, 1], [0, 0.62, -1]];
   const CROWN_FACES = [0, 2, 4, 0, 4, 3, 0, 3, 5, 0, 5, 2, 1, 4, 2, 1, 3, 4, 1, 5, 3, 1, 2, 5];
   const BLACK = [0, 0, 0], WHITE = [1, 1, 1];
   const COLOUR_FROM = { corners: 1, city: 2 }; // uCol.w: where a mesh has its colours, else its surface's one
@@ -439,14 +440,19 @@
       if (kind === 'crown') defines.R3_CROWN = 1;
       if (kind === 'treePicture') {
         defines.R3_IMP = 1;
-        uniforms.uImpA = F1.R3EzTree.IMPU.uImpA; uniforms.uImpG = F1.R3EzTree.IMPU.uImpG;
+        uniforms.uImpA = F1.R3EzTree.IMPU.uImpA;
+        uniforms.uImpG = F1.R3EzTree.IMPU.uImpG;
       }
       if (cutout) {
         defines.R3_CUT = 1;
-        uniforms.uCut = { value: cutout }; uniforms.uCutM = { value: cutout.matrix || new THREE.Matrix3() };
+        uniforms.uCut = { value: cutout };
+        uniforms.uCutM = { value: cutout.matrix || new THREE.Matrix3() };
       }
-      const material = new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines, uniforms, vertexShader: base.vertexShader, fragmentShader: base.fragmentShader });
-      materials.set(key, material); made.push(material);
+      const material = new THREE.ShaderMaterial(
+        { side: THREE.DoubleSide, defines, uniforms, vertexShader: base.vertexShader, fragmentShader: base.fragmentShader }
+      );
+      materials.set(key, material);
+      made.push(material);
       return material;
     }
     function materialLike(material, mesh) {
@@ -458,7 +464,8 @@
     }
     function put(mesh, at) {
       mesh.matrixAutoUpdate = false;
-      mesh.matrix.copy(at.matrixWorld); mesh.matrixWorld.copy(at.matrixWorld);
+      mesh.matrix.copy(at.matrixWorld);
+      mesh.matrixWorld.copy(at.matrixWorld);
       scene.add(mesh);
     }
     // the trees drawn as a card each (js/r3-trees.js), as crowns of their leaves' colour
@@ -477,7 +484,8 @@
       let mesh;
       if (o.isInstancedMesh) {
         mesh = new THREE.InstancedMesh(geometry, material, 0);
-        mesh.count = o.count; mesh.instanceMatrix = o.instanceMatrix;
+        mesh.count = o.count;
+        mesh.instanceMatrix = o.instanceMatrix;
         if (o.instanceColor) mesh.instanceColor = o.instanceColor;
         if (o.boundingSphere) mesh.boundingSphere = o.boundingSphere;
       } else mesh = new THREE.Mesh(geometry, material);
@@ -490,15 +498,22 @@
     function putTreePictures(o) {
       if (!o.geometry.attributes.aImp || !F1.R3EzTree.IMPU.uImpA.value) return;
       const mesh = putMesh(o, materialFor(WHITE, BLACK, 'treePicture', null));
-      mesh.userData.crown = true; mesh.frustumCulled = false;
+      mesh.userData.crown = true;
+      mesh.frustumCulled = false;
     }
     root.traverse(o => {
       const position = o.isMesh && o.geometry && o.geometry.attributes.position;
       if (!position || position.count < 3 || !o.layers.isEnabled(0) || skip(o) || !standsThere(o, root)) return;
       const materialsOfMesh = [].concat(o.material), first = materialsOfMesh[0];
-      if (o.geometry.isInstancedBufferGeometry) { putCrowns(o, first); return; }
+      if (o.geometry.isInstancedBufferGeometry) {
+        putCrowns(o, first);
+        return;
+      }
       const tree = /^eztree_(.*)/.exec(first && first.userData.patchKey || '');
-      if (tree && tree[1] === 'imp') { putTreePictures(o); return; }
+      if (tree && tree[1] === 'imp') {
+        putTreePictures(o);
+        return;
+      }
       if (tree && tree[1] !== 'far') return;
       const alike = materialsOfMesh.map(m => materialLike(m, o));
       if (alike.some(m => m !== hidden)) putMesh(o, Array.isArray(o.material) ? alike : alike[0]);
@@ -544,7 +559,8 @@
       vertexShader: [
         // (R3_ONE: the scenery's own meshes, see direct above; uCol.w 1 by its corners' colours, 2 a town's walls, as cityCol has them)
         '#ifdef R3_ONE',
-        '#ifdef R3_IMP', 'attribute vec4 aImp; uniform vec3 uImpG; varying vec2 vCut;', '#endif', '#ifdef R3_CUT', 'uniform mat3 uCutM; varying vec2 vCut;', '#endif',
+        '#ifdef R3_IMP', 'attribute vec4 aImp; uniform vec3 uImpG; varying vec2 vCut;', '#endif', '#ifdef R3_CUT',
+        'uniform mat3 uCutM; varying vec2 vCut;', '#endif',
         'attribute vec3 color; attribute vec4 cT; attribute vec4 tPos; uniform vec4 uCol; uniform vec3 uEm; varying vec3 vCol; varying vec3 vEm; varying vec3 vW; varying vec3 vN;',
         'void main() { vCol = uCol.rgb; if (uCol.w > 1.5) vCol *= cT.rgb * cT.rgb * 0.72; else if (uCol.w > 0.5) vCol *= color; vEm = uEm;',
         '#ifdef USE_INSTANCING_COLOR', '  vCol *= instanceColor;', '#endif',
@@ -555,7 +571,9 @@
         '    vW = c + r * position.x * aImp.y * length(M[0].xyz) + u * position.y * aImp.z * length(M[1].xyz); vN = normalize(v + r * position.x + u * position.y); vCut = vec2((position.x * 0.5 + 0.5) / uImpG.x, (aImp.x + position.y * 0.5 + 0.5) / uImpG.y);',
         '  }', '#else',
         '#ifdef R3_CUT', '  vCut = (uCutM * vec3(uv, 1.0)).xy;', '#endif',
-        '#ifdef R3_CROWN', '  vec3 q = vec3(tPos.x + position.x * tPos.w * 0.32, tPos.y + position.y * tPos.w, tPos.z + position.z * tPos.w * 0.32);', '#else', '  vec3 q = position;', '#endif',
+        '#ifdef R3_CROWN',
+        '  vec3 q = vec3(tPos.x + position.x * tPos.w * 0.32, tPos.y + position.y * tPos.w, tPos.z + position.z * tPos.w * 0.32);', '#else',
+        '  vec3 q = position;', '#endif',
         '  vW = (M * vec4(q, 1.0)).xyz; vN = mat3(M) * normal;', '#endif',
         '#else',
         'attribute vec3 color; attribute vec3 aEm; varying vec3 vCol; varying vec3 vEm; varying vec3 vW; varying vec3 vN;',
@@ -576,9 +594,11 @@
         'float shadowAt(sampler2D m, mat4 M, vec3 p, out bool inside) {',
         '  vec4 c = M * vec4(p, 1.0); c.xyz /= c.w; inside = all(greaterThan(c.xy, vec2(0.0))) && all(lessThan(c.xy, vec2(1.0))) && c.z < 1.0;',
         '  return inside ? step(c.z - 0.003, unpackRGBAToDepth(texture2D(m, c.xy))) : 1.0; }',
-        '#ifdef R3_IMP', 'uniform sampler2D uImpA; varying vec2 vCut;', '#endif', '#ifdef R3_CUT', 'uniform sampler2D uCut; varying vec2 vCut;', '#endif',
+        '#ifdef R3_IMP', 'uniform sampler2D uImpA; varying vec2 vCut;', '#endif', '#ifdef R3_CUT',
+        'uniform sampler2D uCut; varying vec2 vCut;', '#endif',
         'void main() { vec3 cSurf = vCol;',
-        '#ifdef R3_IMP', '  { vec4 t = textureLod(uImpA, vCut, 1.0); if (t.a < 0.35) discard; t.rgb /= t.a; cSurf *= t.rgb * t.rgb; }', '#endif',
+        '#ifdef R3_IMP', '  { vec4 t = textureLod(uImpA, vCut, 1.0); if (t.a < 0.35) discard; t.rgb /= t.a; cSurf *= t.rgb * t.rgb; }',
+        '#endif',
         '#ifdef R3_CUT', '  if (texture2D(uCut, vCut).a < 0.4) discard;', '#endif',
         // (a zero normal, where a vertex's clustered triangles cancel or between two opposed vertex normals, made
         // normalize() a NaN: six such pixels in one cube face, and the filter spread them over the whole map, so

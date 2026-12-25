@@ -84,7 +84,8 @@ void main() {
     const mesh = new THREE.Mesh(sheetGeometry(), new THREE.ShaderMaterial({
       uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT,
       transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
-      blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+      blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneFactor,
     }));
     mesh.name = 'car shade';
     mesh.frustumCulled = mesh.matrixAutoUpdate = mesh.visible = false;
@@ -100,8 +101,10 @@ void main() {
     }
     if (!map) return;
     const light = shadow.S.lights[0].shadow;
-    uniforms.uSunMap.value = map; uniforms.uSunEnd.value = shadow.U.r3ShadowEnd.value;
-    uniforms.uSunMatrix.value = light.matrix; uniforms.uSunBias.value.set(light.bias, light.normalBias);
+    uniforms.uSunMap.value = map;
+    uniforms.uSunEnd.value = shadow.U.r3ShadowEnd.value;
+    uniforms.uSunMatrix.value = light.matrix;
+    uniforms.uSunBias.value.set(light.bias, light.normalBias);
   }
 
   let sheets = null, count = 0;
@@ -117,15 +120,21 @@ void main() {
     if (count >= MAX) return;
     const e = frame.elements, a = cars.array, o = count++ * NUMBERS;
     for (let row = 0; row < 3; row++) for (let column = 0; column < 4; column++) a[o + row * 4 + column] = e[column * 4 + row];
-    a[o + 12] = model; a[o + 13] = bend; a[o + 14] = strength;
+    a[o + 12] = model;
+    a[o + 13] = bend;
+    a[o + 14] = strength;
   }
   // The frame's light on the road: see the uniforms
   function show(sunShare, toneInShade, toneInSun, haze, amount, floor) {
     sheets.visible = count > 0;
     if (!count) return;
-    sheets.geometry.instanceCount = count; cars.needsUpdate = true;
-    uniforms.uSunShare.value = sunShare; uniforms.uTone.value.set(toneInShade, toneInSun);
-    uniforms.uHaze.value = haze; uniforms.uAmount.value = amount; uniforms.uFloor.value = floor;
+    sheets.geometry.instanceCount = count;
+    cars.needsUpdate = true;
+    uniforms.uSunShare.value = sunShare;
+    uniforms.uTone.value.set(toneInShade, toneInSun);
+    uniforms.uHaze.value = haze;
+    uniforms.uAmount.value = amount;
+    uniforms.uFloor.value = floor;
   }
   function hide() { if (sheets) sheets.visible = false; }
 

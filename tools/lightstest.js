@@ -3,7 +3,10 @@
 //   node tools/lightstest.js
 const { World, say } = require('./nettest'), { time, Machine, Pair, pages } = require('./netpages');
 let failed = false;
-const check = (ok, text) => { if (!ok) failed = true; say(ok, 'lights', text); };
+const check = (ok, text) => {
+  if (!ok) failed = true;
+  say(ok, 'lights', text);
+};
 
 const GRID = 481; // the first step at which the lights may begin in any race
 const LEAD = 97; // the word names a step so far ahead
@@ -35,7 +38,12 @@ function word({ what, told, late = 0, net = { D: 20, J: 3, loss: 0 } }) {
   }
   const first = Math.max(GRID, told + LEAD), refused = w.M.reduce((n, A) => n + A.net.bad, 0);
   const same = green.length === (late ? 3 : 4) && green.every(g => g === green[0]), due = Math.abs(green[0] - first - SEQUENCE) <= 6;
-  check(same && due && !refused && begun[0] - 240 >= first - 2, `${what}: the first light ${(begun[0] / 240).toFixed(2)} s after the race's time began, all away at step ${green.join(', ')}${late ? '' : ' (the last came to watch later)'}; refused ${refused}`);
+  check(
+    same && due && !refused && begun[0] - 240 >= first - 2,
+    `${what}: the first light ${(begun[0] / 240).toFixed(2)} s after the race's time began, all away at step ${green.join(', ')}${late
+      ? ''
+      : ' (the last came to watch later)'}; refused ${refused}`
+  );
   w.close();
 }
 // the word is s longer under way to that machine, and all that follows it as well
@@ -65,13 +73,21 @@ function computers(c, Nets) {
   time.ms = 0;
   const [host, guest] = Nets.map((Net, i) => new Machine(Net, i, c.cost[i])), pair = new Pair(host, guest, () => 30), S = host.session;
   const seat = id => ({ id, racing: true, watching: 0, fit: false }), players = [seat(0), seat(1)];
-  S.host = true; S.rn = 1;
-  S.players.clear(); players.forEach(p => S.players.set(p.id, p));
-  guest.session.link = { event: m => { if (m[0] === 'fit') pair.send(host, () => { players[1].fit = true; S.lights(); }); } };
+  S.host = true;
+  S.rn = 1;
+  S.players.clear();
+  players.forEach(p => S.players.set(p.id, p));
+  guest.session.link = { event: m => { if (m[0] === 'fit') pair.send(host, () => {
+    players[1].fit = true;
+    S.lights();
+  }); } };
   for (const A of [host, guest]) A.race.race.phase = 'grid';
   let word = null;
   while (time.ms < 26000 && word == null) {
-    if (c.leaves && time.ms > c.leaves * 1000) { S.players.delete(1); guest.next = Infinity; }
+    if (c.leaves && time.ms > c.leaves * 1000) {
+      S.players.delete(1);
+      guest.next = Infinity;
+    }
     document.hidden = !!c.hidden && guest.next < host.next;
     pair.step(() => 16.7, A => { if (A === host) S.lights(); });
     if (host.mail.some(m => m.lit)) word = time.ms / 1000;
@@ -81,7 +97,9 @@ function computers(c, Nets) {
   const read = A => [...new Set(A.screen.messages.filter(m => /LIGHTS/.test(m.text)).map(m => m.text.split(', ').pop()))].join(' and ');
   const due = c.leaves ? null : c.to > 5.5 ? [host, guest].map((A, i) => (c.cost[i] === quick ? THEIRS : MINE)) : ['', ''];
   const said = !due || (read(host) === due[0] && read(guest) === due[1]);
-  check(word >= c.from && word <= c.to && said, `${c.what}: the host gives the word ${word == null ? 'NEVER' : word.toFixed(2) + ' s'} after the race's time began (${c.from} to ${c.to}), the host reads "${read(host)}", the guest "${read(guest)}"`);
+  check(word >= c.from && word <= c.to && said, `${c.what}: the host gives the word ${word == null
+    ? 'NEVER'
+    : word.toFixed(2) + ' s'} after the race's time began (${c.from} to ${c.to}), the host reads "${read(host)}", the guest "${read(guest)}"`);
 }
 
 WORDS.forEach(word);
