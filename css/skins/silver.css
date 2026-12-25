@@ -183,6 +183,7 @@ body:not(.compact) #scr-main .pane:has(.word:nth-child(7)) .word { --p: min(6.4r
 :where(#screens) .bd-day .bd-l { padding: 2.4rem 9.6rem 2rem 1.2rem; display: grid; grid-template-rows: auto auto 1fr; gap: 0; align-content: start; }
 :where(#screens) .bd-day .bd-eye { display: flex; align-items: center; gap: 1rem; font: 500 max(1.6rem, 12px)/1 var(--font); color: #fff; text-transform: none; }
 :where(#screens) .bd-day .bd-title { margin: 1.4rem 0 .6rem; font: 800 4rem/1 var(--font); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:where(#screens) .bd-day .bd-title.long { margin: 1.6rem 0 .8rem; font-size: 3.2rem; } :where(#screens) .bd-day .bd-title.longer { font-size: 2.8rem; font-weight: 700; }
 :where(#screens) .bd-day .bd-text { font: 500 max(1.8rem, 12px)/1.3 var(--font); color: #fff; }
 :where(#screens) .bd-day .bd-stats { display: none; }
 :where(#screens) .bd-day .bd-go { align-self: end; display: flex; align-items: center; gap: .8rem; font: 700 2.2rem/1 var(--font); color: #fff; } :where(#screens) .bd-go .ic { width: 2.2rem; height: 2.2rem; stroke-width: 3; }
