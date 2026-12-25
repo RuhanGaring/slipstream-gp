@@ -13355,7 +13355,7 @@ void main() {
     if (!renderer || !state.tr || !renderer.compileAsync) return Promise.resolve();
     updateCars(cars || state.lastCars || [], 0, null); // the car models join the scene here
     freeGone();
-    if (cars && race) keepCars = new Set(cars);
+    if (cars) keepCars = new Set(cars);
     // The race's own hour, before anything is compiled: the night's sky map is made at another size than
     // the day's, and a material's shader is built for one size, so the first frame of a night race built
     // every lit shader of the circuit again, over twenty seconds with nothing moving.
