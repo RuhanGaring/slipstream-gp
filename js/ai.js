@@ -268,6 +268,30 @@
     }
   }
 
+  // The way he drives, metres across the road for every place: the line or his own way, within the room he has.
+  function laneToDrive(race, car, own) {
+    const b = car.brain, tr = race.track, i = car.loc.i;
+    // pit approach: get over to the pit side before the entry
+    const lo = b.lo == null ? -halfOf(tr, 0, i) : b.lo, hi = b.hi == null ? halfOf(tr, 1, i) : b.hi;
+    const LL = edgeOf(tr);
+    // off the line by habit, his own line within a hand's width of it, and by mistake, a missed apex. (Close
+    // behind another car a driver stays in its tracks: dirty air costs the same anywhere within a car's
+    // width of it, js/race.js aeroMods, and a car half a lane over loses the tow and blocks the road)
+    let miss = 0;
+    if (b.wideA != null) { const w = Tracks.fwd(tr, b.wideA, car.loc.s); if (w < 110) miss = b.wide * Math.sin(Math.PI * w / 110); else if (w < tr.L - 220) b.wideA = null; }
+    // the line learned live (js/race.js THINK): metres toward the inside of the bend, per 10 m, and the
+    // shift being tried now
+    const lineK = b.lineF || b.lineMem ? insideOf(tr) : null;
+    const lineAt = lineK ? j => ((b.lineF || 0) + (b.lineMem ? b.lineMem[Math.floor(j * tr.ds / 10) % b.lineMem.length] : 0)) * lineK[j] : () => 0;
+    // (the room beside the other cars, but the road's own limits last: where it narrows, or a wall comes in, a car holding its
+    // lane next to another drove into the wall of Monaco's harbour chicane)
+    let latFn = j => LL.lane(j, U.clamp(LL.clamp(j, tr.line.off[j] + miss + lineAt(j)), lo, hi));
+    // (with a way of his own he drives that way, the one his speed is for. The wheel went by the line's own move across the road instead: held on
+    // the far side of a quick right and left, a car carried on across it as fast as the line does, and into the wall)
+    if (own && P.trueK) { latFn = j => LL.lane(j, U.clamp(LL.clamp(j, ownD(own, tr.N, j)), lo, hi)); latFn.own = true; }
+    return latFn;
+  }
+
   function drive(race, car, dt) {
     const b = car.brain, tr = race.track;
     car.ctl.steer = 0;
@@ -350,24 +374,7 @@
     }
     const vtT = vt;
     boxForWing(race, car);
-    // pit approach: get over to the pit side before the entry
-    const lo = b.lo == null ? -halfOf(tr, 0, i) : b.lo, hi = b.hi == null ? halfOf(tr, 1, i) : b.hi;
-    const LL = edgeOf(tr);
-    // off the line by habit, his own line within a hand's width of it, and by mistake, a missed apex. (Close
-    // behind another car a driver stays in its tracks: dirty air costs the same anywhere within a car's
-    // width of it, js/race.js aeroMods, and a car half a lane over loses the tow and blocks the road)
-    let miss = 0;
-    if (b.wideA != null) { const w = Tracks.fwd(tr, b.wideA, car.loc.s); if (w < 110) miss = b.wide * Math.sin(Math.PI * w / 110); else if (w < tr.L - 220) b.wideA = null; }
-    // the line learned live (js/race.js THINK): metres toward the inside of the bend, per 10 m, and the
-    // shift being tried now
-    const lineK = b.lineF || b.lineMem ? insideOf(tr) : null;
-    const lineAt = lineK ? j => ((b.lineF || 0) + (b.lineMem ? b.lineMem[Math.floor(j * tr.ds / 10) % b.lineMem.length] : 0)) * lineK[j] : () => 0;
-    // (the room beside the other cars, but the road's own limits last: where it narrows, or a wall comes in, a car holding its
-    // lane next to another drove into the wall of Monaco's harbour chicane)
-    let latFn = j => LL.lane(j, U.clamp(LL.clamp(j, tr.line.off[j] + miss + lineAt(j)), lo, hi));
-    // (with a way of his own he drives that way, the one his speed is for. The wheel went by the line's own move across the road instead: held on
-    // the far side of a quick right and left, a car carried on across it as fast as the line does, and into the wall)
-    if (own && P.trueK) { latFn = j => LL.lane(j, U.clamp(LL.clamp(j, ownD(own, tr.N, j)), lo, hi)); latFn.own = true; }
+    let latFn = laneToDrive(race, car, own);
     if (b.pit && b.pit.phase === 'approach') {
       const d = Tracks.fwd(tr, car.loc.s, tr.pit.sIn);
       const past = Tracks.fwd(tr, tr.pit.sIn, car.loc.s), near = past < pitOpen(tr);
