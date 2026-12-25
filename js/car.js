@@ -183,7 +183,7 @@
     // while the body's slow movements keep their control.
     dRebF: 1.31, dRebR: 1.36, dHiF: 0.57, dHiR: 0.53, dKnee: 0.05,
     // differential
-    diffPre: 80, diffPower: 0.35, diffCoast: 0.25, diffK: 200,
+    diffPre: 80, diffPower: 0.35, diffCoast: 0.25,
     lockF: 0.41, // steering lock (front wheel, rad)
     // slow-corner helps, all off since the 2026-12-01 tyre and steering-geometry rework: lowTurn was
     // extra front cornering grip below lowV1 (m/s), standing in for the steering geometry the model
