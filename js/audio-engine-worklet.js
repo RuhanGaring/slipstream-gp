@@ -53,6 +53,7 @@
         this.tlp1 = 0; this.tlp2 = 0; this.rad = 0; this.dcx = 0; this.dcy = 0; this.o1 = 0; this.o2 = 0;
         this.hb = [0, 0, 0, 0]; this.ib = [0, 0, 0, 0]; this.lb = [0, 0, 0, 0]; this.nb = [0, 0, 0, 0];
         this.K = Array.from({ length: 6 }, () => new Float64Array(6)); // (the filters' settings: bpSet)
+        this.asleep = false; this.fade = 1;
         this.tph = 0; this.hph = 0; this.kph = 0; this.giph = 0; this.goph = 0;
         this.lastShift = 0; this.cut = 0; this.bark = 0; this.crackle = 0; this.lastThr = 0; this.flutter = 0;
         this.seed = Math.random() * 1e9 | 0; this.si = 0;
@@ -85,6 +86,14 @@
         const out = outputs[0][0];
         if (!out) return true;
         const P = this.p, S = this.s, n = out.length, sr = sampleRate, cheap = P.cheap;
+        // nobody can hear it (js/audio.js rests and wakes it): nothing is computed. It wakes where the
+        // car is now, not where it was, and comes in over a hundredth of a second
+        if (P.rest) { this.asleep = true; return true; }
+        if (this.asleep) {
+          this.asleep = false; this.fade = 0;
+          S.rpm = P.rpm * P.dop; S.thr = P.thr; S.kers = P.kers; S.harv = P.harv; S.view = P.view;
+          this.lastShift = P.shift; this.lastThr = P.thr; this.cut = this.bark = this.crackle = this.flutter = 0;
+        }
         // a timed schedule of [seconds, rpm, throttle, gear, speed, kers, harvest] (offline renders and tests)
         if (P.sched) {
           const sc = P.sched; while (this.si + 1 < sc.length && sc[this.si + 1][0] <= currentTime) this.si++;
@@ -217,6 +226,7 @@
           this.o1 += (hp - this.o1) * olp; this.o2 += (this.o1 - this.o2) * olp;
           out[i] = Math.tanh(this.o2 * 0.75) * 0.62 * P.gain * (P.on < 0.5 ? 0.4 : 1);
         }
+        if (this.fade < 1) for (let i = 0, d = 1 / (0.01 * sr); i < n; i++) { this.fade = Math.min(1, this.fade + d); out[i] *= this.fade; }
         this.bark *= Math.pow(0.0005, dtB); this.crackle *= Math.pow(0.08, dtB);
         return true;
       }
