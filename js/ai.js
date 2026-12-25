@@ -451,13 +451,18 @@
     return Math.min(h1, Math.max(P.folSoft, f));
   }
 
+  const HURT_MARGIN = 0.93; // share of the speed its tyres allow that a car with a broken front wing uses
+
   // The speed a car with a broken front wing can take the bend at j. The plan is flat through a fast one because a whole car is
   // far from its limit there; with the wing gone the nose washes out in it, and it went off into the wall on its own, half a
-  // minute after the touch that broke it. (The front end keeps what js/car.js leaves it.) Any speed for a car in one piece
+  // minute after the touch that broke it. (The front end keeps what js/car.js leaves it.) Any speed for a car in one piece.
+  // The bend is the one the plan reads (lineBend), not the line's own at that point: through a quick left and right the line bends to
+  // a radius of 30 m where the car cuts to one of 126, and a car with a tenth of its wing gone braked from 254 to 40 km/h there
   function hurtV(tr, b, car, j) {
-    const p = b.prof; if (!car.dm || !(car.wingDmg > 0.05) || !p.mu) return 1e9;
-    const mu = p.mu * (p.muAt ? p.muAt[j] : 1), den = Math.abs(tr.line.kap[j]) - mu * p.kA * (1 - 0.45 * car.wingDmg) * car.dm.kDownF;
-    return den > 1e-6 ? 0.93 * Math.sqrt(9.81 * mu / den) : 1e9;
+    const plan = b.prof;
+    if (!car.dm || !(car.wingDmg > 0.05) || !plan.mu) return Infinity;
+    const downforce = plan.kA * (1 - 0.45 * car.wingDmg) * car.dm.kDownF;
+    return HURT_MARGIN * gripV(plan, j, Math.abs(lineBend(tr).k[j]), downforce);
   }
 
   // The speed a car's own way allows, where that is not the line: beside another car, on its grid lane, coming back from a pass.
@@ -513,8 +518,13 @@
     return (L.felt = { k: F1.Raceline.feltKap(tr, L, {}), sgn: Math.sign(sgn) });
   }
   const turnOf = (e, c, from, n, h) => { const W = Math.max(1, Math.round(P.feltM / h)), a = Math.max(from, c - W), z = Math.min(n - 2, c + W); return ((e[z + 1] - e[z - 1]) - (e[a + 1] - e[a - 1])) / (2 * h * Math.max(1, z - a) * h); };
-  // the speed the tyres allow in a bend of k at place j, no more than the plan's there; F: the plan's own bend
-  const bendV = (prof, j, k, F) => { const mu = prof.mu * (prof.muAt ? prof.muAt[j] : 1), den = k - mu * prof.kA; return k > F + 2e-5 && den > 1e-6 ? Math.min(prof[j], Math.sqrt(9.81 * mu / den)) : prof[j]; };
+  // the speed the tyres allow in a bend of k at place j with downforce kA; any speed where the downforce alone holds the car
+  const gripV = (prof, j, k, kA) => {
+    const mu = prof.mu * (prof.muAt ? prof.muAt[j] : 1), den = k - mu * kA;
+    return den > 1e-6 ? Math.sqrt(9.81 * mu / den) : Infinity;
+  };
+  // the same on the way he has, no more than the plan's there; F: the plan's own bend
+  const bendV = (prof, j, k, F) => (k > F + 2e-5 ? Math.min(prof[j], gripV(prof, j, k, prof.kA)) : prof[j]);
   // Within the room there is, the way that turns least: e, metres beside the line at n places h apart, between lo and hi, from place a to z.
   // A car kept to one side of the road does not copy the road's shape there, it sweeps from edge to edge of its own lane as the line
   // does over the whole road. What counts is the tightest place and not the sum of all turning, so each place weighs by how tight it is:
@@ -1723,8 +1733,16 @@
     const cornerK = Math.min(1, kl * 60);
     const dev = Math.max(Math.abs(b.bias), Math.abs(car.loc.d - tr.line.off[leadIdx]));
     const own = P.own && b.prof.mu ? ownWay(tr, b, car, v, race.time) : null;
-    const ownK = own ? Math.min(1, ownAt(own, tr.N, leadIdx) / Math.max(1, b.prof[leadIdx])) : 1 - Math.min(0.22, dev * cornerK * 0.035); vt *= ownK;
-    if (car.dm) { const k = Math.min(1, vt / Math.max(1, b.prof[leadIdx])); if (tr.brk[leadIdx] || kl > 1 / 500) vt *= car.dm.paceK; vt = Math.min(vt, k * Math.min(hurtV(tr, b, car, leadIdx), hurtV(tr, b, car, i))); }
+    const ownK = own ? Math.min(1, ownAt(own, tr.N, leadIdx) / Math.max(1, b.prof[leadIdx])) : 1 - Math.min(0.22, dev * cornerK * 0.035);
+    // (his share of the plan before his own way takes from it: a damaged car's limit is weighed against that way, not taken off it again)
+    const share = Math.min(1, vt / Math.max(1, b.prof[leadIdx]));
+    let hurtK = 1;
+    vt *= ownK;
+    if (car.dm) {
+      if (tr.brk[leadIdx] || kl > 1 / 500) vt *= car.dm.paceK;
+      const limit = share * Math.min(hurtV(tr, b, car, leadIdx), hurtV(tr, b, car, i));
+      if (limit < vt) { hurtK = limit / vt; vt = limit; }
+    }
     else vt *= 1 - car.wingDmg * 0.3 * Math.max(cornerK, tr.brk[leadIdx] ? 0.8 : 0);
     const vtA = vt; // (what follows is what grip costs, see below where it is weighed)
     // racing in traffic: nobody drives qualifying limits with a car inches away
@@ -1971,7 +1989,8 @@
       // (never by a speed asked for by the car next to us or ahead: that is a speed for now, not for the corners. A car easing
       // off by a twentieth behind another used to want every corner from 4 m ahead of it that much slower, which is a full
       // stop on the brakes, and the car behind it more so: whole fields piled up that way on the way to the first corner)
-      const scale = (P.folNow && vt === vtT ? vtP : vt) / Math.max(1, own ? Math.min(b.prof[leadIdx], ownAt(own, tr.N, leadIdx)) : b.prof[leadIdx]) * dmK;
+      // (nor by what the damage takes in the bend he is in: every place ahead has its own limit, see hurtV below)
+      const scale = (P.folNow && vt === vtT ? vtP / hurtK : vt) / Math.max(1, own ? Math.min(b.prof[leadIdx], ownAt(own, tr.N, leadIdx)) : b.prof[leadIdx]) * dmK;
       const horizon = v * v / (car.wetness > 0.02 ? 24 * Math.min(1, (car.grip == null ? 0.972 : car.grip) / 0.972) : 24) + 15;
       let aReq = 0, stopR = 0;
       const sc = stopCap(car, b);
