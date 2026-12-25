@@ -272,7 +272,7 @@
     // ---- the bay: one sheet of water, the quays and the bridges' sides with their parapet ----
     let water = null;
     if (wet) {
-      const b = W2.bounds, sg = C.sea(9000, 9000, !!(GFX && GFX.lite)); sg.translate((b.x0 + b.x1) / 2, 0.15, (b.y0 + b.y1) / 2); water = add(sg, M.water);
+      const b = W2.bounds, sg = C.sea(9000, 9000, !!(GFX && GFX.lite)); sg.translate((b.x0 + b.x1) / 2, 0.15, (b.y0 + b.y1) / 2); water = add(sg, M.water, { sea: true });
       const q = new Acc(), rl = new Acc(), rail = (a, b, y0, y1) => { const dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, id = [rl.v(a[0], a[1] + y0, a[2], -dz / l, 0, dx / l, 0, 0), rl.v(b[0], b[1] + y0, b[2], -dz / l, 0, dx / l, 1, 0), rl.v(b[0], b[1] + y1, b[2], -dz / l, 0, dx / l, 1, 1), rl.v(a[0], a[1] + y1, a[2], -dz / l, 0, dx / l, 0, 1)]; rl.t(id[0], id[1], id[2]); rl.t(id[0], id[2], id[3]); };
       for (const Q of big.quays) {
         yield 'big city quay'; let prev = null, along = 0, lastT = null;
