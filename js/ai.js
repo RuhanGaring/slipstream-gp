@@ -114,6 +114,28 @@
     return vt;
   }
 
+  // no passing under a yellow or before the restart line: he stays behind every car ahead that is racing, wherever it is across the
+  // road. (It used to be the one in his own tracks only: going round a stopped car they spread over 10 m, and he drove by the
+  // others.) By easing off, not by standing on the brakes: if he would run into one, the rule for the car ahead below brakes. A
+  // car that crawls, or does under half his speed, may be passed: nobody queues behind a car in trouble
+  function stayBehind(race, car, v, vt) {
+    const b = car.brain;
+    if (b.noPass) {
+      let cap = 1e9; const len = car.spec.len;
+      for (let k = 0; k < b.near.length; k++) {
+        const o = b.near[k], g = b.nds[k];
+        if (g <= 0 || g > 60 || o.inPit || o.speed < Math.max(P.yelSlow, 0.5 * v) || hazard(b, o) || yieldsTo(race, o, car)) continue;
+        // (level with it, he is the one behind by the nose and drops in, if nobody is where he drops to)
+        let drop = g < len + 1;
+        for (let q = 0; q < b.near.length && drop; q++) { const h = -b.nds[q]; if (h > 0 && h < 2 * len + 3 - g && Math.abs(b.near[q].loc.d - car.loc.d) < 2.4) drop = false; }
+        // (ahead: up to its speed and what a gentle 3 m/s^2 closes over the gap beyond yellowGap)
+        cap = Math.min(cap, o.speed + (drop ? -1.5 : Math.sqrt(2 * 3 * Math.max(0, g - P.yellowGap))));
+      }
+      if (cap < vt) vt = Math.max(cap, Math.min(vt, v - 1.5));
+    }
+    return vt;
+  }
+
   function drive(race, car, dt) {
     const b = car.brain, tr = race.track;
     car.ctl.steer = 0;
@@ -181,23 +203,7 @@
     if (b.yZone) vt *= b.yZone.dbl ? P.yellowDK : P.yellowZK;
     else if (b.yellow != null && b.yellow < 150) vt *= P.yellowK;
     const vtP = vt; // (this driver's own pace: what the road ahead is judged by. What other cars ask for from here on is about now)
-    // no passing under a yellow or before the restart line: he stays behind every car ahead that is racing, wherever it is across the
-    // road. (It used to be the one in his own tracks only: going round a stopped car they spread over 10 m, and he drove by the
-    // others.) By easing off, not by standing on the brakes: if he would run into one, the rule for the car ahead below brakes. A
-    // car that crawls, or does under half his speed, may be passed: nobody queues behind a car in trouble
-    if (b.noPass) {
-      let cap = 1e9; const len = car.spec.len;
-      for (let k = 0; k < b.near.length; k++) {
-        const o = b.near[k], g = b.nds[k];
-        if (g <= 0 || g > 60 || o.inPit || o.speed < Math.max(P.yelSlow, 0.5 * v) || hazard(b, o) || yieldsTo(race, o, car)) continue;
-        // (level with it, he is the one behind by the nose and drops in, if nobody is where he drops to)
-        let drop = g < len + 1;
-        for (let q = 0; q < b.near.length && drop; q++) { const h = -b.nds[q]; if (h > 0 && h < 2 * len + 3 - g && Math.abs(b.near[q].loc.d - car.loc.d) < 2.4) drop = false; }
-        // (ahead: up to its speed and what a gentle 3 m/s^2 closes over the gap beyond yellowGap)
-        cap = Math.min(cap, o.speed + (drop ? -1.5 : Math.sqrt(2 * 3 * Math.max(0, g - P.yellowGap))));
-      }
-      if (cap < vt) vt = Math.max(cap, Math.min(vt, v - 1.5));
-    }
+    vt = stayBehind(race, car, v, vt);
     // (in behind a car it is level with: ease off until it is past)
     if (b.way === 1 && b.target && relS(tr, car, b.target) < car.spec.len + 1) vt = Math.min(vt, Math.max(b.target.speed - 1.5, P.giveMin * vtP));
     // running out of road on the exit: lift
