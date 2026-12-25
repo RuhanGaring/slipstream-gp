@@ -1188,6 +1188,7 @@
   // (the work: js/acimport.js. This screen picks the files and the layout, shows how far it is, and keeps the
   // list of what was brought in. Its look, the same in every theme: css/import.css)
   const AX = { step: 'pick', job: null, scenery: true, p: 0, words: '', t0: 0, msg: '', made: null };
+  const LIGHT_TIP = 'Your graphics preset is a light one, so it starts with Slipstream’s scenery. You can choose the original in the race setup.';
   const axStop = () => { const j = AX.job; AX.job = null; if (j) j.stop(); };
   const axTo = (step, o) => { Object.assign(AX, { step, msg: '' }, o); if (UI.cur && UI.cur.id === 'acImport') go('acImport'); };
   const axFail = e => { AX.job = null; if (e && e.code === 'stopped') return; console.warn('track import', e); axTo('error', { msg: (e && e.message) || 'The track could not be read.' }); };
@@ -1248,7 +1249,7 @@
       const e = A.entry(AX.made), t = e.lite, lite = F1.Game.settings.gfx && F1.Game.settings.gfx.lite;
       say('Imported', [`${e.def.name}, ${(t.L / 1000).toFixed(3)} km and ${t.apexes.length} corners. It is with the other circuits now, and takes ${mb(e.bytes)} on this computer.`,
         ...A.checked(e), 'Before the first race the AI drivers learn the circuit. That can take a few minutes, and is done once.',
-        ...(e.hasScenery && lite ? ['Your graphics preset is one of the light ones: it draws this circuit with the game’s own scenery.'] : e.hasScenery && e.tris > 4e6 ? ['Its scenery is heavy. If the race runs slowly, change it to Slipstream’s in the list.'] : [])]);
+        ...(e.hasScenery && lite ? [LIGHT_TIP] : e.hasScenery && e.tris > 4e6 ? ['Its scenery is heavy. If the race runs slowly, change it to Slipstream’s in the list.'] : [])]);
       row('Race on it', '', () => race(e.def.id)); row('Import another', '', cancel());
     } else if (AX.step === 'error') {
       say('That did not work', AX.msg); row('Try other files', '', cancel()); row('Back to the circuits', '', () => { AX.step = 'pick'; go('track'); });
@@ -1267,7 +1268,13 @@
       w.classList.add('acx-k'); const c = h('canvas'); w.prepend(c); const bar = h('div', 'acx-a'); w.appendChild(bar);
       const b = (text, fn) => { const q = h('button', '', ''); q.type = 'button'; q.textContent = text; q.addEventListener('click', ev => { ev.stopPropagation(); fn(q); }); bar.appendChild(q); return q; };
       const own = items[items.length - 1].keys = {};
-      if (e.hasScenery) { const word = () => 'Scenery: ' + (A.entry(d.id).own ? 'Slipstream' : 'original'); own.KeyV = b(word(), q => { A.setOwn(d.id, !A.entry(d.id).own); q.textContent = word(); }); }
+      if (A.canOriginal(d.id)) {
+        const original = () => A.look(d.id) === 'original', word = () => 'Scenery: ' + (original() ? 'original' : 'Slipstream');
+        own.KeyV = b(word(), q => {
+          A.setLook(d.id, original() ? 'slipstream' : 'original');
+          q.textContent = word();
+        });
+      }
       own.KeyN = b('Rename', () => { const nm = w.querySelector('b'); if (!nm.querySelector('input')) genRename(nm, d.name, v => { A.rename(d.id, v); nm.textContent = d.name; }); });
       own.KeyX = b('Delete', q => sure(() => A.remove(d.id).then(() => { if (UI.cur && UI.cur.el === el) go('acImport'); }))(q));
       requestAnimationFrame(() => { if (c.isConnected) drawTrackMap(c, peek(d.id), { mono: true, w: 2.4, pad: 8, bare: true }); });
@@ -1371,7 +1378,7 @@
   // one that decides is in another group, so it is not marked as belonging to the row above). on: the
   // sessions a group or an option belongs to. The themes draw their bar of groups and their headings from scr.groups,
   // which is made from this list, and keep no list of their own.
-  //   R: the choices (Game.raceDefaults, saved as slip_race). x: { sim, kind, tt, watch, driver }, watch for spectate
+  //   R: the choices (Game.raceDefaults, saved as slip_race). x: { sim, kind, tt, watch, driver, track }, watch for spectate
   const FMT = { race: 'RACE ONLY', quali: 'QUALIFYING + RACE', full: 'PRACTICE + QUALIFYING + RACE' };
   const onOffT = v => (v ? 'ON' : 'OFF'), HELP_T = v => ['OFF', 'LOW', 'HIGH'][v];
   // (the options a room has too have their values and words in js/data.js)
@@ -1381,6 +1388,7 @@
   const cloudOf = R => (R.cloudLv == null ? 0.75 : R.cloudLv), rainOf = R => (R.rainLv == null ? (R.weather === 'heavy' ? 0.8 : R.weather === 'light' ? 0.4 : 0.6) : R.rainLv);
   // (arcade and simulation keep their own damage setting and racing line)
   const damageOf = (R, x) => (!x.sim ? R.damageArcade || 'off' : R.damage === true ? 'limited' : R.damage === false ? 'off' : R.damage || 'full');
+  const hasOriginal = x => x.kind !== 'champ' && !!F1.ACImport && F1.ACImport.canOriginal(x.track);
   const SETUP = [
     { id: 'race', name: 'Race', on: x => !x.tt, rows: [
       { name: 'Weekend format', say: 'Practice is a longer session on your own before qualifying', on: x => x.kind === 'weekend', of: ['full', 'quali'], get: R => R.wkFmt || 'full', set: (R, v) => { R.wkFmt = v; }, text: v => FMT[v] },
@@ -1395,6 +1403,13 @@
       {
         name: 'Start', say: 'Flying: at speed, 50 metres before the line. The clock starts at the line either way',
         of: ['flying', 'standing'], get: R => R.ttStart || 'flying', set: (R, v) => { R.ttStart = v; }, text: v => v.toUpperCase(),
+      },
+    ] },
+    { id: 'track', name: 'Imported track', short: 'Track', on: hasOriginal, rows: [
+      {
+        name: 'Scenery', say: 'Original is as the track’s author made it and needs more video memory. Slipstream is this game’s own',
+        of: ['original', 'slipstream'], text: v => v.toUpperCase(),
+        get: (R, x) => F1.ACImport.look(x.track), set: (R, v, x) => F1.ACImport.setLook(x.track, v),
       },
     ] },
     { id: 'weather', name: 'Weather and time', short: 'Weather', rows: [
@@ -1433,7 +1448,8 @@
     const R = F1.Game.raceDefaults;
     const kind = flow.kind;
     const T0 = Data.TEAMS[flow.team || 0], D0 = T0.drivers[flow.driver || 0];
-    const x = { sim, kind, tt: kind === 'tt', watch: kind === 'spectate', driver: D0[0] + ' ' + D0[1] }, of = f => (typeof f === 'function' ? f(x) : f);
+    const x = { sim, kind, tt: kind === 'tt', watch: kind === 'spectate', driver: D0[0] + ' ' + D0[1], track: flow.track };
+    const of = f => (typeof f === 'function' ? f(x) : f);
     el.appendChild(header('setup'));
     const wrap = h('div', 'wk-body stage');
     wrap.innerHTML = `<h1 class="pg-t">${x.tt ? 'Setup' : 'Race setup'}</h1>`; // (short: the bar of groups stands beside it)
