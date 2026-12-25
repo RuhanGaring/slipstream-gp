@@ -707,13 +707,6 @@ void main(){ vec4 e = modelViewMatrix * vec4(position, 1.0); float d = length(e.
     if (rip) {
       sh.uniforms.uRip = { value: rip }; sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + RIPPLES).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize((viewMatrix * vec4(normalize(vec3(-hbS.x, 1.0, -hbS.y)), 0.0)).xyz);');
     }
-    // (Low and below read the sky's light itself here, and its lower half is the ground's: far out, where one sees along the water, a
-    // wave leaning a little away sent the mirrored ray under the skyline, and wide patches of the sea were the land's pale olive. Water
-    // never mirrors what lies below it, so the ray is read from nine degrees up, softly, as so many small waves blur it. And by day that
-    // light is weaker than the sky as drawn, which the higher presets mirror: measured on Cap Sirenne from the quay to the skyline, the
-    // sea gave back between a third and a quarter of theirs, and lay dark into the distance. By night the two are alike)
-    const RD = 'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );';
-    if (sh.fragmentShader.includes('material.roughness > 0.62) radiance') && sh.fragmentShader.includes(RD)) sh.fragmentShader = sh.fragmentShader.replace(RD, 'radiance += getIBLRadiance( geometryViewDir, hbN, max(material.roughness, 0.2) ) * mix(1.0, 3.3, smoothstep(0.03, 0.45, uSelfK));').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  vec3 hbN = normal; { vec3 hbU = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, hbI = normalize(vViewPosition), hbM = reflect(-hbI, normal); float hbY = dot(hbM, hbU); if (dot(hbI, hbU) > 0.0) hbN = normalize(hbI + hbM + hbU * (0.16 + 0.84 * max(hbY, 0.0) - hbY)); }');
     sh.fragmentShader = `#define SH_PANO ${pano ? 1 : 0}
 #define SH_RIP ${rip ? 1 : 0}
 #define SKY_U ${pano ? '((atan(h.y, h.x) - uShS) * 0.1591549 + 0.125)' : '0.5'}
