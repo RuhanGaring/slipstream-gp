@@ -28,7 +28,7 @@
     const c = race.cfg, tr = race.track, C = F1.Car, A = c.assists || {}, man = x => !!c.net && c.net.who[x.id] != null, ai = race.cars.filter(x => !man(x)), plan = race.profFor(F1.Data.TEAMS[0], 1);
     const G0 = {}; for (const t of C.TUNE) if (t.kind === 'g' && !/^px_g_(FFBK|SIN)_/.test(t.id)) G0[t.f] = C.getGlobal(t.f);
     return {
-      weather: String(c.weather) + ' ' + race.wx.kind, rain: String(c.rainLv), cloud: String(c.cloud), clock: String(c.tod), rules: [race.mode, race.sim ? 1 : 0, race.laps, race.cars.length, c.seed, c.difficulty, race.adapt ? 1 : 0, race.mandatory ? 1 : 0, all(race.diff), all((c.net || {}).rules || 0), c.net && c.net.ghost ? 1 : 0].join(' '),
+      weather: String(c.weather) + ' ' + race.wx.kind, rain: String(c.rainLv), cloud: String(c.cloud), clock: String(c.tod), rules: [race.mode, race.sim ? 1 : 0, race.laps, race.cars.length, c.seed, c.difficulty, race.adapt ? 1 : 0, race.mandatory ? 1 : 0, c.collisions || 'off', all(race.diff), all((c.net || {}).rules || 0), c.net && c.net.ghost ? 1 : 0].join(' '),
       safety: String(c.safetyCar), damage: String(A.damage) + ' ' + A.crash, grid: all(race.cars.map(x => [x.id, x.gridPos, x.team.idx, x.driver.num, man(x) ? 1 : 0])),
       // (every value the F7 panel can change is in here, and the AI drivers' cars as they stand; a player's own car differs by its setup)
       phys: all([c.phys, C.SPEC, G0, ai.map(x => x.spec), F1.Data.TEAMS.map(t => t.car || t.rating)]), start: all(race.cars.map(x => [x.fuel, x.fuelRate, x.wearRate, x.wheels.map(w => [w.temp, w.wear])])),

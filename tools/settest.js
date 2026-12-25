@@ -14,7 +14,7 @@ const any = r => { const s = {}; for (const k of NS.KEYS) if (r() < 0.7) s[k] = 
 const T = {};
 T.clean = () => {
   const bad = [], r = U.rng(5); let n = 0, told = 0;
-  const base = NS.clean({}), want = { kind: 'race', mode: 'arcade', laps: 3, field: 10, difficulty: 2, front: 'middle', weather: 'dry', safetyCar: 'off', damage: 'off', tod: 'track', champ: 0, help: 'off', mins: 5 }; for (const k in want) if (base[k] !== want[k]) bad.push(`the default of ${k} is ${base[k]}`);
+  const base = NS.clean({}), want = { kind: 'race', mode: 'arcade', laps: 3, field: 10, difficulty: 2, front: 'middle', weather: 'dry', safetyCar: 'off', damage: 'off', collisions: 'normal', tod: 'track', champ: 0, help: 'off', mins: 5 }; for (const k in want) if (base[k] !== want[k]) bad.push(`the default of ${k} is ${base[k]}`);
   if (NS.clean({ mode: 'sim' }).damage !== 'on') bad.push('the default damage in simulation');
   for (const [a, b] of [[18, 18.5], [20, 19.5], [22, 21]]) if (NS.clean({ tod: a }).tod !== b) bad.push('an hour saved as ' + a);
   for (const v of [null, 1, 'x', [], { laps: '3' }, { laps: 4 }, { mode: 'toString' }, JSON.parse('{"__proto__":{"laps":50},"kind":"constructor"}'), { tod: 'constructor' }, { field: NaN }, { todRate: 60 }]) if (S(NS.clean(v)) !== S(base)) bad.push('nonsense gives another set: ' + S(v));
@@ -44,7 +44,7 @@ function race(set, players, seed) {
 }
 // what a rule must do in the race, seen on a guest's machine
 const DOES = {
-  safetyCar: (v, r) => (v === 'off' ? !r.sc || !r.sc.at : v === 'always' ? r.sc && r.sc.at > 0 : true), mandatory: (v, r) => r.mandatory === (v === 'on'), cloudLv: (v, r) => r.cfg.cloud === v, rainLv: (v, r) => Math.abs(r.wx.key[0][1] - v) < 1e-9,
+  safetyCar: (v, r) => (v === 'off' ? !r.sc || !r.sc.at : v === 'always' ? r.sc && r.sc.at > 0 : true), mandatory: (v, r) => r.mandatory === (v === 'on'), collisions: (v, r) => r.cfg.collisions === v, cloudLv: (v, r) => r.cfg.cloud === v, rainLv: (v, r) => Math.abs(r.wx.key[0][1] - v) < 1e-9,
   tod: (v, r) => (v === 'track' ? true : r.cfg.tod === v), damage: (v, r) => r.cfg.assists.damage === (v === 'full' ? 'full' : v === 'on'), crash: (v, r) => r.cfg.assists.crash === v, difficulty: (v, r) => r.diff.id === F1.Data.DIFFICULTY[v].id, mode: (v, r) => r.sim === (v === 'sim'),
 };
 T.each = () => {
