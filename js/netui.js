@@ -325,10 +325,10 @@
         E('div', 'mp-dfl', { key: 'say' }, p('mp-small', { role: 'status' }, keeps ? 'Pick a place for the present rules.' : z0 ? (z0.empty ? 'Nothing is kept here yet. Press to keep the present rules.' : z0.say.replace(/\.?$/, '.')) : 'Pick a set of rules, then change what you like.'), btn('keepset', keeps ? 'Cancel' : 'Keep these rules', () => { V.keep = keeps ? '' : 'any'; P.draw(); if (!keeps) P.focusOn('set-' + (own.find(z => z.empty) || own[0]).id); })));
     }
     function rules(s) {
-      const N = kinds(s), kind = s.set.kind || 'race', R = rulesOf(s).filter(r => r.group && !(s.pub && O() && O().fixed(r.key))), row = r => {
-        const A = r.vals, at = A.indexOf(r.value), fixed = A.length < 2, move = d => { if (fixed) return; const v = A[(at + d + A.length) % A.length]; V.undo = null; s.setup({ [r.key]: v }); me.set = s.set; keep(); };
-        const e = E('div', 'mp-opt' + (fixed ? ' fixed' : ''), { key: r.key }, E('span', 'mp-on', E('span', 'mp-nm', r.other && mark(), r.name), E('small', '', fixed && r.key === 'champ' && kind !== 'coop' ? 'It has begun. End it on the Standings page' : r.say)), E('span', 'mp-ov', icon('left', 'ar-l'), E('b', '', r.word), icon('right', 'ar-r')), E('span', 'mp-pips', A.map((v, i) => E('i', i === at ? 'on' : ''))));
-        return s.host ? it(e, 's-' + r.key, ev => move(ev && ev.target.closest && ev.target.closest('.ar-l') ? -1 : 1), { left: () => move(-1), right: () => move(1) }) : e;
+      const N = kinds(s), kind = s.set.kind || 'race', one = k => !!s.pub && !!O() && O().fixed(k), R = rulesOf(s).filter(r => r.group && !(r.key === 'champ' && one(r.key))), row = r => { // (one: the same in every open race. It is shown, and nothing can be pressed there)
+        const pub = one(r.key), A = pub ? [r.value] : r.vals, at = A.indexOf(r.value), fixed = A.length < 2, move = d => { if (fixed) return; const v = A[(at + d + A.length) % A.length]; V.undo = null; s.setup({ [r.key]: v }); me.set = s.set; keep(); };
+        const e = E('div', 'mp-opt' + (fixed ? ' fixed' : ''), { key: r.key }, E('span', 'mp-on', E('span', 'mp-nm', r.other && mark(), r.name), E('small', '', fixed && r.key === 'champ' && kind !== 'coop' ? 'It has begun. End it on the Standings page' : r.say, pub && E('em', '', 'The same in every open race'))), E('span', 'mp-ov', icon('left', 'ar-l'), E('b', '', r.word), icon('right', 'ar-r')), E('span', 'mp-pips', A.map((v, i) => E('i', i === at ? 'on' : ''))));
+        return s.host && !pub ? it(e, 's-' + r.key, ev => move(ev && ev.target.closest && ev.target.closest('.ar-l') ? -1 : 1), { left: () => move(-1), right: () => move(1) }) : e;
       };
       const sureOpen = now() - (V.sureOpen || -9e9) < 3000, open = s.host && !s.pub && O() && rooms() && it(E('div', 'mp-opt mp-kind', { key: 'who' }, E('span', 'mp-on', 'Who can join', E('small', '', sureOpen ? 'Strangers can come in then, and it cannot be undone.' : 'Friends with the code or the link. Press to let everybody in.')), E('span', 'mp-ov', E('b', '', sureOpen ? 'Press again' : 'Friends'), icon('right'))), 'who', () => { if (!sureOpen) { V.sureOpen = now(); P.draw(); setTimeout(P.draw, 3050); return; } V.sureOpen = 0; told(O().make(s)); });
       const ch = NP && !s.host ? NP.changed(s) : {}, seen = r => E('div', 'mp-opt see', { key: r.key }, E('span', 'mp-on', r.name), E('span', 'mp-ov', r.key in ch && E('s', '', word(r.key, ch[r.key])), E('b', r.key in ch ? 'new' : '', r.word)));
@@ -339,7 +339,7 @@
         return E('div', 'mp-rules', { key: 'rules' }, E('div', 'mp-dfl', { key: 'dfl' }, p('mp-small', (V.allRules ? 'All rules.' : odd.length ? many : 'All rules are the default ones.') + ' The host sets them.'), btn('allr', V.allRules ? 'Only what differs' : 'Show all rules', () => { V.allRules = !V.allRules; P.draw(); })),
           L.map(([id, h, A]) => E('section', '', { key: id }, E('h3', '', h), A.map(seen))));
       }
-      const at = G.find(g => g[0] === V.grp) || G[0], back = odd.filter(r => r.vals.length > 1), put = o => { s.setup(o); me.set = s.set; keep(); }, undo = V.undo && !back.length;
+      const at = G.find(g => g[0] === V.grp) || G[0], back = odd.filter(r => r.vals.length > 1 && !one(r.key)), put = o => { s.setup(o); me.set = s.set; keep(); }, undo = V.undo && !back.length;
       return E('div', 'mp-rules host', { key: 'rules' }, readySets(s), E('div', 'mp-kinds', { key: 'kinds' }, N.length > 1 && it(E('div', 'mp-opt mp-kind', { key: 'kind' }, E('span', 'mp-on', 'Kind of race', E('small', '', KIND[kind][1])), E('span', 'mp-ov', E('b', '', KIND[kind][0]), icon('right'))), 'kind', () => go('modes')), open),
         E('div', 'mp-grps', { key: 'grps', role: 'tablist' }, G.map(([id, h, A]) => { const c = A.filter(r => r.other).length; return it(E('div', 'mp-gr' + (id === at[0] ? ' on' : ''), { key: id, role: 'tab', 'aria-selected': id === at[0] }, E('span', '', h), c > 0 && E('em', '', { 'aria-label': c + ' not the default' }, String(c))), 'g-' + id, () => { V.grp = id; P.draw(); }); }),
           E('div', 'mp-dfl', { key: 'dfl' }, p('mp-small', undo || !back.length ? 'All rules are the default ones.' : many), undo ? btn('undo', 'Undo', () => { const o = V.undo; V.undo = null; put(o); }) : back.length > 0 && btn('usual', 'Back to the defaults', () => { const { kind: _, ...o } = s.set; V.undo = o; put(Object.fromEntries(back.map(r => [r.key, r.usual]))); }))),
@@ -481,7 +481,7 @@
     Object.assign(P, { reportView, kept, shut, notice, openView, carView, circuitsView, modesView, leaveReport });
   }
 
-  const screen = X => { page = X; return (opts = {}) => {
+  const screen = X => { page = X; if (NP) NP.usePage(X); return (opts = {}) => {
     const over = opts && opts.back === 'pause'; // (out of the race's menu, to report somebody)
     const { UI } = X, el = X.h('div', 'wk'), root = E('div', 'mp'); el.appendChild(root); let feet = X.foot([['ESC', 'back']]), footSig = ''; el.appendChild(feet);
     let scr = null, view = null, late = 0, ready = null, was = null;

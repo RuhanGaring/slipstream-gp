@@ -151,5 +151,5 @@
     // (an admin's notice for the room comes to its host)
     toAll(ses, n) { if (!ses.host || !open(ses) || !NOTICE[n]) return; took(ses, ['notice', n]); ses.tellAll('mod', ['notice', n]); },
   };
-  if (F1.NetOpen) { F1.NetOpen.identity = F1.NetMod.identity; F1.NetOpen.notice = F1.NetMod.toAll; }
+  if (F1.NetOpen) F1.NetOpen.guard(F1.NetMod.identity, F1.NetMod.toAll);
 })(typeof window !== 'undefined' ? window : globalThis);

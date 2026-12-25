@@ -31,9 +31,12 @@
     lost: 2.5,               // s without a state: its owner is taken for gone (the host's AI takes the car over)
     kickTau: 0.35,           // s, how long the speed of a hit lasts in a car whose owner has not answered yet
     yieldV: 3, yieldK: 14, yieldA: 70, // m/s, 1/s, m/s2: how fast a car owned elsewhere gives way to one it overlaps (at most, per metre, how soon)
+    wayMax: 1,               // m from its owner's truth beyond which a car is only on its way there: solid only where both places are on the same side of the other car
     airMax: 0.15,            // m of air as shown on this machine beyond which nobody is hit, whatever is said elsewhere
     hitV: 8, evenV: 6, evenN: 18, // m/s: the most one bump gives a car here (forgotten over partN steps, so that several in a row count as one), and the most it is put right by afterwards, over so many steps
     joinN: 48, restN: 12, partN: 120, // steps: hits this close are one bump; a bump is over after so many without a touch; a long rub is told in parts
+    dimN: 480,               // steps after the AI had the wheel in which its hits are held against nobody
+    sameN: 72, caseN: 930, // steps: so far apart may the two owners' first touch of one hit be for the stewards, and so long can more be said of it (just under their four seconds)
     accN: 6,                 // steps the measured acceleration and course rate are taken over
   };
 
@@ -204,7 +207,7 @@
   const PARTS = ['fwL', 'fwR', 'nose', 'sFL', 'sFR', 'sRL', 'sRR', 'podL', 'podR', 'floor', 'rw', 'gbox', 'wheel0', 'wheel1', 'wheel2', 'wheel3'];
   const COMPS = 'SMHIW', FAILS = ['', 'ENGINE', 'GEARBOX', 'WHEEL'], LEGS = ['wait', 'out', 'lead', 'in'], SCST = ['none', 'pending', 'deployed', 'ending'];
   const num = (x, lo, hi) => typeof x === 'number' && x >= lo && x <= hi, int = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
-  const EV_CAP = 400, FWD_CAP = 200, KEEP = new Set(['res', 'own', 'chq', 'was', 'pen']); // events waiting to go out, at most: any, those passed on for others; and the host's word that always goes
+  const EV_CAP = 400, FWD_CAP = 200, KEEP = new Set(['res', 'own', 'chq', 'was', 'pen', 'rul']); // events waiting to go out, at most: any, those passed on for others; and the host's word that always goes
   const AHEAD = 6; // steps: a state further ahead of this race than this waits for its step
   const NEAR2 = 60 * 60; // m2: a car this near to a player's own is told of in every packet
   const WAIT = 6000; // steps: so far ahead of this race a state may be and waits for its step (this machine stood still, and makes up for it)
@@ -224,9 +227,9 @@
     lap: is.row(is.any, CAR, is.int(1, 999), TIME, SECS, is.bit, SECS, SECS, SECS, is.num(0, 5)),
     car: is.row(is.any, CAR, is.text(1, /^[SMHIW]$/), is.int(0, 99), is.num(0, 999), is.int(0, 999), is.int(0, 65535), is.int(0, 15), is.int(0, 3), is.num(0, 1), is.list(4, 4, is.num(0, 300)), is.num(0, 300), is.text(24, /^[SMHIW]+$/), is.int(-9, 999), is.num(0, 60)),
     hit: is.row(is.any, CAR, DENT, DENT, DENT, DENT, DENT, DENT, DENT, DENT),
-    imp: is.row(is.any, CAR, CAR, STEP, STEP, is.num(-2e4, 2e4), is.num(-2e4, 2e4)),
+    imp: is.row(is.any, CAR, CAR, STEP, STEP, is.num(-2e4, 2e4), is.num(-2e4, 2e4), is.int(-1, 19)),
     was: is.row(is.any, CAR, is.int(0, 999), TIME, is.num(0, 1e6), is.num(-1, 1e6), is.list(3, 3, is.num(-1, 1e4)), is.int(0, 99), is.bit, TIME), best: is.row(is.any, CAR, is.num(0, 1e6), is.int(0, 999)),
-    ret: is.row(is.any, CAR), pen: is.row(is.any, CAR, is.num(0, 999)), chq: is.row(is.any, TIME), own: is.row(is.any, CAR, is.int(0, 15)),
+    ret: is.row(is.any, CAR), pen: is.row(is.any, CAR, is.num(0, 999)), rul: is.row(is.any, CAR, CAR, is.int(-2, 19), is.num(0, 60)), chq: is.row(is.any, TIME), own: is.row(is.any, CAR, is.int(0, 15)),
     flags: is.row(is.any, is.list(0, 20, is.row(CAR, is.num(0, 1e5), is.bit)), is.list(0, 20, CAR), is.int(0, 999)),
     res: is.row(is.any, is.list(1, 20, is.row(CAR, is.int(0, 999), is.num(-1, 1e6), is.num(0, 9999), is.num(-1, 1e6), is.int(0, 99), is.bit, is.int(0, 99)))),
   };
@@ -243,7 +246,7 @@
     constructor(race, cfg) {
       const N = race.cars.length;
       this.race = race; this.me = cfg.me | 0; this.host = this.me === 0; this.n = 0;
-      this.hold = num(cfg.hold, 0.2, 5) ? cfg.hold : 1.5; this.auto = false; this.backT = 0;
+      this.hold = num(cfg.hold, 0.2, 5) ? cfg.hold : 1.5; this.auto = false; this.backT = 0; this.autoN = -1e9; // (autoN: the last step the AI had the wheel at)
       this.who = new Int8Array(N); // which machine owns each car
       this.humans = [];
       for (const k in cfg.who || {}) { const i = +k; if (race.cars[i]) { this.who[i] = cfg.who[k]; this.humans.push(race.cars[i]); race.cars[i].isPlayer = true; } }
@@ -264,6 +267,7 @@
       this.raw = new Uint8Array(N * CAR_BYTES); // (players' states as they came, for the host to pass on)
       this.hit = { own: null, slack: 0, dt: DT, test: false };
       this.penHost = new Float64Array(N); // (the part of each penalty the host gave)
+      this.ruled = new Float64Array(N); this.accounts = new Map(); // (seconds a ruling has told of, still to come with 'pen'; the host: who told of which hit)
       this.penSent = new Float64Array(N); this.homeT = 0; this.lapAt = race.cars.map(() => []); this.replay = false; this.flagSig = ''; this.sent = 0; this.got = 0; this.bad = 0; this.contacts = 0;
       this.dents = new Float64Array(N).fill(6); this.dentN = new Float64Array(N); this.pkN = 0; this.pkOf = new Float64Array(N); this.threw = 0; this.thin = 0;
       this.dead = false; this.finN = 0; this.early = []; this.earlyAt = 0; this.taken = new Set(); this.books = new Map(); // (what each pair of cars has given each other: book)
@@ -369,10 +373,19 @@
       const own = a ? B : A, rem = a ? A : B, q = a || b, race = this.race, S = this.hit;
       if (!q.has || own.inPit || rem.inPit || rem.speed > 115) return true;
       const px = rem.x - own.x, py = rem.y - own.y; if (px * px + py * py > 64) return true;
-      const x = rem.x, y = rem.y, B1 = this.book(own, rem), near = air(own, rem); if (near < P.airMax) { const w = B1.near, l = w[w.length - 1]; if (l && l[1] >= this.n - 2) l[1] = this.n; else { w.push([this.n, this.n]); if (w.length > 12) w.shift(); } }
-      if (near > 0) return true;
+      const x = rem.x, y = rem.y, B1 = this.book(own, rem), near = air(own, rem); if (near >= P.airMax) return true;
       // (shown in this car, but what its owner last said puts it well clear: it is on its way there, and this is no hit)
-      if (q.ex || q.ey) { rem.x = x - q.ex; rem.y = y - q.ey; const g = air(own, rem); rem.x = x; rem.y = y; if (g > P.airMax) { q.over = true; return true; } }
+      // (drawn further off than wayMax, it is no hit either where the two do touch but on another side of this car: it slides
+      // through it to get there. It is solid again once the two are free of each other, and what its owner's machine felt
+      // meanwhile is nothing this car has touched)
+      let clear = false, way = false;
+      if (q.ex || q.ey) {
+        rem.x = x - q.ex; rem.y = y - q.ey; clear = air(own, rem) > P.airMax; const tx = rem.x - own.x, ty = rem.y - own.y; rem.x = x; rem.y = y;
+        way = q.ex * q.ex + q.ey * q.ey > P.wayMax * P.wayMax && (clear || !q.apart || px * tx + py * ty < 0.7 * Math.hypot(px, py) * Math.hypot(tx, ty));
+      }
+      if (!way) { const w = B1.near, l = w[w.length - 1]; if (l && l[1] >= this.n - 2) l[1] = this.n; else { w.push([this.n, this.n]); if (w.length > 12) w.shift(); } }
+      if (near > 0) return true;
+      if (clear || way) { q.over = true; if (way) q.apart = false; return true; }
       S.own = own; S.test = q.age > P.stale || !q.apart; S.slack = Math.min(0.2, 0.015 + q.age * 0.6);
       const vx = rem.vx, vy = rem.vy, r = rem.r, ox = own.vx, oy = own.vy, or = own.r;
       const pen = collide(race, A, B, S);
@@ -386,7 +399,7 @@
       }
       if (dv > 1e-6 || rem.r !== r) {
         q.kick(this.n, rem.vx - vx, rem.vy - vy, U.clamp(rem.r - r, -4, 4)); this.contacts++;
-        const m = own.spec.mass + own.fuel, O = B1.open || (B1.open = { k0: this.n, k1: this.n, x: 0, y: 0 });
+        const m = own.spec.mass + own.fuel, O = B1.open || (B1.open = { k0: this.n, k1: this.n, x: 0, y: 0, dim: this.dim(own) || !this.known(rem) || q.ex * q.ex + q.ey * q.ey > P.wayMax * P.wayMax });
         let ax = own.vx - ox, ay = own.vy - oy; const f0 = Math.exp((B1.ut - this.n) / P.partN); B1.ux *= f0; B1.uy *= f0; B1.ut = this.n; const all = Math.hypot(B1.ux + ax, B1.uy + ay);
         if (all > P.hitV) { const f = Math.max(0, 1 - (all - P.hitV) / Math.max(1e-6, Math.hypot(ax, ay))); ax *= f; ay *= f; own.vx = ox + ax; own.vy = oy + ay; own.r = or + (own.r - or) * f; }
         O.k1 = this.n; O.x += ax * m; O.y += ay * m; B1.ux += ax; B1.uy += ay;
@@ -402,9 +415,10 @@
     // times on the race's clock, which come out the same on both sides in whatever order they are heard of.
     book(own, rem) { const k = own.id * 32 + rem.id; let b = this.books.get(k); if (!b) this.books.set(k, b = { own, rem, open: null, list: [], near: [], push: [], ux: 0, uy: 0, ut: this.n }); return b; }
     even() {
+      if (this.auto || this.backT > 0) this.autoN = this.n;
       for (const b of this.books.values()) {
         const O = b.open;
-        if (O && (this.n - O.k1 > P.restN || this.n - O.k0 >= P.partN)) { b.open = null; this.send(-1, ['imp', b.own.id, b.rem.id, O.k0, O.k1, Math.round(O.x), Math.round(O.y)]); this.settle(b, true, O.k0, O.k1, O.x, O.y); }
+        if (O && (this.n - O.k1 > P.restN || this.n - O.k0 >= P.partN)) { b.open = null; const m = ['imp', b.own.id, b.rem.id, O.k0, O.k1, Math.round(O.x), Math.round(O.y), this.blame(b, O)]; this.send(-1, m); if (this.host) this.account(b.own, b.rem, ...m.slice(3)); this.settle(b, true, O.k0, O.k1, O.x, O.y); }
         for (let i = 0; i < b.push.length; i++) { const p = b.push[i]; if (!b.own.inPit && !b.own.retired) { b.own.vx += p.x; b.own.vy += p.y; } if (--p.n <= 0) b.push.splice(i--, 1); }
       }
     }
@@ -424,6 +438,35 @@
       const own = this.race.cars[m[2]], b = own && !this.body[own.id] && this.books.get(own.id * 32 + m[1]); if (!b) return;
       if (b.near.some(w => w[0] <= m[4] + P.joinN && w[1] >= m[3] - P.joinN)) this.settle(b, false, m[3], m[4], m[5], m[6]);
     }
+    // did the AI have the wheel of this machine's own car just now (a menu, a page nobody looks at, time to make up)?
+    dim(c) { return c === this.race.player && this.who[c.id] === this.me && this.n - this.autoN < P.dimN; }
+    // Whose fault a hit was, as this machine saw it (js/stewards.js view): the car's number, or -1. -1 as well when nobody can
+    // tell from here: the AI had the wheel, or the other car was not where its owner has it
+    blame(b, O) {
+      if (!this.race.cfg.collisions || this.race.cfg.collisions === 'off') return -1;
+      const c = F1.Stewards.view(this.race, b.own, b.rem, Math.hypot(O.x, O.y) / (b.own.spec.mass + b.own.fuel) * 2 / 1.15, this.race.time - (this.n - O.k0) * DT);
+      return O.dim || !c ? -1 : c.id;
+    }
+    // The host, for the stewards (js/stewards.js): nobody is punished on one machine's word. A hit is a matter only once the
+    // owners of both cars have told of it, for the same moment. How hard it was is the mean of the two, as in settle, but no
+    // more than twice what the smaller one says, so that nobody can talk a touch up into a crash. After the ruling neither
+    // can bring it up again. What each owner says of its own car's speed is made into the speed the two came together at, as
+    // in a race alone (two equal cars, js/race.js carCollide)
+    account(own, rem, k0, k1, x, y, seen) {
+      if (own === rem || !this.race.cfg.collisions || this.race.cfg.collisions === 'off') return;
+      const side = own.id < rem.id ? 0 : 1, key = Math.min(own.id, rem.id) * 32 + Math.max(own.id, rem.id), v = Math.hypot(x, y) / (own.spec.mass + own.fuel) * 2 / 1.15;
+      let L = this.accounts.get(key); if (!L) this.accounts.set(key, L = []);
+      let g = L.find(q => q.k0 <= k1 + P.joinN && q.k1 >= k0 - P.joinN && k0 - q.k0 < P.caseN);
+      if (!g) { L.push(g = { k0, k1, from: [-1, -1], v: [0, 0], seen: [-1, -1], t: -1 }); if (L.length > 20) L.shift(); }
+      g.k0 = Math.min(g.k0, k0); g.k1 = Math.max(g.k1, k1); if (!g.v[side] || g.v[side] < 2.5 && v >= 2 * g.v[side]) g.seen[side] = seen; g.v[side] = Math.max(g.v[side], v); if (g.from[side] < 0 || k0 < g.from[side]) g.from[side] = k0;
+      const [f0, f1] = g.from; if (f0 < 0 || f1 < 0 || Math.abs(f0 - f1) > P.sameN) return;
+      if (g.t < 0) g.t = this.n; else if (this.n - g.t > P.caseN) return;
+      const [v0, v1] = g.v, p = Math.min((v0 + v1) / 2, 2 * v0, 2 * v1), at = this.race.time - (this.n - Math.max(f0, f1)) * DT;
+      const by = s => this.race.cars[g.seen[s]] || null;
+      F1.Stewards.report(this.race, own, rem, this.who[own.id], p, at, by(side)); F1.Stewards.report(this.race, rem, own, this.who[rem.id], p, at, by(1 - side));
+    }
+    // (js/stewards.js has ruled: told to everybody. The seconds go with 'pen', which is sent after it)
+    ruling(x, open) { if (this.host && !this.replay) this.send(-1, ['rul', x.a.id, x.b.id, open ? -2 : x.fault ? x.fault.id : -1, open ? 0 : U.clamp(+x.sec || 0, 0, 60)]); }
     // a hit that damaged a car of this machine (js/damage.js impact, in the car's own frame): the others show it too
     onImpact(c, a) {
       if (this.replay || this.body[c.id] || !(a[4] > 2.5)) return;
@@ -600,10 +643,16 @@
         case 'lap': if (theirs && (from === 0 || this.driven(c, m))) { ok = true; this.lap(c, m); } break;
         case 'car': if (theirs) { ok = true; this.car(c, m); } break;
         case 'hit': if (theirs) { if (!this.dent(c, m)) { this.thin++; return false; } ok = true; } break; // (one too many, not a wrong one)
-        case 'imp': if (theirs && race.cars[m[2]] && m[4] >= m[3] && m[4] <= m[3] + 2 * P.partN && Math.abs(m[4] - this.n) < 4 * HZ) { ok = true; this.told(m); } break;
+        case 'imp': if (theirs && race.cars[m[2]] && m[4] >= m[3] && m[4] <= m[3] + 2 * P.partN && Math.abs(m[4] - this.n) < 4 * HZ && (m[7] < 0 || m[7] === m[1] || m[7] === m[2])) { ok = true; if (this.host) this.account(c, race.cars[m[2]], ...m.slice(3)); this.told(m); } break;
         case 'ret': if (theirs) { ok = true; if (!c.retired) { c.retired = true; this.say('retire', c, 'RETIRED'); } } break;
         // from the host only
-        case 'pen': if (from === 0 && c) { ok = true; const d = m[2] - this.penHost[c.id]; this.penHost[c.id] = m[2]; c.penalty += d; if (d > 0) this.say('penalty', c, TEXT.sc); } break;
+        case 'pen': if (from === 0 && c) { ok = true; const d = m[2] - this.penHost[c.id]; this.penHost[c.id] = m[2]; c.penalty += d; const known = Math.min(Math.max(0, d), this.ruled[c.id]); this.ruled[c.id] -= known; if (d - known > 0) this.say('penalty', c, TEXT.sc); } break;
+        // (a collision the host has ruled on: the car at fault, -1 nobody; -2: it only looks into it. The seconds themselves come with 'pen', right after)
+        case 'rul': {
+          const o = race.cars[m[2]], f = m[3] < 0 ? null : race.cars[m[3]]; if (from !== 0 || !c || !o || o === c || (m[3] >= 0 && f !== c && f !== o) || (m[3] < 0 && m[4])) break; ok = true;
+          if (f && m[4] > 0) { if (this.humans.includes(f)) this.ruled[f.id] += m[4]; this.say('penalty', f, 'CAUSING A COLLISION, +' + m[4] + ' SEC', { other: f === c ? o : c, sec: m[4] }); }
+          else this.say('steward', c, m[3] === -2 ? 'UNDER INVESTIGATION' : 'RACING INCIDENT, NO ACTION', { other: o, names: this.label(c) + ' AND ' + this.label(o) });
+        } break;
         case 'chq': if (from === 0) { ok = true; this.flag(m[1]); } break;
         case 'flags': if (from === 0) ok = this.flags(m); break;
         case 'own': if (from === 0 && c) { ok = true; this.own(c, m[2]); } break;

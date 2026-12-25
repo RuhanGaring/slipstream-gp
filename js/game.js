@@ -2277,9 +2277,9 @@
           }
           break;
         case 'warn': case 'deleted': if (mine) { HUD.message(e.text, 'yellow'); Audio.chime(false); } break;
-        case 'penalty': if (mine) { HUD.message(e.text, 'red', e.other ? 'CONTACT WITH ' + nameOf(race, e.other) : ''); Audio.chime(false); } else if (e.other) HUD.message(nameOf(race, e.car) + '  +' + e.sec + ' SEC', 'yellow', 'CAUSING A COLLISION WITH ' + nameOf(race, e.other), 2.5); break;
+        case 'penalty': if (mine) { HUD.message(e.text, 'red', e.other ? 'CONTACT WITH ' + nameOf(race, e.other) : '', 2.6, e.other ? whoOf(race, e.other) : ''); Audio.chime(false); } else if (e.other) HUD.message(nameOf(race, e.car) + '  +' + e.sec + ' SEC', 'yellow', 'CAUSING A COLLISION WITH ' + nameOf(race, e.other), 2.5, [whoOf(race, e.car), whoOf(race, e.other)]); break;
         // (the stewards, js/stewards.js: the player's own contacts; of the others only a penalty is told)
-        case 'steward': if (mine || e.other === p) HUD.message(e.text, 'yellow', e.names, 2.5); break;
+        case 'steward': if (mine || e.other === p) HUD.message(e.text, 'yellow', e.names, 2.5, [whoOf(race, e.car), e.other ? whoOf(race, e.other) : '']); break;
         case 'damage': if (mine) HUD.message('FRONT WING DAMAGE', 'red', 'BOX FOR A NEW NOSE'); break;
         case 'hardhit': if (mine) HUD.message('HARD HIT', 'yellow', 'THE ENGINE CUTS FOR A MOMENT', 1.4); break;
         case 'pitentry': if (mine) HUD.message('PIT LANE', 'blue', 'AUTOPILOT ENGAGED'); break;
@@ -2369,7 +2369,16 @@
     // one also compiles every shader, so it is slow)
     if (booted < 3 && G.__bootLog) G.__bootLog.push(['frame ' + (booted + 1), Math.round(performance.now()), R3ok && R3.renderer ? R3.renderer.info.programs.length : 0]);
     if (booted < 3 && ++booted === 3) { if (G.__bootDone) G.__bootDone(); if (G.__game) G.__game.ready = true; offlineLater(); }
-    requestAnimationFrame(frame);
+    if (booted < 3) firstPics(); else requestAnimationFrame(frame);
+  }
+  // (the first three pictures end the loading screen, and a hidden page is given none: opened in a tab behind another, the
+  // game stood on "Almost there" until it was looked at. There a timer draws them)
+  function firstPics() {
+    let done = false;
+    const go = t => { if (done) return; done = true; document.removeEventListener('visibilitychange', vis); frame(t); };
+    const vis = () => { if (document.hidden) U.later(() => go(performance.now()), 20); };
+    document.addEventListener('visibilitychange', vis); vis();
+    requestAnimationFrame(go);
   }
 
   // ---- pose interpolation between fixed physics steps ----
@@ -2759,7 +2768,7 @@
       // the team select showroom's cars and the likely circuit's whole scene, their shaders compiled
       // by the GPU in the background while this screen keeps moving
       [0.95, 'Compiling shaders', () => { const done = countShaders(); return carsP.then(() => Promise.all([prebuild.warm(), R3ok && F1.R3Show ? F1.R3Show.warm() : null])).finally(done); }],
-      [0.99, 'Almost there', () => requestAnimationFrame(frame)],
+      [0.99, 'Almost there', () => firstPics()],
     ];
     G.__bootLog = [['scripts', Math.round(performance.now())]]; // how long each step took (ms since the page opened)
     const run = k => {

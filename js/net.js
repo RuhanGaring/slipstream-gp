@@ -491,7 +491,7 @@
       // (o.watch: a race that was on already when this player came: no car of their own in it)
       const t = o.cars[+(Object.keys(o.who).find(k => o.who[k] === this.me) || 0)], G0 = F1.Game, s = o.set;
       G0.flow = { kind: 'race', mode: s.mode, track: this.local || o.track, team: t[0], driver: t[1] };
-      G0.launchNet({ track: this.host ? o.track : this.local, mode: s.mode, net: this.race, spectate: !!o.watch, over: { laps: s.laps, difficulty: s.difficulty, field: o.cars.length, weather: s.weather, cloudLv: s.cloudLv, rainLv: s.rainLv, safetyCar: s.safetyCar, tod: s.tod, grid: 1, adaptive: false, damage: s.damage === 'on' ? true : s.damage, damageArcade: s.damage === 'full' ? 'full' : 'off', crash: s.crash, mandatory: false } });
+      G0.launchNet({ track: this.host ? o.track : this.local, mode: s.mode, net: this.race, spectate: !!o.watch, over: { laps: s.laps, difficulty: s.difficulty, field: o.cars.length, weather: s.weather, cloudLv: s.cloudLv, rainLv: s.rainLv, safetyCar: s.safetyCar, tod: s.tod, grid: 1, adaptive: false, damage: s.damage === 'on' ? true : s.damage, damageArcade: s.damage === 'full' ? 'full' : 'off', collisions: s.collisions, crash: s.crash, mandatory: false } });
     }
     // everybody has loaded (or has taken too long): the race's time begins
     go(late) {
@@ -732,7 +732,7 @@
         const t0 = now(), look = () => {
           if (this.over) return;
           // (the race's own thread first: the race must not change hands once it runs)
-          if (this.link && !this.link.usable && !this.link.dead && now() - t0 < CFG.THREAD) { setTimeout(look, 50); return; }
+          if (this.link && !this.link.usable && !this.link.dead && now() - t0 < CFG.THREAD) { U.later(look, 50); return; } // (not the page's own timer: hidden, that comes once a second or less)
           // (it did not come up: this machine cannot race, and the others are told)
           if (this.link && !this.link.usable) { this.link.fail('not ready in time'); this.ses.bye(); this.ses.end('broke'); return; }
           this.ready = now(); this.print = NetSame.print(BUILD, this.o, race, this.link); const el = document.querySelector('#scr-loading .ld-state'); if (el) el.textContent = 'WAITING FOR THE OTHER PLAYERS';
