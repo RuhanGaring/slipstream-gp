@@ -79,6 +79,56 @@
     ROOM.hi = hi;
   }
 
+  // Letting a faster car by. A car about to be lapped (blue flags), or one too slow to race (damage,
+  // or far off the pace of the car behind), does not fight: on a straight it moves off the line to
+  // the side the faster car is not on and lifts once it is alongside, so the pass is done before the
+  // next braking zone instead of a queue forming behind it. In the corners it drives its own line.
+  // (Not on the way into the pits: that car is moving over anyway.)
+  function letBy(race, car, lineOff, limL, limR, lo, hi, sinceStart, br) {
+    const b = car.brain, tr = race.track, i = car.loc.i;
+    const fb = b.behind;
+    let y = null;
+    if (fb && b.gapBehind < 70 && sinceStart > 8 && !car.inPit && !b.pit && !fb.inPit && !fb.finished && !car.finished && !(race.sc && race.sc.state !== 'none')) {
+      const lapping = fb.dist > car.dist + tr.L * 0.5;
+      const slower = fb.isPlayer && !race.autoPlayer
+        ? car.bestLap && fb.bestLap && fb.bestLap < car.bestLap * 0.95
+        : paceOf(car) < paceOf(fb) * 0.95;
+      if (lapping || slower) y = fb;
+    }
+    if (y !== b.yield) { b.yield = y; b.yieldSide = y ? (Math.abs(y.loc.d - car.loc.d) > 1 ? -Math.sign(y.loc.d - car.loc.d) : -(Math.sign(lineOff) || 1)) : 0; }
+    b.yieldLift = false;
+    if (y) {
+      if (b.mode === 'defend') b.mode = 'race';
+      // a much faster car closing in: never drift across into its path (in a corner or out of
+      // one, where the line would take this car back over), only away from it
+      const yds0 = relS(tr, car, y), cl = y.speed - car.speed;
+      if (yds0 > -70 && yds0 < 4 && cl > 6) {
+        if (y.loc.d > car.loc.d) hi = Math.min(hi, Math.max(lo, car.loc.d + 0.15)); else lo = Math.max(lo, Math.min(hi, car.loc.d - 0.15));
+      }
+      let straightNow = true;
+      for (let q = 0; straightNow && q * tr.ds < 70; q += 2) if (Math.abs(tr.line.kap[(i + q) % tr.N]) > 1 / 400) straightNow = false;
+      if (straightNow && br.room > 40) {
+        const yl = b.yieldSide * Math.max(1.2, halfOf(tr, b.yieldSide > 0 ? 1 : 0, i) - 2.4);
+        // (only into a lane nobody else is using or about to use)
+        let free = true;
+        for (let k = 0; k < b.near.length && free; k++) { const o = b.near[k]; if (o !== y && b.nds[k] > -30 && b.nds[k] < 20 && Math.abs(o.loc.d - yl) < 3) free = false; }
+        if (free) { if (b.yieldSide > 0) lo = Math.max(lo, Math.min(hi, yl - 0.6)); else hi = Math.min(hi, Math.max(lo, yl + 0.6)); }
+        // (the lift once it is beside, not while it is still lined up behind)
+        b.yieldLift = yds0 > -12 && yds0 < 6 && Math.abs(y.loc.d - car.loc.d) > 1.2;
+      } else if (yds0 > -30 && yds0 < 2 && br.room < 160) {
+        // into a corner with it right behind: the inside of the corner is conceded (the outside held to
+        // the apex, the brakes a touch early), so it is by on the way in instead of a queue to the next
+        // straight (blue flags: let the leaders by within the next few corners)
+        const ins = nextCornerSign(tr, i, 200);
+        if (ins > 0) hi = Math.min(hi, Math.max(lo, U.clamp(car.loc.d, -limL, limR), -0.3));
+        else if (ins < 0) lo = Math.max(lo, Math.min(hi, U.clamp(car.loc.d, -limL, limR), 0.3));
+        b.brkK = Math.min(b.brkK || 1, P.yieldBrk);
+      }
+    }
+    ROOM.lo = lo;
+    ROOM.hi = hi;
+  }
+
   // The planner outputs a lateral corridor [lo, hi] (absolute offsets from the
   // centreline). The driver follows the racing line clamped into that corridor.
   function plan(race, car, dt) {
@@ -127,52 +177,9 @@
     if (P.exitK && br.z && b.exitZ !== br.z && b.ahead && b.gapAhead < 30 && !b.noPass && !b.yield && !b.hazard
       && (b.stuckBehind || 0) > P.exitStuck && runAfter(tr, br.z) > P.exitStr) b.exitZ = br.z;
     if (b.exitZ) { const past = Tracks.fwd(tr, b.exitZ.s1, car.loc.s); if (past < tr.L / 2 && past > 80) b.exitZ = null; }
-    // Letting a faster car by. A car about to be lapped (blue flags), or one too slow to race (damage,
-    // or far off the pace of the car behind), does not fight: on a straight it moves off the line to
-    // the side the faster car is not on and lifts once it is alongside, so the pass is done before the
-    // next braking zone instead of a queue forming behind it. In the corners it drives its own line.
-    // (Not on the way into the pits: that car is moving over anyway.)
-    {
-      const fb = b.behind;
-      let y = null;
-      if (fb && b.gapBehind < 70 && sinceStart > 8 && !car.inPit && !b.pit && !fb.inPit && !fb.finished && !car.finished && !(race.sc && race.sc.state !== 'none')) {
-        const lapping = fb.dist > car.dist + tr.L * 0.5;
-        const slower = fb.isPlayer && !race.autoPlayer
-          ? car.bestLap && fb.bestLap && fb.bestLap < car.bestLap * 0.95
-          : paceOf(car) < paceOf(fb) * 0.95;
-        if (lapping || slower) y = fb;
-      }
-      if (y !== b.yield) { b.yield = y; b.yieldSide = y ? (Math.abs(y.loc.d - car.loc.d) > 1 ? -Math.sign(y.loc.d - car.loc.d) : -(Math.sign(lineOff) || 1)) : 0; }
-      b.yieldLift = false;
-      if (y) {
-        if (b.mode === 'defend') b.mode = 'race';
-        // a much faster car closing in: never drift across into its path (in a corner or out of
-        // one, where the line would take this car back over), only away from it
-        const yds0 = relS(tr, car, y), cl = y.speed - car.speed;
-        if (yds0 > -70 && yds0 < 4 && cl > 6) {
-          if (y.loc.d > car.loc.d) hi = Math.min(hi, Math.max(lo, car.loc.d + 0.15)); else lo = Math.max(lo, Math.min(hi, car.loc.d - 0.15));
-        }
-        let straightNow = true;
-        for (let q = 0; straightNow && q * tr.ds < 70; q += 2) if (Math.abs(tr.line.kap[(i + q) % tr.N]) > 1 / 400) straightNow = false;
-        if (straightNow && br.room > 40) {
-          const yl = b.yieldSide * Math.max(1.2, halfOf(tr, b.yieldSide > 0 ? 1 : 0, i) - 2.4);
-          // (only into a lane nobody else is using or about to use)
-          let free = true;
-          for (let k = 0; k < b.near.length && free; k++) { const o = b.near[k]; if (o !== y && b.nds[k] > -30 && b.nds[k] < 20 && Math.abs(o.loc.d - yl) < 3) free = false; }
-          if (free) { if (b.yieldSide > 0) lo = Math.max(lo, Math.min(hi, yl - 0.6)); else hi = Math.min(hi, Math.max(lo, yl + 0.6)); }
-          // (the lift once it is beside, not while it is still lined up behind)
-          b.yieldLift = yds0 > -12 && yds0 < 6 && Math.abs(y.loc.d - car.loc.d) > 1.2;
-        } else if (yds0 > -30 && yds0 < 2 && br.room < 160) {
-          // into a corner with it right behind: the inside of the corner is conceded (the outside held to
-          // the apex, the brakes a touch early), so it is by on the way in instead of a queue to the next
-          // straight (blue flags: let the leaders by within the next few corners)
-          const ins = nextCornerSign(tr, i, 200);
-          if (ins > 0) hi = Math.min(hi, Math.max(lo, U.clamp(car.loc.d, -limL, limR), -0.3));
-          else if (ins < 0) lo = Math.max(lo, Math.min(hi, U.clamp(car.loc.d, -limL, limR), 0.3));
-          b.brkK = Math.min(b.brkK || 1, P.yieldBrk);
-        }
-      }
-    }
+    letBy(race, car, lineOff, limL, limR, lo, hi, sinceStart, br);
+    lo = ROOM.lo;
+    hi = ROOM.hi;
     // defend: one move to the inside when someone is close before a braking zone
     if (b.mode === 'race' && b.behind && !b.yield && !b.noPass && !b.alongside && b.gapBehind < 16 && b.aggr > 0.3 && sinceStart > 4) {
       const z = br.z;
