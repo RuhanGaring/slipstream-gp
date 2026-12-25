@@ -28,7 +28,8 @@ const RACES = {
   trial: ['silverstone', 60, { seed: 2, mode: 'tt', setup: { fw: 30, rw: 20, bB: 60, pFL: 25 }, assists: { damage: false, abs: false, tc: 0, autoGear: false, steerAssist: 0 } }, 'hands'],
 };
 
-if (process.argv[2] === '--race') run(process.argv[3], process.argv[4], (process.argv[5] || '').split(','), JSON.parse(process.argv[6] || '{}')).then(r => { process.stdout.write('\n@' + JSON.stringify(r) + '\n', () => process.exit(0)); }, e => { console.error(e); process.exit(1); });
+if (require.main !== module) module.exports = { summer }; // (tools/restarttest.js)
+else if (process.argv[2] === '--race') run(process.argv[3], process.argv[4], (process.argv[5] || '').split(','), JSON.parse(process.argv[6] || '{}')).then(r => { process.stdout.write('\n@' + JSON.stringify(r) + '\n', () => process.exit(0)); }, e => { console.error(e); process.exit(1); });
 else main();
 
 async function run(root, name, skip, extra) {

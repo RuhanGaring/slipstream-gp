@@ -1280,6 +1280,7 @@
     race.physLod = !!Game.settings.gfx.physLod; race.physLodDist = Game.settings.gfx.physLodDist;
     buildWorld(race.track);
     FX.parts.length = 0; FX.skidN = 0; FX.skidHead = 0; FX.debris.length = 0; if (R3ok && F1.R3Dirt) F1.R3Dirt.clear();
+    if (R3ok) R3.clearDebris(); // (the wheels and pieces lying about from the race before)
     evIdx = 0; finishT = -1; retireT = -1; acc = 0;
     trace.cur = []; trace.best = null;
     for (const c of race.cars) c.onShift = d => { if (c === (race.lodFocus || race.player)) Audio.shiftClack(d); };
@@ -1726,6 +1727,74 @@
     };
   }
 
+  // The race of a launch o with the settings cfg: a new one on the circuit, its cars at the start.
+  function raceFor(o, cfg) {
+    const race = newRace(cfg);
+    if (cfg.ttArcade) {
+      // arcade handling in time trial: same assists as the arcade race
+      Object.assign(race.player.assist, { gripMul: 1.12, stability: 1, tc: 8, tcL: 8, abs: true, absL: 7, autoGear: true, tyreSim: false });
+      race.sim = false;
+    }
+    race.handling = cfg.ttArcade || o.mode === 'arcade' ? 'arcade' : 'sim';
+    if (o.quali != null) race.quali = o.quali;
+    if (o.practice) race.practice = true;
+    Game.pendingRace = race;
+    Game.lastLaunch = o;
+    return race;
+  }
+
+  // From here the race runs: the screen, the camera, the sound, the HUD and the recorder are its own.
+  function enterRace(race, o) {
+    Game.race = race; Game.net = o.net || null;
+    // (not time trial: its ghost lap is kept in the browser's storage, which a worker cannot reach)
+    // (nor a multiplayer race: its thread was ready before the start, or the race did not start: js/net.js loaded)
+    if (!simLink && !o.net && simWanted() && race.mode !== 'tt') { simLink = F1.SimWorker.link(race); if (simLink) F1.SimWorker.Link.onFail = l => { if (l === simLink) simLink = null; }; }
+    setState('race'); Game.paused = false; Game.pitMenu = false;
+    UIm.hide();
+    document.getElementById('shade').className = '';
+    // every session is recorded for its replay
+    race.rec = F1.Replay ? new F1.Replay.Recorder(race) : null;
+    Game.spectate = !!o.spectate;
+    fbSetup(race);
+    HUD.setup(race, Game.settings);
+    if (F1.Hints) F1.Hints.start(race);
+    race.stats = { walls: 0, hits: 0, wallT: -9, hitT: -9 };
+    if (Game.spectate) {
+      // nobody to drive: the player's car races itself, the director picks the shots
+      race.autoPlayer = true;
+      F1.Viewer.start('spectate', race, { director: true, mode: 'tv', focusId: race.cars[0].id, onExit: () => pause() });
+    } else if (F1.Viewer) F1.Viewer.stop();
+    document.getElementById('hud').classList.toggle('off', !Game.hudOn || Game.spectate);
+    const p = race.player;
+    cam.mode = Game.settings.camera; cam.x = p.x; cam.y = p.y; cam.angle = p.h + Math.PI / 2; cam.zoom = H / 1080 * 10; cam.shake = 0;
+    inp.steer = inp.thr = inp.brk = 0;
+    Audio.musicStop();
+    Audio.startRace();
+    if (Game.flow.career && Game.champ && Game.champ.career && race.quali == null && !race.practice) HUD.message('TEAM TARGET  P' + Game.careerTarget(Game.flow.team), 'blue', 'SEASON ' + Game.champ.career.season + '  /  ROUND ' + (Game.champ.round + 1), 4);
+    if (race.quali != null) HUD.message('QUALIFYING  ' + QSEG[race.quali].name, 'blue', QSEG[race.quali].laps + ' LAPS, OUT LAP FIRST', 3.5);
+    else if (race.practice) HUD.message('FREE PRACTICE', 'blue', FP.laps + ' LAPS, END IT EARLY FROM PAUSE', 3.5);
+    else if (race.mode === 'tt') HUD.message('TIME TRIAL', 'blue', race.ghost ? 'GHOST ' + U.fmtTime(race.ghost.t) : 'SET A BENCHMARK LAP', 3);
+  }
+
+  // What of a session's settings its scenery and light are made for.
+  const SCENE_SETTINGS = ['track', 'weather', 'cloud', 'rainLv', 'tod'];
+  // Whether a session with the settings cfg can start on what stands there from this race: nothing to build, no shaders under way.
+  function sceneStands(race, cfg) {
+    if (!race || !Game.world || Game.world.tr !== race.track || !SCENE_SETTINGS.every(k => race.cfg[k] === cfg[k])) return false;
+    return !R3ok || !(R3.building() || R3.trackStale(race.track));
+  }
+
+  // A time trial, or a session driven alone, starts again where it is, at once: only the race is new, which takes
+  // milliseconds. Every other race goes through the loading screen, for its field, their thread and their look-ahead.
+  function restartHere(o) {
+    if (launching || o.mode !== 'tt') return false;
+    const cfg = cfgFromFlow(o);
+    if (!sceneStands(Game.race, cfg)) return false;
+    Audio.ui.select();
+    enterRace(raceFor(o, cfg), o);
+    return true;
+  }
+
   function launch(o) {
     if (launching) return;
     const gone = () => !!(o.net && o.net.over); // (a multiplayer race given up while it loads, js/net.js: none of its later steps may touch the race started since)
@@ -1774,18 +1843,8 @@
         // (the automatic quality's heavier changes, held back through the last race)
         { const was = heavyStep; autoHeavy(); if (heavyStep !== was && R3ok) R3.setQuality(autoGfx()); }
         const tB = performance.now();
-        const race = newRace(cfg);
+        const race = raceFor(o, cfg);
         U.measure('race: build', tB);
-        if (cfg.ttArcade) {
-          // arcade handling in time trial: same assists as the arcade race
-          Object.assign(race.player.assist, { gripMul: 1.12, stability: 1, tc: 8, tcL: 8, abs: true, absL: 7, autoGear: true, tyreSim: false });
-          race.sim = false;
-        }
-        race.handling = cfg.ttArcade || o.mode === 'arcade' ? 'arcade' : 'sim';
-        if (o.quali != null) race.quali = o.quali;
-        if (o.practice) race.practice = true;
-        Game.pendingRace = race;
-        Game.lastLaunch = o;
         // (the race's own thread builds its copy of the circuit meanwhile: started as the race began, the
         // page ran the physics itself on the grid until it was ready)
         if (simWanted() && race.mode !== 'tt') { simLink = F1.SimWorker.link(race); if (simLink) F1.SimWorker.Link.onFail = l => { if (l === simLink) simLink = null; }; }
@@ -1801,37 +1860,9 @@
           setTimeout(() => {
             if (gone()) { fade.classList.remove('on'); return; }
             load.on = false;
-            Game.race = race; Game.net = o.net || null;
-            // (not time trial: its ghost lap is kept in the browser's storage, which a worker cannot reach)
-            // (nor a multiplayer race: its thread was ready before the start, or the race did not start: js/net.js loaded)
-            if (!simLink && !o.net && simWanted() && race.mode !== 'tt') { simLink = F1.SimWorker.link(race); if (simLink) F1.SimWorker.Link.onFail = l => { if (l === simLink) simLink = null; }; }
-            setState('race'); Game.paused = false; Game.pitMenu = false;
-            UIm.hide();
-            document.getElementById('shade').className = '';
-            // every session is recorded for its replay
-            race.rec = F1.Replay ? new F1.Replay.Recorder(race) : null;
-            Game.spectate = !!o.spectate;
-            fbSetup(race);
-            HUD.setup(race, Game.settings);
-            if (F1.Hints) F1.Hints.start(race);
-            race.stats = { walls: 0, hits: 0, wallT: -9, hitT: -9 };
-            if (Game.spectate) {
-              // nobody to drive: the player's car races itself, the director picks the shots
-              race.autoPlayer = true;
-              F1.Viewer.start('spectate', race, { director: true, mode: 'tv', focusId: race.cars[0].id, onExit: () => pause() });
-            } else if (F1.Viewer) F1.Viewer.stop();
-            document.getElementById('hud').classList.toggle('off', !Game.hudOn || Game.spectate);
-            const p = race.player;
-            cam.mode = Game.settings.camera; cam.x = p.x; cam.y = p.y; cam.angle = p.h + Math.PI / 2; cam.zoom = H / 1080 * 10;
-            inp.steer = inp.thr = inp.brk = 0;
-            Audio.musicStop();
-            Audio.startRace();
+            enterRace(race, o);
             fade.classList.remove('on');
             launching = false;
-            if (Game.flow.career && Game.champ && Game.champ.career && race.quali == null && !race.practice) HUD.message('TEAM TARGET  P' + Game.careerTarget(Game.flow.team), 'blue', 'SEASON ' + Game.champ.career.season + '  /  ROUND ' + (Game.champ.round + 1), 4);
-            if (race.quali != null) HUD.message('QUALIFYING  ' + QSEG[race.quali].name, 'blue', QSEG[race.quali].laps + ' LAPS, OUT LAP FIRST', 3.5);
-            else if (race.practice) HUD.message('FREE PRACTICE', 'blue', FP.laps + ' LAPS, END IT EARLY FROM PAUSE', 3.5);
-            else if (race.mode === 'tt') HUD.message('TIME TRIAL', 'blue', race.ghost ? 'GHOST ' + U.fmtTime(race.ghost.t) : 'SET A BENCHMARK LAP', 3);
           }, 380);
         };
         // the circuit's reflection copy (js/r3-reflect.js: made once, then kept by the browser), then
@@ -1997,7 +2028,7 @@
     if (mouse.on) setMouseSteer(false, true);
     Audio.stopRace();
     if (Game.flow.kind === 'champ' && Game.champ && !(Game.lastLaunch && Game.lastLaunch.weekend)) launchRound();
-    else launch(Game.lastLaunch);
+    else if (!restartHere(Game.lastLaunch)) launch(Game.lastLaunch);
   };
 
   Game.quitToMenu = () => {

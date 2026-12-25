@@ -11779,8 +11779,18 @@ void main() {
   function sweepLive(o, car) {
     if (o.userData.seen === frameNo) return;
     if (keepCars && keepCars.has(car)) { if (o.visible) { o.visible = false; const vp = o.userData.velParts; for (let i = 0; i < vp.length; i++) vp[i].visible = false; } return; }
-    scene.remove(o); for (const q of o.userData.velParts) velScene.remove(q); live.delete(car); freeCar(o);
+    takeOut(o, car);
   }
+  // A model leaves the scene at once, but what only it used is freed after the next picture (freeGone): the model that takes
+  // its place, a car made anew, asks for the same shaders then, and freed before it they would all be built again.
+  const goneCars = [];
+  function takeOut(o, car) {
+    scene.remove(o);
+    for (const q of o.userData.velParts) velScene.remove(q);
+    live.delete(car);
+    goneCars.push(o);
+  }
+  function freeGone() { while (goneCars.length) freeCar(goneCars.pop()); }
   // On an imported circuit a car is drawn on the very plane its physics stands on (js/car.js meshPlane), carried from
   // the last step's place to the drawn one; in a replay, which has none, on the driving mesh under it
   function meshUnder(tr, c) {
@@ -12568,6 +12578,7 @@ void main() {
     }
     if (!renderer || !state.tr || !renderer.compileAsync) return Promise.resolve();
     updateCars(cars || state.lastCars || [], 0, null); // the car models join the scene here
+    freeGone();
     if (cars && race) keepCars = new Set(cars);
     // The race's own hour, before anything is compiled: the night's sky map is made at another size than
     // the day's, and a material's shader is built for one size, so the first frame of a night race built
@@ -13567,6 +13578,7 @@ void main() {
       renderer.render(scene, camera);
       sun.color.setRGB(sr, sg, sb, THREE.LinearSRGBColorSpace);
     }
+    if (goneCars.length) freeGone();
     if (++probeN >= cpuK.probe) { probeN = 0; probeStep(o.focus); }
     if (G.__grab) G.__grab(renderer.domElement); // (debug: each finished frame, for frame-by-frame capture)
   }
@@ -13872,11 +13884,7 @@ void main() {
   }
   function dropCar(car) {
     const o = live.get(car);
-    if (!o) return;
-    scene.remove(o);
-    for (const q of o.userData.velParts) velScene.remove(q);
-    live.delete(car);
-    freeCar(o);
+    if (o) takeOut(o, car);
   }
   function clearDebris() { if (F1.R3D) F1.R3D.clearDebris(scene); }
   // (a flashback that took effect at race time t: what broke after it goes, js/r3-damage.js)
