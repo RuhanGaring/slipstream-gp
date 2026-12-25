@@ -1391,6 +1391,12 @@
       { name: 'Grid position', on: x => x.kind !== 'champ' && x.kind !== 'weekend' && !x.watch, of: ['pole', 5, 10, 'back', 'random'], get: R => R.grid, set: (R, v) => { R.grid = v; }, text: v => ({ pole: 'POLE', back: 'BACK OF GRID', random: 'RANDOM' })[v] || 'P' + v },
       { name: 'Grid size', of: [10, 16, 20], get: R => R.field, set: (R, v) => { R.field = v; }, text: v => v + ' CARS' },
     ] },
+    { id: 'start', name: 'Start', on: x => x.tt, rows: [
+      {
+        name: 'Start', say: 'Flying: at speed, 50 metres before the line. The clock starts at the line either way',
+        of: ['flying', 'standing'], get: R => R.ttStart || 'flying', set: (R, v) => { R.ttStart = v; }, text: v => v.toUpperCase(),
+      },
+    ] },
     { id: 'weather', name: 'Weather and time', short: 'Weather', rows: [
       { ...OPT.weather, get: wxOf, set: (R, v) => { if (v === 'rain' && R.rainLv == null) R.rainLv = rainOf(R); R.weather = v; } },
       { ...OPT.cloudLv, needs: (R, x) => wxOf(R, x) === 'cloudy', get: cloudOf, set: (R, v) => { R.cloudLv = v; } },
@@ -1430,7 +1436,7 @@
     const x = { sim, kind, tt: kind === 'tt', watch: kind === 'spectate', driver: D0[0] + ' ' + D0[1] }, of = f => (typeof f === 'function' ? f(x) : f);
     el.appendChild(header('setup'));
     const wrap = h('div', 'wk-body stage');
-    wrap.innerHTML = `<h1 class="pg-t">${x.tt ? 'Session setup' : 'Race setup'}</h1>`;
+    wrap.innerHTML = `<h1 class="pg-t">${x.tt ? 'Setup' : 'Race setup'}</h1>`; // (short: the bar of groups stands beside it)
     const two = h('div', 'two');
     const opts = h('div', 'opts');
     const items = [], groups = [], deps = [];

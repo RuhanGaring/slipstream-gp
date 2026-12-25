@@ -28,20 +28,24 @@ const RACES = {
   trial: ['silverstone', 60, { seed: 2, mode: 'tt', setup: { fw: 30, rw: 20, bB: 60, pFL: 25 }, assists: { damage: false, abs: false, tc: 0, autoGear: false, steerAssist: 0 } }, 'hands'],
 };
 
-if (process.argv[2] === '--race') run(process.argv[3], process.argv[4], (process.argv[5] || '').split(','), JSON.parse(process.argv[6] || '{}')).then(r => { process.stdout.write('\n@' + JSON.stringify(r) + '\n', () => process.exit(0)); }, e => { console.error(e); process.exit(1); });
+if (require.main !== module) module.exports = { summer, addTiny }; // (tools/restarttest.js, tools/flystarttest.js)
+else if (process.argv[2] === '--race') run(process.argv[3], process.argv[4], (process.argv[5] || '').split(','), JSON.parse(process.argv[6] || '{}')).then(r => { process.stdout.write('\n@' + JSON.stringify(r) + '\n', () => process.exit(0)); }, e => { console.error(e); process.exit(1); });
 else main();
+
+// a small circuit imported from another game, as `tiny`
+async function addTiny(F1) {
+  const c = await require('./tinytrack')(globalThis.F1AC), D = c.survey; D.mesh = c.mesh;
+  D.edge = [new Float32Array(D.N).fill(5.9), new Float32Array(D.N).fill(5.8)]; // (its white lines, which an import finds in the pictures)
+  F1.Tracks.REAL.push({ id: 'tiny', name: 'Tiny Loop', country: 'Italy', flag: 'ITA', style: 'park', look: 'varenna', laps: 50, real: true, imported: true, seed: 7, startAt: 0.5, pit: { side: 1, entry: -300, exit: 200, offset: 20, lane: 11 }, blurb: '' });
+  F1.RealData.tiny = D;
+}
 
 async function run(root, name, skip, extra) {
   process.env.GEN2 = '1';
   const say = console.log; console.log = () => {};
   const F1 = require(path.resolve(root, 'tools/load.js'))(['util.js', 'tracks.js', 'car.js', 'damage.js', 'softbody.js', 'setup.js', 'raceline.js', 'lines.js', 'limits.js', 'data.js', 'ai.js', 'race.js', 'flashback.js', 'acmesh.js', 'accore.js']);
   const [track, secs, set, what] = RACES[name], R = F1.Race;
-  if (track === 'tiny') {
-    const c = await require('./tinytrack')(globalThis.F1AC), D = c.survey; D.mesh = c.mesh;
-    D.edge = [new Float32Array(D.N).fill(5.9), new Float32Array(D.N).fill(5.8)]; // (its white lines, which an import finds in the pictures)
-    F1.Tracks.REAL.push({ id: 'tiny', name: 'Tiny Loop', country: 'Italy', flag: 'ITA', style: 'park', look: 'varenna', laps: 50, real: true, imported: true, seed: 7, startAt: 0.5, pit: { side: 1, entry: -300, exit: 200, offset: 20, lane: 11 }, blurb: '' });
-    F1.RealData[track] = D;
-  }
+  if (track === 'tiny') await addTiny(F1);
   const race = R.create(Object.assign({ track, mode: 'sim', laps: 5, difficulty: 4, team: 0, driver: 0, grid: 10, field: 20, weather: 'dry', assists: FULL }, set, extra));
   const me = race.player, out = [], met = { stops: 0, sc: new Set(), hits: new Set(), out: new Set(), wet: 0, lap: 0, back: 0 };
   race.autoPlayer = what !== 'hands'; race.thinkOff = what !== 'think';

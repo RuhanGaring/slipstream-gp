@@ -38,7 +38,7 @@
       mobile: 'auto', touchSteer: 'pad', tSens: 1, tiltSens: 1, mSens: 1, mDead: 0.04, mCurve: 'progressive', mCentre: 0, mSmooth: 0.04, mInvert: false }, { gfx: isObj, wheel: isObj, camAdj: isObj }),
     raceDefaults: kept('slip_race', { laps: 3, difficulty: 2, grid: 10, field: 20, compound: 'M', abs: true, tc: 1, autoGear: true, steerAssist: true, damage: 'full', damageArcade: 'off', crash: 'std', lineSim: 'brake', lineArcade: 'full' }, {
       laps: num(1, 200), difficulty: v => !!F1.Data.DIFFICULTY[v] && typeof v === 'number', field: num(2, 20), grid: v => oneOf('pole', 'back', 'random')(v) || num(1, 20)(v), abs: v => /boolean|number/.test(typeof v), tc: v => /boolean|number/.test(typeof v), absL: num(0, 10), tcL: num(0, 10), steerAssist: v => /boolean|number/.test(typeof v), compound: v => v === 'auto' || !!F1.Car.COMPOUNDS[v],
-      damage: oneOf(true, false, 'full', 'limited', 'off'), damageArcade: oneOf('full', 'off'), lineSim: oneOf('full', 'brake', 'off'), lineArcade: oneOf('full', 'brake', 'off'), wkFmt: oneOf('full', 'quali'), chFmt: oneOf('race', 'quali', 'full'), flashbacks: v => v === 'inf' || num(0, 99)(v), cloudLv: num(0, 1), rainLv: num(0, 1), tod: v => v === 'track' || num(0, 24)(v) }),
+      damage: oneOf(true, false, 'full', 'limited', 'off'), damageArcade: oneOf('full', 'off'), lineSim: oneOf('full', 'brake', 'off'), lineArcade: oneOf('full', 'brake', 'off'), wkFmt: oneOf('full', 'quali'), chFmt: oneOf('race', 'quali', 'full'), flashbacks: v => v === 'inf' || num(0, 99)(v), ttStart: oneOf('flying', 'standing'), cloudLv: num(0, 1), rainLv: num(0, 1), tod: v => v === 'track' || num(0, 24)(v) }),
     champ: null, paused: false, hudOn: true,
   };
   // The only place where the state changes (docs/architecture.md): a breakpoint here shows who left the game in the wrong one.
@@ -934,9 +934,8 @@
   }
 
   function ghostPose(race) {
-    if (!(race.mode === 'tt' && race.ghost && race.green && race.ghostRec)) return null;
     // (at the moment the cars are drawn at, between two steps: at the last step's own time it jerked to and fro beside the player's)
-    return Race.ghostAt(race.ghost, race.time + scAhead - race.ghostRec.t0);
+    return race.mode === 'tt' ? Race.ghostNow(race, race.time + scAhead) : null;
   }
 
   // (the overlay is cleared only when something was drawn on it: clearing a full-screen canvas
@@ -1280,7 +1279,8 @@
     race.physLod = !!Game.settings.gfx.physLod; race.physLodDist = Game.settings.gfx.physLodDist;
     buildWorld(race.track);
     FX.parts.length = 0; FX.skidN = 0; FX.skidHead = 0; FX.debris.length = 0; if (R3ok && F1.R3Dirt) F1.R3Dirt.clear();
-    evIdx = 0; finishT = -1; retireT = -1; acc = 0;
+    if (R3ok) R3.clearDebris(); // (the wheels and pieces lying about from the race before)
+    evIdx = 0; finishT = -1; retireT = -1; acc = 0; holdT = 0;
     trace.cur = []; trace.best = null;
     for (const c of race.cars) c.onShift = d => { if (c === (race.lodFocus || race.player)) Audio.shiftClack(d); };
     return race;
@@ -1721,9 +1721,77 @@
       // qualifying is run on softs, as the AI's timed laps are, unless a tyre was chosen
       compound: o.quali != null && sim && (!R.compound || R.compound === 'auto') ? 'S' : R.compound,
       ttArcade: o.mode === 'tt' && o.ttHandling !== 'sim', gridOrder: o.gridOrder || null, spectate: !!o.spectate, noGhost: o.quali != null || !!o.practice,
+      flying: o.mode === 'tt' && o.quali == null && !o.practice && R.ttStart !== 'standing',
       setup: sim && R.setupOn && !o.spectate && F1.Setup ? Game.carSetup(o.track) : null,
       adaptive: !!R.adaptive && !o.spectate,
     };
+  }
+
+  // The race of a launch o with the settings cfg: a new one on the circuit, its cars at the start.
+  function raceFor(o, cfg) {
+    const race = newRace(cfg);
+    race.handling = cfg.ttArcade || o.mode === 'arcade' ? 'arcade' : 'sim';
+    if (o.quali != null) race.quali = o.quali;
+    if (o.practice) race.practice = true;
+    Game.pendingRace = race;
+    Game.lastLaunch = o;
+    return race;
+  }
+
+  // (s that a race stands still in the picture before it runs: while the loading screen fades out over a flying start)
+  const FADE_S = 0.4;
+  let holdT = 0;
+
+  // From here the race runs: the screen, the camera, the sound, the HUD and the recorder are its own.
+  function enterRace(race, o) {
+    Game.race = race; Game.net = o.net || null;
+    // (not time trial: its ghost lap is kept in the browser's storage, which a worker cannot reach)
+    // (nor a multiplayer race: its thread was ready before the start, or the race did not start: js/net.js loaded)
+    if (!simLink && !o.net && simWanted() && race.mode !== 'tt') { simLink = F1.SimWorker.link(race); if (simLink) F1.SimWorker.Link.onFail = l => { if (l === simLink) simLink = null; }; }
+    setState('race'); Game.paused = false; Game.pitMenu = false;
+    UIm.hide();
+    document.getElementById('shade').className = '';
+    // every session is recorded for its replay
+    race.rec = F1.Replay ? new F1.Replay.Recorder(race) : null;
+    Game.spectate = !!o.spectate;
+    fbSetup(race);
+    HUD.setup(race, Game.settings);
+    if (F1.Hints) F1.Hints.start(race);
+    race.stats = { walls: 0, hits: 0, wallT: -9, hitT: -9 };
+    if (Game.spectate) {
+      // nobody to drive: the player's car races itself, the director picks the shots
+      race.autoPlayer = true;
+      F1.Viewer.start('spectate', race, { director: true, mode: 'tv', focusId: race.cars[0].id, onExit: () => pause() });
+    } else if (F1.Viewer) F1.Viewer.stop();
+    document.getElementById('hud').classList.toggle('off', !Game.hudOn || Game.spectate);
+    const p = race.player;
+    cam.mode = Game.settings.camera; cam.x = p.x; cam.y = p.y; cam.angle = p.h + Math.PI / 2; cam.zoom = H / 1080 * 10; cam.shake = 0;
+    inp.steer = inp.thr = inp.brk = 0;
+    Audio.musicStop();
+    Audio.startRace();
+    if (Game.flow.career && Game.champ && Game.champ.career && race.quali == null && !race.practice) HUD.message('TEAM TARGET  P' + Game.careerTarget(Game.flow.team), 'blue', 'SEASON ' + Game.champ.career.season + '  /  ROUND ' + (Game.champ.round + 1), 4);
+    if (race.quali != null) HUD.message('QUALIFYING  ' + QSEG[race.quali].name, 'blue', QSEG[race.quali].laps + ' LAPS, OUT LAP FIRST', 3.5);
+    else if (race.practice) HUD.message('FREE PRACTICE', 'blue', FP.laps + ' LAPS, END IT EARLY FROM PAUSE', 3.5);
+    else if (race.mode === 'tt') HUD.message('TIME TRIAL', 'blue', race.ghost ? 'GHOST ' + U.fmtTime(race.ghost.t) : 'SET A BENCHMARK LAP', 3);
+  }
+
+  // What of a session's settings its scenery and light are made for.
+  const SCENE_SETTINGS = ['track', 'weather', 'cloud', 'rainLv', 'tod'];
+  // Whether a session with the settings cfg can start on what stands there from this race: nothing to build, no shaders under way.
+  function sceneStands(race, cfg) {
+    if (!race || !Game.world || Game.world.tr !== race.track || !SCENE_SETTINGS.every(k => race.cfg[k] === cfg[k])) return false;
+    return !R3ok || !(R3.building() || R3.trackStale(race.track));
+  }
+
+  // A time trial, or a session driven alone, starts again where it is, at once: only the race is new, which takes
+  // milliseconds. Every other race goes through the loading screen, for its field, their thread and their look-ahead.
+  function restartHere(o) {
+    if (launching || o.mode !== 'tt') return false;
+    const cfg = cfgFromFlow(o);
+    if (!sceneStands(Game.race, cfg)) return false;
+    Audio.ui.select();
+    enterRace(raceFor(o, cfg), o);
+    return true;
   }
 
   function launch(o) {
@@ -1774,18 +1842,8 @@
         // (the automatic quality's heavier changes, held back through the last race)
         { const was = heavyStep; autoHeavy(); if (heavyStep !== was && R3ok) R3.setQuality(autoGfx()); }
         const tB = performance.now();
-        const race = newRace(cfg);
+        const race = raceFor(o, cfg);
         U.measure('race: build', tB);
-        if (cfg.ttArcade) {
-          // arcade handling in time trial: same assists as the arcade race
-          Object.assign(race.player.assist, { gripMul: 1.12, stability: 1, tc: 8, tcL: 8, abs: true, absL: 7, autoGear: true, tyreSim: false });
-          race.sim = false;
-        }
-        race.handling = cfg.ttArcade || o.mode === 'arcade' ? 'arcade' : 'sim';
-        if (o.quali != null) race.quali = o.quali;
-        if (o.practice) race.practice = true;
-        Game.pendingRace = race;
-        Game.lastLaunch = o;
         // (the race's own thread builds its copy of the circuit meanwhile: started as the race began, the
         // page ran the physics itself on the grid until it was ready)
         if (simWanted() && race.mode !== 'tt') { simLink = F1.SimWorker.link(race); if (simLink) F1.SimWorker.Link.onFail = l => { if (l === simLink) simLink = null; }; }
@@ -1801,37 +1859,10 @@
           setTimeout(() => {
             if (gone()) { fade.classList.remove('on'); return; }
             load.on = false;
-            Game.race = race; Game.net = o.net || null;
-            // (not time trial: its ghost lap is kept in the browser's storage, which a worker cannot reach)
-            // (nor a multiplayer race: its thread was ready before the start, or the race did not start: js/net.js loaded)
-            if (!simLink && !o.net && simWanted() && race.mode !== 'tt') { simLink = F1.SimWorker.link(race); if (simLink) F1.SimWorker.Link.onFail = l => { if (l === simLink) simLink = null; }; }
-            setState('race'); Game.paused = false; Game.pitMenu = false;
-            UIm.hide();
-            document.getElementById('shade').className = '';
-            // every session is recorded for its replay
-            race.rec = F1.Replay ? new F1.Replay.Recorder(race) : null;
-            Game.spectate = !!o.spectate;
-            fbSetup(race);
-            HUD.setup(race, Game.settings);
-            if (F1.Hints) F1.Hints.start(race);
-            race.stats = { walls: 0, hits: 0, wallT: -9, hitT: -9 };
-            if (Game.spectate) {
-              // nobody to drive: the player's car races itself, the director picks the shots
-              race.autoPlayer = true;
-              F1.Viewer.start('spectate', race, { director: true, mode: 'tv', focusId: race.cars[0].id, onExit: () => pause() });
-            } else if (F1.Viewer) F1.Viewer.stop();
-            document.getElementById('hud').classList.toggle('off', !Game.hudOn || Game.spectate);
-            const p = race.player;
-            cam.mode = Game.settings.camera; cam.x = p.x; cam.y = p.y; cam.angle = p.h + Math.PI / 2; cam.zoom = H / 1080 * 10;
-            inp.steer = inp.thr = inp.brk = 0;
-            Audio.musicStop();
-            Audio.startRace();
+            enterRace(race, o);
+            if (race.flying) holdT = FADE_S; // (its car is at speed already: not while nobody can see the road)
             fade.classList.remove('on');
             launching = false;
-            if (Game.flow.career && Game.champ && Game.champ.career && race.quali == null && !race.practice) HUD.message('TEAM TARGET  P' + Game.careerTarget(Game.flow.team), 'blue', 'SEASON ' + Game.champ.career.season + '  /  ROUND ' + (Game.champ.round + 1), 4);
-            if (race.quali != null) HUD.message('QUALIFYING  ' + QSEG[race.quali].name, 'blue', QSEG[race.quali].laps + ' LAPS, OUT LAP FIRST', 3.5);
-            else if (race.practice) HUD.message('FREE PRACTICE', 'blue', FP.laps + ' LAPS, END IT EARLY FROM PAUSE', 3.5);
-            else if (race.mode === 'tt') HUD.message('TIME TRIAL', 'blue', race.ghost ? 'GHOST ' + U.fmtTime(race.ghost.t) : 'SET A BENCHMARK LAP', 3);
           }, 380);
         };
         // the circuit's reflection copy (js/r3-reflect.js: made once, then kept by the browser), then
@@ -2004,7 +2035,7 @@
     if (mouse.on) setMouseSteer(false, true);
     Audio.stopRace();
     if (Game.flow.kind === 'champ' && Game.champ && !(Game.lastLaunch && Game.lastLaunch.weekend)) launchRound();
-    else launch(Game.lastLaunch);
+    else if (!restartHere(Game.lastLaunch)) launch(Game.lastLaunch);
   };
 
   Game.quitToMenu = () => {
@@ -2079,16 +2110,19 @@
   // ---------- flashback ----------
   // Hold the key: the race runs backwards (the replay recording, shown on the live cars) as far as
   // the snapshots go; let go and the race restarts from there, in slow motion for a moment so the
-  // driver can get hold of it. A tap keeps it rewinding until the key is pressed again. Time
-  // trials and qualifying have none: there the lap is the point. js/flashback.js has the state.
+  // driver can get hold of it. A tap keeps it rewinding until the key is pressed again. In a time
+  // trial there is no limit, but it costs the lap (js/race.js trialBack). Qualifying and practice have
+  // none: there the lap is the point. js/flashback.js has the state.
   const fb = { ring: null, P: null, left: 0, used: 0, slowT: 0, t0: 0, held: false };
   const FB_RATE = 2.2, FB_SLOW = 1.6, FB_HOLD = 280;
   Game.fb = fb;
   const fbEl = () => document.getElementById('fb');
   function fbSetup(race) {
-    const v = Game.raceDefaults.flashbacks == null ? 5 : Game.raceDefaults.flashbacks;
-    const can = F1.Flashback && !race.net && !Game.spectate && race.mode !== 'tt' && race.quali == null && v !== 0;
-    fb.ring = can ? new F1.Flashback.Ring(race, { step: 0.25, span: 30 }) : null;
+    const set = Game.raceDefaults.flashbacks == null ? 5 : Game.raceDefaults.flashbacks, v = race.mode === 'tt' ? 'inf' : set;
+    const can = F1.Flashback && !race.net && !Game.spectate && !race.practice && race.quali == null && v !== 0;
+    // (alone on the road nobody asks who passed a place first: a list that grows for as long as a time trial lasts, up to
+    // an hour and more, and made every snapshot bigger)
+    fb.ring = can ? new F1.Flashback.Ring(race, { step: 0.25, span: 30, leave: race.mode === 'tt' ? 'firstPass' : null }) : null;
     fb.left = v === 'inf' ? Infinity : +v; fb.used = 0; fb.slowT = 0; fb.P = null;
   }
   Game.fbCan = () => !!(fb.ring && fb.left > 0);
@@ -2138,7 +2172,7 @@
     fbEl().classList.remove('on');
     if (!go) return;
     const was = race.cars.map(hurtSig), lapWas = race.player.lap;
-    const s = r.rollback(P.T);
+    const trial = race.mode === 'tt', back = () => r.rollback(P.T), s = trial ? Race.trialBack(race, back) : back();
     if (!s) return;
     race.rec.rewind(s.t);
     race.cars.forEach((c, k) => { if (hurtSig(c) !== was[k] && R3ok) R3.dropCar(c); });
@@ -2151,7 +2185,8 @@
     snapPoses(race);
     fb.left--; fb.used++;
     fb.slowT = FB_SLOW;
-    HUD.message('FLASHBACK', 'blue', fb.left === Infinity ? '' : fb.left === 0 ? 'THAT WAS THE LAST ONE' : fb.left + ' LEFT', 1.6);
+    if (trial && p.dist > 0) HUD.message('FLASHBACK', 'yellow', 'LAP INVALIDATED', 2.2);
+    else HUD.message('FLASHBACK', 'blue', fb.left === Infinity ? '' : fb.left === 0 ? 'THAT WAS THE LAST ONE' : fb.left + ' LEFT', 1.6);
     if (F1.Hints) F1.Hints.note('flashback');
   }
 
@@ -2463,6 +2498,10 @@
       // (just after a flashback the race eases back up to speed)
       let flow = 1;
       if (fb.slowT > 0) { fb.slowT -= dt; flow = U.lerp(1, 0.3, U.clamp(fb.slowT / FB_SLOW, 0, 1)); }
+      if (holdT > 0) {
+        holdT -= dt;
+        flow = 0;
+      }
       acc += N ? N.due(acc) : dt * flow;
       let n = 0;
       // after a slow frame the race catches up at most this many steps. On the potato and rock presets

@@ -63,6 +63,10 @@ check('every car where it would have been', off3 < 0.05, off3.toFixed(3) + ' m a
 const same = (x, y) => (x && typeof x === 'object' ? !!y && typeof y === 'object' && Object.keys(x).every(k => same(x[k], y[k])) : x === y);
 const now = lists(), bad = Object.keys(was).filter(k => !same(JSON.parse(was[k]), JSON.parse(now[k] || 'null')));
 check('the circuit is as it was', !bad.length, bad.join(' ') || Object.keys(was).length + ' lists');
+// (the same in a time trial, which runs without that thread and voids the lap)
+const alone = require('path').join(__dirname, 'trialrewindtest.js');
+const trial = require('child_process').spawnSync(process.execPath, [alone], { encoding: 'utf8' });
+check('a flashback in a time trial', trial.status === 0, '\n' + trial.stdout.trim());
 console.log(fails ? fails + ' failed' : 'all passed');
 process.exit(fails ? 1 : 0);
 });

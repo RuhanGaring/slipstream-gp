@@ -92,7 +92,8 @@
     return a.length === b.length && f(a, b);
   }
 
-  function take(race, memo, last, pool) {
+  // leave: a list of the race's own that is not worth keeping (a ring's, below)
+  function take(race, memo, last, pool, leave) {
     const gen = pool ? ++pool.gen : 0, stamp = pool ? pool.stamp : null, seen = pool ? null : new Set();
     const list = pool && pool.lists.length ? pool.lists.pop() : [];
     let ln = 0;
@@ -172,7 +173,7 @@
     };
     for (const k in race) {
       const v = race[k];
-      if (v !== null && typeof v === 'object' && !SHARED.has(k) && !DROP.has(k)) walk(v);
+      if (v !== null && typeof v === 'object' && !SHARED.has(k) && !DROP.has(k) && k !== leave) walk(v);
     }
     list.length = ln;
     const top = Object.create(null);
@@ -232,6 +233,7 @@
     this.race = race;
     this.step = o.step || 0.25;
     this.span = o.span || 30;
+    this.leave = o.leave || null;
     this.snaps = [];
     this.next = 0;
     this.memo = new WeakMap();
@@ -242,7 +244,7 @@
     const r = this.race;
     if (r.time < this.next) return false;
     this.next = r.time + this.step;
-    this.snaps.push(take(r, this.memo, this.last, this.pool));
+    this.snaps.push(take(r, this.memo, this.last, this.pool, this.leave));
     const old = r.time - this.span;
     while (this.snaps.length > 2 && this.snaps[1].t < old) this.pool.release(this.snaps.shift());
     return true;

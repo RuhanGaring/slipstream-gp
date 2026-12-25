@@ -106,6 +106,7 @@ it to `tools/load.js` if the Node tools need it too.
 | Was code only moved, not changed? | `node tools/movecheck.js` (against the last commit, or any other) |
 | Did the car's handling change? | `node tools/physsuite.js` |
 | Flashback, race thread | `node tools/fbtest.js`, `node tools/rewindtest.js` |
+| Time trial: restart, flying start, flashback | `node tools/restarttest.js`, `node tools/flystarttest.js`, `node tools/trialrewindtest.js` |
 | Damage, soft body, setup, weather | `node tools/dmgtest.js`, `softtest.js`, `setuptest.js`, `wxtest.js` |
 | Who caused a collision | `node tools/stewardtest.js` (staged contacts), `node tools/stewardraces.js OUTDIR` (whole races) |
 | Multiplayer | `node tools/nettest.js` (`LIST=1` lists the parts) |

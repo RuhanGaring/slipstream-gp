@@ -150,7 +150,7 @@
     const d = { o: holder, wheel: isWheel, life: 0, v, L, m: mass, I, axle, rad, hw, half, cda, still: 0, h: 1 / 240, loc: { i: -1 }, car: c, t0: R3D.clock, local, path: [] };
     note(d, R3D.clock);
     debris.push(d);
-    while (debris.length > Math.max(0, F1.R3 && F1.R3.GFX.debris != null ? F1.R3.GFX.debris : 40)) { const d = debris.shift(); scene.remove(d.o); }
+    while (debris.length > Math.max(0, F1.R3 && F1.R3.GFX.debris != null ? F1.R3.GFX.debris : 40)) discard(scene, debris.shift());
   }
 
   const _qi = new THREE.Quaternion(), _w = new THREE.Vector3(), _t = new THREE.Vector3(), _n = new THREE.Vector3(), _r = new THREE.Vector3(), _vp = new THREE.Vector3(), _p = new THREE.Vector3(), _k = new THREE.Vector3(), _a = new THREE.Vector3(), _ax = new THREE.Vector3(), _dq = new THREE.Quaternion();
@@ -325,7 +325,12 @@
       if (R3D.clock != null && (d.rest || R3D.clock - d.path[d.path.length - 1][0] >= 1 / 30)) note(d, R3D.clock);
     }
   }
-  function clearDebris(scene) { for (const d of debris) scene.remove(d.o); debris.length = 0; rowOwner.length = 0; rowVer.length = 0; hist.clear(); rewound = false; }
+  // a loose piece is gone for good (one cut from the bodywork has its own copy of its triangles, see launch; a wheel's are shared)
+  function discard(scene, d) {
+    scene.remove(d.o);
+    if (!d.wheel) d.o.traverse(q => { if (q.geometry) q.geometry.dispose(); });
+  }
+  function clearDebris(scene) { for (const d of debris) discard(scene, d); debris.length = 0; rowOwner.length = 0; rowVer.length = 0; hist.clear(); rewound = false; }
 
   // ---- crashes played backwards in a flashback ----
   // While a car's structure moves, its shape is kept every 1/30 s (and its shape at rest just
@@ -423,7 +428,7 @@
     rewound = false;
     for (let i = debris.length - 1; i >= 0; i--) {
       const d = debris[i];
-      if (d.t0 != null && d.t0 > t) { scene.remove(d.o); debris.splice(i, 1); continue; }
+      if (d.t0 != null && d.t0 > t) { discard(scene, d); debris.splice(i, 1); continue; }
       if (d.path.length) { poseAt(d, t, true); d.path = d.path.filter(e => e[0] <= t); d.o.visible = true; }
     }
     for (const H of hist.values()) { H.s = H.s.filter(e => e.t <= t); H.lastVer = -1; }

@@ -158,9 +158,9 @@
     };
   }
 
-  // cfg: { track, mode: 'arcade'|'sim'|'tt', laps, difficulty, team, driver, grid, field, assists, seed }
+  // cfg: { track, mode: 'arcade'|'sim'|'tt', laps, difficulty, team, driver, grid, field, assists, seed, flying }
   function create(cfg) {
-    const tr = getTrack(cfg.track);
+    const tr = getTrack(cfg.track), runUp = cfg.flying ? runUpSpeed(tr, cfg) : 0;
     tr.marbK = 0; if (tr.rubber) tr.rubber.fill(0.3); // green track at the start of every session
     const mode = cfg.mode || 'arcade';
     const sim = mode !== 'arcade';
@@ -285,13 +285,9 @@
     }
     order.forEach((car, k) => {
       const g = tr.grid[k];
-      const [x, y, h] = Tracks.pointAt(tr, g.s, g.d);
-      Car.place(car, x, y, h);
-      Tracks.locate(tr, x, y, -1, car.loc);
-      car.prevS = car.loc.s;
-      car.dist = -(tr.L - car.loc.s);
+      standAt(race, car, g.s, g.d);
       car.gridPos = k + 1;
-      car.brain.desired = car.loc.d; car.gridD = g.d;
+      car.gridD = g.d;
     });
     race.order = order.slice();
     race.cars.forEach(c => { c.pos = order.indexOf(c) + 1; });
@@ -302,7 +298,95 @@
     race.recover = c => recover(race, c);
     if (F1.Car && F1.Car.applyTuneAll) F1.Car.applyTuneAll(race);
     if (net) F1.NetSim.attach(race, cfg.net);
+    if (cfg.ttArcade) arcadeTrial(race);
+    if (runUp) flyIn(race, runUp);
     return race;
+  }
+  // arcade handling in time trial: same assists as the arcade race
+  function arcadeTrial(race) {
+    Object.assign(race.player.assist, { gripMul: 1.12, stability: 1, tc: 8, tcL: 8, abs: true, absL: 7, autoGear: true, tyreSim: false });
+    race.sim = false;
+  }
+
+  // ---------------- the start ----------------
+  // A car stands before the line, at s round the lap and d beside the middle of the road, heading along it.
+  function standAt(race, car, s, d) {
+    const tr = race.track, [x, y, h] = Tracks.pointAt(tr, s, d);
+    Car.place(car, x, y, h);
+    Tracks.locate(tr, x, y, -1, car.loc);
+    car.prevS = car.loc.s;
+    car.dist = -(tr.L - car.loc.s);
+    car.brain.desired = car.loc.d;
+  }
+
+  // The flying start of a time trial (cfg.flying). The player takes over `from` metres before the line on the racing line, as
+  // fast as the car comes past there on a lap, with the battery, the tyres and the brakes a lap before leaves it. The clock
+  // starts at the line. The AI drives up to that place, unseen: over the last `settle` metres everything a car has in motion
+  // (springs, slip, gear, revs) comes to where it is on a lap. How fast it comes there it finds out once for a circuit and
+  // a car, by driving from the slowest place of the last `reach` metres: the speed plan alone does not know how long the
+  // engine takes, and is up to 13 m/s over what the car reaches.
+  const FLY = {
+    from: 50, settle: 80, reach: 1500,
+    slow: 0.9, // (of the plan's speed at that slowest place: put there, the car does not lie in the bend yet)
+    // The battery as a lap begins with it that follows another one (the AI's second lap: 0.31 to 0.35 on most circuits). A full one
+    // is worth 1.5 s a lap: no later lap of the session and no older record could match the first lap then.
+    charge: 0.32,
+    tyreT: 90, brakeT: 500, // degrees C, tyres and brakes in the middle of a lap
+    green: -60, // s, when the race went green: the start and its lights are long past
+    most: 60, // s a drive up to the line may take
+  };
+  const runUps = new WeakMap(); // track -> speed at the place where the last metres begin, by settings
+  function runUpSpeed(tr, cfg) {
+    if (!runUps.has(tr)) runUps.set(tr, new Map());
+    const known = runUps.get(tr), key = JSON.stringify({ ...cfg, seed: 0 });
+    if (known.has(key)) return known.get(key);
+    const race = create({ ...cfg, flying: false, noGhost: true, seed: 1 }), c = race.player;
+    const plan = m => c.brain.prof[Math.floor((tr.L - m) / tr.ds)], end = FLY.from + FLY.settle;
+    let slowest = end;
+    for (let m = end; m < Math.min(FLY.reach, tr.L / 2); m += tr.ds) if (plan(m) < plan(slowest)) slowest = m;
+    rollFrom(race, slowest, plan(slowest) * FLY.slow);
+    driveUpTo(race, end);
+    known.set(key, c.speed);
+    return c.speed;
+  }
+  function flyIn(race, v) {
+    const c = race.player, { fuel } = c;
+    race.flying = true;
+    rollFrom(race, FLY.from + FLY.settle, v);
+    driveUpTo(race, FLY.from);
+    c.fuel = fuel;
+    c.soc = FLY.charge;
+    for (const w of c.wheels) {
+      Car.freshTyres(w);
+      Car.setTyreTemp(w, FLY.tyreT);
+      w.brakeT = FLY.brakeT;
+    }
+    race.events.length = race.fx.length = 0;
+  }
+  // the player's car rolls on the racing line at v m/s, `m` metres before the line, in the highest gear that pulls; the race is on
+  function rollFrom(race, m, v) {
+    const c = race.player, tr = race.track, s = tr.L - m;
+    standAt(race, c, s, tr.line.off[Math.floor(s / tr.ds)]);
+    c.vx = Math.cos(c.h) * v;
+    c.vy = Math.sin(c.h) * v;
+    c.u = c.speed = v;
+    const G1 = c.spec.gears, revs = g => v / c.spec.R * G1[g - 1] * 60 / (2 * Math.PI);
+    while (c.gear < G1.length && revs(c.gear) > c.spec.rpmShift * 0.92) c.gear++;
+    c.rpm = revs(c.gear);
+    c.ssLock = 0;
+    c.soc = FLY.charge;
+    Car.syncWheels(c);
+    race.phase = 'race';
+    race.green = true;
+    race.startTime = FLY.green;
+  }
+  // the AI drives the player's car up to `m` metres before the line
+  function driveUpTo(race, m) {
+    const alone = race.autoPlayer, off = race.thinkOff, end = race.time + FLY.most;
+    race.autoPlayer = race.thinkOff = true;
+    while (race.player.dist < -m && race.time < end) step(race, 1 / 240);
+    race.autoPlayer = alone;
+    race.thinkOff = off;
   }
 
   function loadGhost(id, kind) {
@@ -1057,7 +1141,8 @@
       if (c.isPlayer) adaptField(race, si, n); else if (!c.retired && !c.incident) adaptSample(race, c, si, n, c.lapTimes.length * 3 + si);
     }
     let cls = 'none';
-    if (st < race.bestSec[si]) { race.bestSec[si] = st; cls = 'purple'; }
+    // (in a time trial a void lap sets no best sector)
+    if (st < race.bestSec[si] && (c.lapValid || race.mode !== 'tt')) { race.bestSec[si] = st; cls = 'purple'; }
     else if (st < c.bestSecs[si]) cls = 'green';
     else cls = 'yellow';
     if (st < c.bestSecs[si] && c.lapValid) c.bestSecs[si] = st;
@@ -1161,7 +1246,42 @@
         if (!prev || g.t < prev.t) { race.ghost = g; saveGhost(race.track.id, race.cfg.ttArcade ? 'arcade' : 'sim', g); event(race, 'pb', c, 'NEW PERSONAL BEST'); }
       }
     }
+    const done = race.ghostRec;
     race.ghostRec = { pts: [], t0: race.time };
+    lapBefore.delete(done);
+    lapBefore.set(race.ghostRec, done);
+  }
+  const lapBefore = new WeakMap(); // recording of a lap -> that of the lap before it, for a flashback over the line
+  // The ghost at race time t, null when there is none then.
+  function ghostNow(race, t) {
+    let r = race.ghostRec;
+    if (!race.ghost || !race.green || !r) return null;
+    if (t < r.t0 - 0.1) r = lapBefore.get(r); // (a flashback being wound back over the line)
+    return !r || t < r.t0 - 0.1 ? null : ghostAt(race.ghost, t - r.t0);
+  }
+
+  // ---------------- flashback in a time trial ----------------
+  // rollback() takes the race back (js/flashback.js). The lap driven on from there is void until the line is crossed again,
+  // however clean it is from now on. What was set before it stays set: a clean lap whose finish is taken back again is
+  // still the best lap. The ghost's clock and the recording of this lap go back with the car.
+  function trialBack(race, rollback) {
+    const c = race.player, { bestLap } = c, { fastest } = race;
+    const bestSecs = c.bestSecs.slice(), bestSec = race.bestSec.slice(), lapTimes = c.lapTimes.slice();
+    const to = rollback();
+    if (!to) return to;
+    Object.assign(c, { bestLap, bestSecs, lapTimes, lapValid: false });
+    Object.assign(race, { fastest, bestSec });
+    race.ghostRec = recordingAt(race, race.time);
+    return to;
+  }
+  function recordingAt(race, t) {
+    let r = race.ghostRec;
+    while (r && r.t0 > t) r = lapBefore.get(r);
+    if (!r) return null; // (before the line of a flying start)
+    const n = Math.floor((t - r.t0) * 20 + 1e-6) + 1, { x, y, h } = race.player;
+    const cut = { ...r, pts: r.pts.slice(0, n * 3), q: { t, x, y, h } }; // (a copy: the ghost of a best lap may be these very points)
+    lapBefore.set(cut, lapBefore.get(r));
+    return cut;
   }
 
   // ---------------- pit stop service ----------------
@@ -1926,8 +2046,8 @@
         carCollide(race, A, B);
       }
     }
-    // ghost recording (time trial; qualifying and practice leave the ghost alone)
-    if (race.mode === 'tt' && race.green && !race.cfg.noGhost) {
+    // ghost recording (time trial; qualifying and practice leave the ghost alone. From a flying start it begins at the line)
+    if (race.mode === 'tt' && race.green && !race.cfg.noGhost && !(race.flying && race.player.dist < 0)) {
       const p = race.player;
       if (!race.ghostRec) race.ghostRec = { pts: [], t0: race.time };
       const r = race.ghostRec;
@@ -2180,7 +2300,7 @@
     event(race, 'done', null, '');
   }
 
-  F1.Race = { lightsLate, ghostAt, ahead, tenth, circles, NC, scWay, scCaps, scShow, yellowAt, THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
+  F1.Race = { lightsLate, ghostAt, ghostNow, trialBack, ahead, tenth, circles, NC, scWay, scCaps, scShow, yellowAt, THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
   // pit service hook used by AI.pitDrive
   F1.Race.attach = race => {
     race.servicePit = c => servicePit(race, c);
