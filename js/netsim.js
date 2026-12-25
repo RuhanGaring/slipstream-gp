@@ -501,7 +501,12 @@
     }
     // (the race's own finish is not used in a session: js/race.js step)
     flagMsg() { const F = this.race.flags; return ['flags', F.yellow.slice(0, 20).map(y => [y.car, +y.s.toFixed(1), y.dbl ? 1 : 0]), F.blue.slice(0, 20), F.restartLap | 0]; }
-    end() { const race = this.race; if (race.done) return; F1.Race.classifyRest(race); this.score(); this.results(); }
+    end() { const race = this.race, had = race.cars.map(c => c.lapTimes.length); if (race.done) return; F1.Race.classifyRest(race); race.cars.forEach((c, i) => this.rest(c, had[i])); this.score(); this.results(); }
+    // the laps a car still had to drive when the race was closed: together the time it was given for them, on every machine the same
+    rest(c, had) {
+      const L = c.lapTimes, n = L.length - had, t = n > 0 && c.finished ? Math.round((c.finishTime - L.slice(0, had).reduce((a, l) => a + l.t, 0)) / n * 1e3) / 1e3 : 0;
+      if (t > 0) for (let i = had; i < L.length; i++) L[i].t = t;
+    }
     // points by place, for those who came home (one more for the fastest lap is not given here)
     score() { this.race.result.forEach((c, k) => { c.points = c.finished && !c.retired ? F1.Data.POINTS[k] || 0 : 0; }); }
     results() {
@@ -756,8 +761,8 @@
       if (race.done) return true;
       race.result = t.map(r => {
         const c = race.cars[r[0]];
-        while (c.lapTimes.length < r[1]) c.lapTimes.push({ t: c.lastLap || race.track.refLap, valid: false, secs: [null, null, null], comp: c.compound.id });
-        if (r[2] >= 0) { c.finished = true; c.finishTime = r[2]; } else c.finished = false;
+        const had = c.lapTimes.length; while (c.lapTimes.length < r[1]) c.lapTimes.push({ t: c.lastLap || race.track.refLap, valid: false, secs: [null, null, null], comp: c.compound.id });
+        if (r[2] >= 0) { c.finished = true; c.finishTime = r[2]; } else c.finished = false; this.rest(c, had);
         c.penalty = r[3]; c.total = (r[2] >= 0 ? r[2] : 0) + r[3]; if (r[4] >= 0) c.bestLap = r[4]; c.pitStops = r[5]; c.retired = !!r[6]; c.points = r[7];
         return c;
       });

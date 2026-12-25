@@ -17,6 +17,12 @@
   const O = () => F1.NetOpen, M = () => F1.NetMod;
   // the room code a guest came in by; '' when they came by a link (then s.code is the session's own function for the letters on the board)
   const cameBy = s => (typeof s.code === 'string' ? s.code : '');
+  // Which page looks at the list of open races. The same page is built anew when a downloaded theme arrives, and the old one
+  // finds out a moment later that it is gone: it must not end the look then, only the page that looked last may.
+  // since: when the wait for the list began (0: it is here); bad: it did not come, and stays so until it does or one asks again
+  const LIST = { page: null, since: 0, bad: false, wait: 10000 };
+  const watch = (page, on) => { if (on) { LIST.page = page; O().look(); } else if (LIST.page === page) { LIST.page = null; LIST.since = 0; LIST.bad = false; O().leave(); } };
+  const listLate = () => LIST.since > 0 && now() - LIST.since >= LIST.wait;
 
   // ---------- words ----------
   // Why it ended, and what to do next: title, text, and what can be done, the first being the best
@@ -56,7 +62,7 @@
   const odd = s => (NP && NP.differs && NP.differs(s)) || [];
   // why the race cannot start yet, for host and guest alike: '' when it can
   function why(s) {
-    const o = s.pub && O() && O().room(s), far = (o && o.far) || [], L = s.list().filter(p => !far.includes(p.id)), is = f => L.filter(f), T = s.track, busy = is(p => p.trk === 'busy' && !p.away), lacks = is(p => p.trk === 'none' || p.trk === 'diff'), away = is(p => p.away), load = is(p => (p.prep | 0) < 100 && p.trk === 'ok' && !p.away), not = is(p => p.id && !p.ready && !p.away), you = p => p.id === s.me;
+    const o = s.pub && O() && O().room(s), far = (o && o.far) || [], you = p => p.id === s.me, L = s.list().filter(p => !far.includes(p.id)), is = f => L.filter(f), T = s.track, busy = is(p => p.trk === 'busy' && !p.away), lacks = is(p => p.trk === 'none' || p.trk === 'diff'), away = is(p => p.away && !you(p)), load = is(p => (p.prep | 0) < 100 && p.trk === 'ok' && !p.away), not = is(p => p.id && !p.ready && (!p.away || you(p)));
     if (!T) return s.host ? 'Choose a circuit first.' : 'The host is choosing a circuit.';
     if (!T.print && s.host) return 'Getting the circuit ready.';
     if (s.host && s.wait() === 'pair') return 'This needs exactly two players.';
@@ -64,11 +70,22 @@
     // (one player with what they are at; those after them are counted. What only a person can change comes first)
     const all = [[away, () => 'still in the last race'], [lacks, p => (p.trk === 'none' ? 'the circuit is missing there' : 'their circuit is a different one')], [busy, () => 'checking the circuit'], [load, p => `loading the circuit, ${p.prep | 0} %`], [not, () => '']].flatMap(([Q, f]) => Q.map(p => [p, f(p)])).filter(([p], k, A) => A.findIndex(x => x[0] === p) === k), mine = all.find(([p]) => you(p));
     const other = odd(s); if (other.length && !mine) return other[0].text + (other.length > 1 ? ` The same goes for ${many(other.length - 1)}.` : '');
-    if (mine && !(mine[0].ready === false && !mine[1])) return `This page is ${mine[1]}.`.replace('is their circuit is', 'has a circuit that is').replace('is the circuit is missing there', 'does not have the circuit').replace('is still in the last race', 'is still in the last race');
+    if (mine && !(mine[0].ready === false && !mine[1])) return `This page is ${mine[1]}.`.replace('is their circuit is', 'has a circuit that is').replace('is the circuit is missing there', 'does not have the circuit');
     if (mine) return all.length > 1 ? `Waiting for you and ${many(all.length - 1)}.` : 'Everybody is waiting for you.';
     if (all.length && all.every(x => !x[1])) return `Waiting for ${names(not)} to be ready.`;
     if (all.length) return `Waiting for ${all[0][0].name}: ${all[0][1]}.` + (all.length > 1 ? ` And for ${many(all.length - 1)}.` : '');
     return '';
+  }
+
+  // What is true for this player while a race is on: null when none is. (This page is on show, so it is not in a race itself.) With a
+  // race of its own the page is about to change to it, as a driver or, when the host says so, to watch. Without one the race belongs to
+  // the others, and whether it is still on once the circuit is ready here only the host will know then
+  function during(s, R) {
+    const o = s.pub && O() && O().room(s), far = !!o && (o.far || []).includes(s.me), L = s.list(), my = L.find(q => q.id === s.me) || {}, host = L.find(q => q.id === 0) || {};
+    if (s.race) return s.race.o.watch ? { label: 'A race is on', text: far ? 'You watch this race.' : 'You watch this race. You drive in the next one.' } : { label: 'The race starts', text: 'The race is being prepared.' };
+    if (s.host || R && R.load || s.trk === 'none' || s.trk === 'diff') return null;
+    if (R && R.on && !my.away) return { label: 'A race is on', text: far ? o.note : s.trk !== 'ok' || (my.prep | 0) < 100 ? 'The circuit is not ready here yet. You watch if the race is still on by then.' : 'You drive in the next one.' };
+    return host.away && !(R && R.on) ? { label: 'One moment', text: '' } : null; // (a race is just beginning or just over: the next message says which)
   }
 
   // what js/ui.js hands over with the screen: its own parts, the flags, the way to another screen
@@ -329,7 +346,7 @@
     function rules(s) {
       const N = kinds(s), kind = s.set.kind || 'race', one = k => !!s.pub && !!O() && O().fixed(k), R = rulesOf(s).filter(r => r.group && !(r.key === 'champ' && one(r.key))), row = r => { // (one: the same in every open race. It is shown, and nothing can be pressed there)
         const pub = one(r.key), A = pub ? [r.value] : r.vals, at = A.indexOf(r.value), fixed = A.length < 2, move = d => { if (fixed) return; const v = A[(at + d + A.length) % A.length]; V.undo = null; s.setup({ [r.key]: v }); me.set = s.set; keep(); };
-        const e = E('div', 'mp-opt' + (fixed ? ' fixed' : ''), { key: r.key }, E('span', 'mp-on', E('span', 'mp-nm', r.other && mark(), r.name), E('small', '', fixed && r.key === 'champ' && kind !== 'coop' ? 'It has begun. End it on the Standings page' : r.say, pub && E('em', '', 'The same in every open race'))), E('span', 'mp-ov', icon('left', 'ar-l'), E('b', '', r.word), icon('right', 'ar-r')), E('span', 'mp-pips', A.map((v, i) => E('i', i === at ? 'on' : ''))));
+        const e = E('div', 'mp-opt' + (fixed ? ' fixed' : ''), { key: r.key }, E('span', 'mp-on', E('span', 'mp-nm', r.other && mark(), r.name), E('small', '', fixed && r.key === 'champ' && kind !== 'coop' ? 'It has begun. End it on the Standings page' : pub ? r.say + '.' : r.say, pub && E('em', '', 'The same in every open race.'))), E('span', 'mp-ov', icon('left', 'ar-l'), E('b', '', r.word), icon('right', 'ar-r')), E('span', 'mp-pips', A.map((v, i) => E('i', i === at ? 'on' : ''))));
         return s.host && !pub ? it(e, 's-' + r.key, ev => move(ev && ev.target.closest && ev.target.closest('.ar-l') ? -1 : 1), { left: () => move(-1), right: () => move(1) }) : e;
       };
       const sureOpen = now() - (V.sureOpen || -9e9) < 3000, open = s.host && !s.pub && O() && rooms() && it(E('div', 'mp-opt mp-kind', { key: 'who' }, E('span', 'mp-on', 'Who can join', E('small', '', sureOpen ? 'Strangers can come in then, and it cannot be undone.' : 'Friends with the code or the link. Press to let everybody in.')), E('span', 'mp-ov', E('b', '', sureOpen ? 'Press again' : 'Friends'), icon('right'))), 'who', () => { if (!sureOpen) { V.sureOpen = now(); P.draw(); setTimeout(P.draw, 3050); return; } V.sureOpen = 0; told(O().make(s)); });
@@ -364,14 +381,14 @@
     }
     function action(s) {
       const R = NP && NP.room(s), w = why(s), my = s.my.ready, st = s.trk, T1 = s.track;
-      let label, small, off, fn, yes = false, far = '';
-      if (s.host) { off = !!s.wait(); label = odd(s).length && !off ? 'Start all the same' : 'Start the race'; small = w || 'Everybody is ready.'; fn = () => { if (!s.wait()) s.start(); else snd('back'); }; } else if (R && R.load) { off = true; label = 'Waiting for the host'; small = ''; fn = () => snd('back'); } else if (R && R.on && !s.list().every(q => !q.away)) { off = true; label = 'A race is on'; small = 'You watch it as soon as the circuit is ready here, and drive in the next one.'; fn = () => snd('back'); } else if (st === 'none' || st === 'diff') {
+      let label, small, off, fn, yes = false, far = ''; const on = during(s, R);
+      if (on) { off = true; label = on.label; small = on.text; fn = () => snd('back'); } else if (s.host) { off = !!s.wait(); label = odd(s).length && !off ? 'Start all the same' : 'Start the race'; small = w || 'Everybody is ready.'; fn = () => { if (!s.wait()) s.start(); else snd('back'); }; } else if (R && R.load) { off = true; label = 'Waiting for the host'; small = ''; fn = () => snd('back'); } else if (st === 'none' || st === 'diff') {
         off = true; label = 'Not possible here'; fn = () => snd('back'); const imp = T1 && T1.kind === 'import';
         small = st === 'none' ? (imp ? 'You do not have this imported track. Import the same mod file (Race, Circuits, Import), then come back.' : 'This circuit cannot be built here. Ask the host for another one.') : imp ? 'Your copy of this track is different. Both of you delete it and import the same mod file again.' : 'This circuit comes out differently in your browser. Use the same browser as the host, or ask for another circuit.';
       } else { off = st !== 'ok'; yes = my; label = my ? 'You are ready' : 'Ready'; small = off ? w : my ? (w || 'Everybody is ready. The host starts the race.') : w; fn = () => { if (s.trk === 'ok') s.mine({ ready: !s.my.ready }); else snd('back'); }; }
       // (an open race starts by itself: when, and who only watches it)
-      const o = s.pub && O() && O().room(s); if (o && !(R && R.on)) {
-        if (s.host && !off) label = 'Start now'; if (o.late.includes(s.me)) small = 'The circuit is not ready here yet. If the race starts before it is, you watch this one.'; else if (o.start != null) small = o.why === 'time' ? 'It starts by itself, everybody has waited long enough.' : my || s.host ? 'It starts by itself in a moment.' : 'It starts by itself in a moment. Without you on the grid if you are not ready.'; else if (off && o.people < 2) small = 'It starts by itself once two players are ready.';
+      const o = s.pub && O() && O().room(s); if (o && !on && !(R && R.on)) {
+        if (s.host && !off) label = 'Start now'; if (o.late.includes(s.me) && !s.host) small = 'The circuit is not ready here yet. If the race starts before it is, you watch this one.'; else if (o.start != null && o.late.includes(s.me)) small = 'The circuit is not ready here yet.'; else if (o.start != null) small = o.why === 'time' && o.start > 15000 ? 'It starts by itself when the time is up. Sooner if somebody is ready.' : 'It starts by itself in a moment.'; else if (off && o.people < 2) small = 'It starts by itself once two players are ready.';
         // (too far away to race, by the ping: that comes before all else; only far: a line of its own)
         const out = (o.far || []).includes(s.me); if (o.note && (s.host || out)) small = o.note; else far = o.note || ''; if (out) { off = true; yes = false; label = 'You watch this race'; fn = () => snd('back'); }
       }
@@ -434,16 +451,19 @@
       const pick = all.find(r => 'r-' + r.code === V.look) || all.find(r => r.can) || all[0], news = M() && M().news(), row = r => it(E('div', 'mp-race' + (r.can ? '' : ' off'), { key: 'r-' + r.code, 'data-fly': 'r-' + r.code, 'aria-disabled': !r.can }, map(r.track.id, 'small'),
         E('div', 'mp-rn', E('b', '', r.track.name), E('small', '', r.by + '\u2019s race')), E('div', 'mp-rw', E('b', '', what(r)), E('small', '', word('mode', r.mode) + (r.quali > 0 ? ', with qualifying' : ''))), E('div', 'mp-rp', seats(r), E('small', '', `${r.people} of ${r.max} drivers`)), E('div', 'mp-rt', E('b', '', r.can ? ago(r) : cannot(r)), (r.can ? r.racing : r.why === 'racing') && E('small', '', r.can ? 'You watch until it ends' : 'Closed until it ends')), r.ms == null ? E('span', 'mp-sig none', E('em', '', 'about 60 ms')) : signal(r.ms)),
         'r-' + r.code, () => { if (!r.can) { snd('back'); return; } told(o.join(r.code)); }, { first: r === pick, focus: () => { if (V.look !== 'r-' + r.code) { V.look = 'r-' + r.code; P.draw(); } } });
-      const none = (t, small, ...more) => E('div', 'mp-none', { key: 'none' }, E('h2', '', t), p('mp-lead', small), more.length > 0 && E('div', 'mp-row', more)), off = st.at === 'off', busy = st.busy, ready = !off && st.at !== 'opening' && st.at !== 'idle';
-      P.act = busy || off ? null : { label: 'Quick join', off: st.quickOn === false, fn: () => told(o.quick()) };
+      const none = (t, small, ...more) => E('div', 'mp-none', { key: 'none' }, E('h2', '', t), p('mp-lead', small), more.length > 0 && E('div', 'mp-row', more)), off = st.at === 'off', busy = st.busy, ready = st.at === 'open';
+      if (ready || off || busy) { LIST.since = 0; LIST.bad = false; } else { LIST.since = LIST.since || now(); if (st.at === 'down' || listLate()) LIST.bad = true; }
+      const bad = LIST.bad, again = () => { LIST.since = 0; LIST.bad = false; o.leave(); o.look(); P.draw(); }; // (anew: an attempt under way may be one that gets no answer)
+      P.act = busy || off ? null : bad ? { label: 'Try again', fn: again } : { label: 'Quick join', off: st.quickOn === false, fn: () => told(o.quick()) };
       return [head('Open races'),
-        E('main', 'mp-main mp-open', { key: 'open' }, news && (news.maint || news.news) && p('mp-news', { key: 'news' }, news.maint || news.news), st.at === 'down' && p('mp-news', { key: 'down' }, st.text), st.error && p('mp-err', { key: 'err', role: 'alert' }, st.error),
+        E('main', 'mp-main mp-open', { key: 'open' }, news && (news.maint || news.news) && p('mp-news', { key: 'news' }, news.maint || news.news), st.error && p('mp-err', { key: 'err', role: 'alert' }, st.error),
           standing(), busy ? E('div', 'mp-none', { key: 'busy' }, E('h2', 'mp-wait', busy.text), p('mp-lead', busy.what === 'host' ? 'Your race is on the list in a moment.' : 'This takes a few seconds.'), E('div', 'mp-row', it(E('div', 'mp-btn', E('span', '', 'Cancel')), 'cancel', () => o.cancel(), { first: 1 })))
             : off ? none('Not available right now', st.text, btn('retry', 'Try again', () => o.look()), btn('priv', 'Host a private race', host), btn('back', 'Back', () => go('')))
               : [(st.total > 0 || any) && E('div', 'mp-filters', { key: 'filters' }, F.map(([k, n, A, w]) => A.length > 0 && it(E('div', 'mp-fl' + (f[k] ? ' on' : ''), E('small', '', n), E('b', '', f[k] ? w(f[k]) || 'Any' : 'Any')), 'f-' + k, () => { const i = A.indexOf(f[k]); o.filter({ [k]: i + 1 < A.length ? A[i + 1] : null }); }))),
-                !ready ? p('mp-lead mp-wait', { key: 'wait' }, 'Fetching the list.') : all.length ? E('div', 'mp-races', { key: 'races' }, all.map(row)) : st.total ? none('None of them fits', `There ${st.total === 1 ? 'is one open race' : `are ${st.total} open races`} with other settings.`, btn('all', 'Show all', () => o.filter({ mode: null, kind: null, laps: null, track: null, free: null }))) : none('Nobody has a race open', 'Open one yourself. It is on this list at once, and it starts by itself as soon as two players are ready.')]),
+                bad ? none('The list could not be fetched', 'Check your internet connection. The game keeps trying by itself.', it(E('div', 'mp-btn', E('span', '', 'Try again')), 'retry', again, { first: 1 }), btn('priv', 'Host a private race', host))
+                  : !ready ? p('mp-lead mp-wait', { key: 'wait' }, 'Fetching the list.') : all.length ? E('div', 'mp-races', { key: 'races' }, all.map(row)) : st.total ? none('None of them fits', `There ${st.total === 1 ? 'is one open race' : `are ${st.total} open races`} with other settings.`, btn('all', 'Show all', () => o.filter({ mode: null, kind: null, laps: null, track: null, free: null }))) : none('Nobody has a race open', 'Open one yourself. It is on this list at once, and it starts by itself as soon as two players are ready.')]),
         !off && E('aside', 'mp-side', { key: 'side' }, pick && !busy ? E('section', 'mp-what', { key: 'what' }, E('div', 'mp-trk', map(pick.track.id, 'hero'), E('div', 'mp-trk-t', E('h2', '', pick.track.name), (a => a && E('p', 'mp-trk-p', flag(a), E('span', '', [a.country, a.km ? a.km.toFixed(3) + ' km' : ''].filter(Boolean).join(', '))))(about(pick.track.id)))), E('dl', 'mp-facts', { key: 'facts' }, [['Host', pick.by], ['Handling', word('mode', pick.mode)], ['Cars', word('field', pick.field)]].map(([a, b]) => E('div', '', E('dt', '', a), E('dd', '', b)))), pick.note && p('mp-small mp-far', { key: 'far' }, pick.note)) : E('section', 'mp-what', { key: 'what' }),
-          E('div', 'mp-do', { key: 'do' }, p('mp-small', 'Strangers can be in these races. Everything runs over a relay, so nobody sees your internet address.'), !busy && [st.quickOn !== false && it(E('div', 'mp-go', { key: 'go' }, E('b', '', 'Quick join'), E('small', '', 'Finds a race for you')), 'go', () => told(o.quick()), { first: !all.length }), E('div', 'mp-row', { key: 'own' }, btn('own', 'Open your own race', hostOpen), btn('back', 'Back', () => go('')))]))];
+          E('div', 'mp-do', { key: 'do' }, p('mp-small', 'Strangers can be in these races. Everything runs over a relay, so nobody sees your internet address.'), !busy && [st.quickOn !== false && !bad && it(E('div', 'mp-go', { key: 'go' }, E('b', '', 'Quick join'), E('small', '', 'Finds a race for you')), 'go', () => told(o.quick()), { first: !all.length }), E('div', 'mp-row', { key: 'own' }, btn('own', 'Open your own race', hostOpen), btn('back', 'Back', () => go('')))]))];
     }
     // what stands against this player and does not keep them out: a line each, opened for the whole of it
     const kept = () => (M() ? M().mine() : []), shut = d => (d.kind === 'ban' || d.kind === 'hold') && (!d.until || d.until > Date.now());
@@ -530,7 +550,7 @@
       const fresh = name + V.tab !== view; view = name + V.tab; if (!fresh && root.classList.contains('still')) next.classList.add('still');
       if (!fresh && !Skin.still()) for (const e of root.querySelectorAll('[data-fly]')) F.set(e.dataset.fly, e.getBoundingClientRect());
       const typing = document.activeElement && root.contains(document.activeElement) ? document.activeElement : null;
-      patch(root, next); const list = name === 'open'; if (list !== looking && O()) { looking = list; setTimeout(() => (list ? O().look() : O().leave()), 0); }
+      patch(root, next); const list = name === 'open'; if (list !== looking && O()) { looking = list; setTimeout(() => watch(P, list), 0); }
       for (const i of root.querySelectorAll('input, textarea')) if (i !== typing && i.value !== (i.dataset.value || '')) i.value = i.dataset.value || '';
       // (what has moved goes there, it does not jump: a vote to another circuit, a player to another place)
       if (F.size) for (const e of root.querySelectorAll('[data-fly]')) { const a = F.get(e.dataset.fly); if (!a) continue; const b = e.getBoundingClientRect(), x = a.left - b.left, y = a.top - b.top; if (Math.abs(x) + Math.abs(y) > 6) e.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.16,1,.3,1)' }); }
@@ -552,7 +572,7 @@
     let soon = 0; const later = () => { if (!soon) soon = requestAnimationFrame(() => { soon = 0; draw(); }); };
     const off = Net.on(() => { if (live()) later(); else if (!el.isConnected && scr) off(); });
     // (the vote's seconds run between two messages too)
-    let padWas = false; const tick = setInterval(() => { if (looking && !live()) { looking = false; O().leave(); } if (live()) for (const e of root.querySelectorAll('[data-till]')) { const n = Math.max(0, Math.ceil((e.dataset.till - now()) / 1000)), t = String(n); if (e.textContent !== t) { e.textContent = t; e.classList.toggle('last', n <= 5); } } if (live() && padWas !== !!F1.Game.usingPad) { padWas = !!F1.Game.usingPad; draw(); } if (!el.isConnected) { if (scr && scr.el !== (UI.cur && UI.cur.el)) clearInterval(tick); return; } const s = live() && S(), R = s && NP && s.play && s.play.vote ? NP.room(s) : null, e = R && R.vote && root.querySelector('[data-left]'); if (e) { const t = String(Math.ceil(R.vote.ms / 1000)); if (e.textContent !== t) { e.textContent = t; e.classList.toggle('last', t <= 5); } } }, 200);
+    let padWas = false; const tick = setInterval(() => { if (looking && !live()) { looking = false; watch(P, false); } if (looking && !LIST.bad && listLate()) draw(); if (live()) for (const e of root.querySelectorAll('[data-till]')) { const n = Math.max(0, Math.ceil((e.dataset.till - now()) / 1000)), t = String(n); if (e.textContent !== t) { e.textContent = t; e.classList.toggle('last', n <= 5); } } if (live() && padWas !== !!F1.Game.usingPad) { padWas = !!F1.Game.usingPad; draw(); } if (!el.isConnected) { if (scr && scr.el !== (UI.cur && UI.cur.el)) clearInterval(tick); return; } const s = live() && S(), R = s && NP && s.play && s.play.vote ? NP.room(s) : null, e = R && R.vote && root.querySelector('[data-left]'); if (e) { const t = String(Math.ceil(R.vote.ms / 1000)); if (e.textContent !== t) { e.textContent = t; e.classList.toggle('last', t <= 5); } } }, 200);
 
     const isBox = e => e.tagName === 'INPUT' || e.tagName === 'TEXTAREA';
     // mouse and touch: one listener for all that can be chosen

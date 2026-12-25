@@ -138,7 +138,7 @@
   // (what is the same in every open race: a ghost for whoever stands still, and penalties for causing a collision on normal.
   // The host cannot change them, and a guest's game takes nothing else from a host)
   const FIX = { ghosts: 'on', collisions: 'normal' }, same = s => { for (const k in FIX) if ((Net.SETS[k] || []).includes(FIX[k])) s[k] = FIX[k]; return s; };
-  const allowed = k => { const A = Net.SETS[k] || []; return k === 'laps' ? A.filter(v => v <= P.laps) : k === 'mins' ? A.filter(v => v <= P.mins) : k === 'champ' ? [0] : k === 'kind' ? A.filter(v => KINDS.includes(v)) : A.includes(FIX[k]) ? [FIX[k]] : A; };
+  const allowed = k => { const A = Net.SETS[k] || []; return k === 'laps' ? A.filter(v => v <= P.laps) : k === 'mins' ? A.filter(v => v <= P.mins) : k === 'champ' || k === 'time' ? [0] : k === 'kind' ? A.filter(v => KINDS.includes(v)) : A.includes(FIX[k]) ? [FIX[k]] : A; };
   const fixed = k => allowed(k).length < 2;
   function limit(s) { const o = Object.assign({}, s); for (const k in Net.SETS) { const A = allowed(k); if (!A.includes(o[k])) { if (typeof o[k] === 'number' && o[k] > A[A.length - 1]) o[k] = A[A.length - 1]; else if (o[k] != null || FIX[k]) o[k] = A[0]; } } return o; }
   const luck = () => { const T = tracks().filter(t => F1.Tracks.isDefault ? F1.Tracks.isDefault(t.id) : true); return T.length ? T[some(1)[0] % T.length].id : ''; };
