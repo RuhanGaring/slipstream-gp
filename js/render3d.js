@@ -1184,6 +1184,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       G.__noUniShare = () => { for (const k in F1.R3S.U) delete F1.R3S.U[k].r3s; }; // debug: back to three's own uploads
     }
     if (F1.R3CarShade) F1.R3CarShade.init(renderer);
+    if (hasClip || POT) {
+      const isSky = m => m === skyMat || m === deckMat || m.name === 'BackgroundCubeMaterial';
+      F1.R3DrawOrder.init({ renderer, scene, isSky, farDepth: hasClip ? 0 : 1 });
+    }
     // the sun lights the scene; its shadow comes from the cascades (js/r3-shadow.js)
     sun = new THREE.DirectionalLight('#ffffff', 2.5);
     sun.castShadow = false;
@@ -1283,6 +1287,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     F1.R3Post.setQuality({ on: GFX.post, taa: !!GFX.taa, fxaa: !!GFX.fxaa, wheelBlur: GFX.wheelBlur !== false, lensRain: GFX.lensRain !== false, carShade: GFX.carShade, scale: GFX.scale, msaa: GFX.msaa, ssao: GFX.ssao, aoSamples: GFX.aoSamples || 10, aoK: GFX.aoStrength != null ? GFX.aoStrength : 0.85, bloom: GFX.bloom, bloomK: GFX.bloomK || 0.06, shafts: GFX.shafts, shaftK: GFX.shaftK != null ? GFX.shaftK : 0.45, motion: GFX.motion, shutter: GFX.shutter || 180, lens: GFX.lens, grain: GFX.grain !== false, tone: GFX.tone, agxK: GFX.agxContrast || 0, lensDist: GFX.lensDist !== false, flare: GFX.flare !== false, halation: GFX.halation !== false });
     if (!renderer) return;
     renderer.shadowMap.enabled = GFX.shadows !== 'off';
+    F1.R3DrawOrder.skyLast(!!GFX.lite);
     F1.R3S.setLite(!!GFX.lite); if (F1.Kit) F1.Kit.lodK = GFX.rock ? 0.16 : GFX.potato ? 0.2 : GFX.lite ? 0.27 : 1; if (F1.R3EzTree) F1.R3EzTree.setLite(!!GFX.lite);
     F1.R3Shadow.setQuality(GFX.shadows, { res: GFX.shadowRes, dist: GFX.shadowDist, soft: GFX.shadowSoft });
     renderer.shadowMap.needsUpdate = true;
@@ -3424,10 +3429,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const mesh = new THREE.Mesh(geo, m);
       mesh.receiveShadow = o.receive !== false; mesh.castShadow = !!o.cast;
       if (o.order) mesh.renderOrder = o.order;
-      // (the sea comes after the town and before the open ground and the hills: most of its sheet lies under the town, and drawn first
-      // all of that was worked out for nothing. After the ground as well was slower: that lies under the water and has the dearer shader.
-      // Where the sea stands at exactly the depth of a hull or a wall that one stays, as when it was drawn over the sea)
-      if (o.sea) { mesh.renderOrder = 3.5; mesh.onBeforeRender = (r, s, c, g, m) => { m.depthFunc = THREE.LessDepth; }; mesh.onAfterRender = (r, s, c, g, m) => { m.depthFunc = THREE.LessEqualDepth; }; }
+      if (o.sea) F1.R3DrawOrder.seaAfterTown(mesh);
       if (o.far) mesh.userData.far = o.far;
       root.add(mesh);
       return mesh;
