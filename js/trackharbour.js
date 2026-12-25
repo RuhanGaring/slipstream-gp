@@ -24,6 +24,9 @@
   const F1 = G.F1, U = F1.U;
   if (!F1.TrackGen3 || !F1.CircuitKit) return;
   const clamp = U.clamp, lerp = U.lerp, sm = U.smooth, RAD = Math.PI / 180;
+  // (flat ground for the circuit's builder. Made here, not beside the circuit: its entry in the list of circuits stays for the whole
+  // session, and a function made in there kept the lap and its town in memory with it: tools/lettest.js)
+  const FLAT = () => () => 0;
   const dir = a => [Math.cos(a * RAD), Math.sin(a * RAD)];
   const go = (p, a, l) => { const d = dir(a); return [p[0] + d[0] * l, p[1] + d[1] * l]; };
   const head = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]) / RAD;
@@ -482,7 +485,7 @@
     const first = F.D.v[0][3]; for (const c of C) { const w = c.name === first ? 12.6 : wOf(c), l = ((c.out - c.in + 1) % 1) * lap.L, e = Math.min(8, l / 4) / lap.L; widths.push([(c.in + e) % 1, w], [(c.out - e + 1) % 1, w]); }
     widths.sort((a, b) => a[0] - b[0]);
     const def = {
-      id: 'gen2-city-' + seed, gen2: true, seed: seed % 100000 + 101, gen: seed, style: 'street', style2: 'city', name: 'Harbour', width: 10, look: 'lucerne', pts: lap.pts, smooth: 2, Hof: () => () => 0, terrain: { amp: 0, wl: 1000, bank: 0.015 }, widths, crowd: 'big',
+      id: 'gen2-city-' + seed, gen2: true, seed: seed % 100000 + 101, gen: seed, style: 'street', style2: 'city', name: 'Harbour', width: 10, look: 'lucerne', pts: lap.pts, smooth: 2, Hof: FLAT, terrain: { amp: 0, wl: 1000, bank: 0.015 }, widths, crowd: 'big',
       pit: { side: 1, entry: -200, exit: Math.round(clamp(start - 4, 112, 150)), offset: 15, lane: 9, ease: 1, bIn: 62, bOut: 62 },
     };
     // (the pits stand on the land's side of the start straight, or on the block behind the quay)

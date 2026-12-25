@@ -4,6 +4,7 @@
 // on a town without one the plain strip of js/render3d.js (buildTownG). old: that strip on every town, to see the test find
 // something (Cap Sirenne's first bend). It does not look at the rest of a town's ground.
 process.env.GEN2 = '1';
+try { require('os').setPriority(10); } catch (e) {} // (below normal: it runs beside the game and other work)
 const fs = require('fs'), path = require('path'), vm = require('vm'), J = f => path.join(__dirname, '..', 'js', f);
 const ctx2d = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => ({})), set: (t, k, v) => { t[k] = v; return true; } });
 globalThis.window = globalThis; globalThis.self = globalThis;

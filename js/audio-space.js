@@ -43,8 +43,11 @@
   // per track sample: street (buildings close on both sides), semi (something big on one side),
   // forest (trees close by), and on each side (0 left, 1 right) the nearest hard face's distance
   // and height, for the slap echo
+  // (which scenery a lap's map was made from is kept beside it, and weakly. The laps stay for the whole session, js/race.js, and the
+  // scenery in the map kept every circuit ever driven in memory with them, all its buildings and its race too: 170 MB each)
+  const madeFrom = new WeakMap();
   function build(tr, W) {
-    if (tr.acoustic && tr.acoustic.W === W) return tr.acoustic;
+    if (tr.acoustic && madeFrom.get(W) === tr.acoustic) return tr.acoustic;
     const { cells, trees } = grid(W), tg = treeGrid(trees), N = tr.N;
     const step = Math.max(1, Math.round(8 / tr.ds)), P = Math.ceil(N / step);
     const pS = new Float32Array(P), pM = new Float32Array(P), pF = new Float32Array(P), pD = [new Float32Array(P), new Float32Array(P)], pH = [new Float32Array(P), new Float32Array(P)];
@@ -81,7 +84,7 @@
       for (let s = 0; s < 2; s++) { pD[s][q] = slapD[s] < 1e9 ? slapD[s] : 0; pH[s][q] = slapH[s]; }
     }
     // spread over the samples, smoothed along the road (about 40 m), so the room changes gradually
-    const out = { W, street: new Float32Array(N), semi: new Float32Array(N), forest: new Float32Array(N), slapD: [new Float32Array(N), new Float32Array(N)], slapH: [new Float32Array(N), new Float32Array(N)] };
+    const out = { street: new Float32Array(N), semi: new Float32Array(N), forest: new Float32Array(N), slapD: [new Float32Array(N), new Float32Array(N)], slapH: [new Float32Array(N), new Float32Array(N)] };
     const sm = (src, dst, w) => {
       for (let i = 0; i < N; i++) {
         let acc = 0, n = 0;
@@ -106,7 +109,7 @@
     for (let s = 0; s < 2; s++) for (let i = 0; i < N; i++) { const q = Math.round(i / step) % P; out.slapD[s][i] = pD[s][q]; out.slapH[s][i] = pH[s][q]; }
     out.raw = raw;
     if (T) for (let q = 0; q <= T.i1 - T.i0; q++) { const i = ((T.i0 + q) % N + N) % N; for (let sd = 0; sd < 2; sd++) { out.slapD[sd][i] = tr.barr[sd][i] + 0.4; out.slapH[sd][i] = 6.4; } }
-    tr.acoustic = out;
+    tr.acoustic = out; madeFrom.set(W, out);
     return out;
   }
 
