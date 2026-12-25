@@ -3150,8 +3150,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     for (const m of mats) { texturesOf(m, texs); m.dispose(); }
     if (b.turf && b.turf.tex) { texs.add(b.turf.tex); if (b.turf.dead) texs.add(b.turf.dead.tex); } // (held by a shared shader uniform, not by a material)
     // (a picture whose pixels are dropped once it is on the GPU, a car's or the trees', serves every circuit and could never be sent up
-    // again: freeCar leaves it alone for the same reason)
-    for (const t of texs) if (!t.isRenderTargetTexture && !state.keepTex.has(t) && !(t.image && typeof t.image.close === 'function')) t.dispose();
+    // again: freeCar leaves it alone for the same reason. Nor its compressed copy, js/bc7.js: that one reads its bytes back from
+    // the browser's own store, and where they could not be kept there, a full disk or a private window, the trees of the next circuit were gone)
+    for (const t of texs) if (!t.isRenderTargetTexture && !state.keepTex.has(t) && !t.userData.bc7 && !(t.image && typeof t.image.close === 'function')) t.dispose();
   }
   // ---------- a circuit built in steps ----------
   // A circuit's world is built by generators (function*): each yield is a place where the building

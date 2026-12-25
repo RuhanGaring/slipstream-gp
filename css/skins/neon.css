@@ -624,6 +624,7 @@ body.compact :where(#screens) .g2 .gx-rows .opt .pips { left: 2.75rem; right: 2.
 #scr-themes .th-card.busy .th-pic::after { background: var(--go); transform: scaleX(var(--p, 0)); transform-origin: left; transition: transform .2s linear; }
 #scr-themes .ac.back { position: absolute; left: 0; bottom: -4.25rem; width: 9.5rem; height: 3rem; }
 #scr-themes .ac.back .tf { --cut: .75rem; }
+#scr-themes .foot { pointer-events: none; } /* (its empty part lies over the button) */
 #scr-themes .ac.back .tn { font-size: 1.125rem; }
 
 body.compact #scr-themes .menu-wrap { position: static; max-width: none; padding: calc(var(--top) + .5rem) var(--side) calc(var(--bar) + 1rem); }
@@ -654,3 +655,30 @@ body.compact #scr-themes .ac.back { display: none; }
   body.compact #scr-themes .th-row { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   body.compact #scr-themes .th-n { height: 2.75rem; }
 }
+/* (a trophy won stands under it all: the lines above it move together, so that it stays over the tiles) */
+@media (max-height: 863px) { body:not(.compact) :where(#screens) .fin .say:has(.won) .say-l li { padding: .15rem 0; } body:not(.compact) :where(#screens) .fin .say:has(.won) .pod3 li { height: 1.875rem; } }
+/* (the controls: three lists as wide as their words need, all rows in view; in a narrow window the pad's list stands under the keyboard's) */
+body:not(.compact) #scr-controls .say { width: calc(35vw - var(--side)); } body:not(.compact) #scr-controls .rows.rd { left: 36vw; grid-template-columns: auto auto auto; justify-content: space-between; gap: 0 1.5rem; } body:not(.compact) #scr-controls .ctl { font-stretch: 84%; gap: .75rem; }
+@media (max-aspect-ratio: 3/2) { body:not(.compact) #scr-controls .rows.rd:not(:has(section:nth-child(4))) { grid-template-columns: 1.1fr 1fr; grid-template-rows: auto 1fr; } body:not(.compact) #scr-controls .rd:not(:has(section:nth-child(4))) section:nth-child(2) { grid-column: 2; grid-row: 1 / span 2; } body:not(.compact) #scr-controls .rd:has(section:nth-child(4)) { grid-template-columns: 1fr 1fr; gap: 1rem 1.5rem; } }
+@media (max-height: 863px) { body:not(.compact) #scr-controls .ctl { height: 2.125rem; } }
+/* (the tables after a race: the points are the last column, so it is the space between the columns that gives way, then the stops and the grid) */
+@media (max-width: 1700px) { body:not(.compact) :is(#scr-standings, #scr-results, #scr-quali) .res :is(th, td) { padding: 0 .5rem; } }
+@media (max-width: 1000px) { body:not(.compact) #scr-standings .res .c-poles { display: none; } }
+@media (max-width: 1100px) { body:not(.compact) #scr-results .res :is(.c-stops, .c-grid) { display: none; } body:not(.compact) #scr-results .res td:not(.pos) { font-stretch: 86%; } }
+/* (the car setup's figures: name and value side by side need narrower letters below about 1400 px) */
+@media (max-width: 1400px) { body:not(.compact) :where(#screens) .cs-panel .wk-grid { gap: 0 1.5rem; } body:not(.compact) :where(#screens) .cs-panel .wk-grid > div { font-stretch: 78%; } }
+/* (the longest names, Brightwater and Lone Star Motor Course, whole on the team's card and in the calendar) */
+body:not(.compact) :where(#screens) .nt.team .tn { font-stretch: 82%; }
+@media (max-width: 1500px) { body:not(.compact) :where(#screens) .bd-cal ol { column-gap: 1.25rem; } body:not(.compact) :where(#screens) .bd-cal li { gap: .625rem; } body:not(.compact) :where(#screens) .bd-cal li b { font-stretch: 70%; } }
+@media (max-width: 1000px) { body:not(.compact) :where(#screens) .nt.team .tn { font-stretch: 74%; } body:not(.compact) :where(#screens) .nt.team .tf { padding-inline: .5rem; } body:not(.compact) :where(#screens) .bd-cal ol { column-gap: .75rem; } body:not(.compact) :where(#screens) .bd-cal li { gap: .375rem; } body:not(.compact) :where(#screens) .bd-cal li b { font-stretch: 62%; font-size: max(1.0625rem, 12px); } body:not(.compact) :where(#screens) .bd-h b { font-stretch: 84%; } }
+/* narrow windows: the letters stop shrinking at 12 px, so the generator's row and the wide theme card need room of their own */
+@media (max-width: 1100px) {
+  body:not(.compact) #scr-gen.g2 .ac .tf > .ic { display: none; } body:not(.compact) #scr-gen.g2 .ac .tn { font-stretch: 80%; } body:not(.compact) #scr-gen.g2 .gx-go { flex-basis: 10rem; }
+  body:not(.compact) :where(#screens) .g2 .pl .tn b { font-stretch: 76%; }
+  body:not(.compact) :where(#screens) #scr-gen .foot { bottom: .75rem; height: auto; flex-wrap: wrap; gap: .25rem 1.25rem; white-space: nowrap; }
+  body:not(.compact) #scr-themes .match .th-n { font-stretch: 76%; }
+  body:not(.compact) :where(#screens) .cats .nt .tn { font-stretch: 72%; }
+  body:not(.compact) #scr-main .nt .tn { font-stretch: 78%; }
+  body:not(.compact) :where(#screens) .cs-panel .wk-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 1.5rem; } body:not(.compact) :where(#screens) .cs-panel .wk-grid > div { height: auto; padding: .3rem 0; flex-direction: column; align-items: flex-start; line-height: 1.25; }
+}
+@media (max-width: 1000px) { body:not(.compact) #scr-themes .match.use .th-st { display: none; } } /* (the tick says it) */

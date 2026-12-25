@@ -494,7 +494,7 @@
       return w[0] > w[1] ? `You lead ${w[0]} to ${w[1]}` : w[1] > w[0] ? `They lead ${w[1]} to ${w[0]}` : `Level at ${w[0]} each`;
     },
     // the awards and the points on the race's results, as soon as the host has said them: js/netui.js puts them in
-    results(ses) { const g = F1.Game, u = F1.UI, L = u && u.UI && u.UI.last, n = L && L.opts && L.opts.race && L.opts.race.net; if (n && !n.told && g.state === 'results' && g.net === ses.race && of(ses).after && L.id === 'results') u.go('results', L.opts); },
+    results(ses) { const g = F1.Game, u = NP.page, L = u && u.UI.last, n = L && L.opts && L.opts.race && L.opts.race.net; if (n && !n.told && g.state === 'results' && g.net === ses.race && of(ses).after && L.id === 'results') u.go('results', L.opts); },
     mine: ses => { const V = of(ses).vote; return !V ? null : ses.host ? (V.got.has(0) ? V.got.get(0) : null) : V.mine; },
     // (on the results: how long until the lobby comes by itself)
     leaving(sec) { for (const e of document.querySelectorAll('#scr-results .res-actions *')) if (!e.firstElementChild && /^BACK TO THE LOBBY/.test(e.textContent)) { const t = `BACK TO THE LOBBY (${sec})`; if (e.textContent !== t) e.textContent = t; return; } },
@@ -526,9 +526,9 @@
   const rematch = ses => { of(ses).again = true; if (F1.Game.net) F1.Game.net.lobby(); };
   // the rules for the screen (js/netset.js rows), without the values that cannot be chosen now: fixed by a championship, or not in an open race
   const rulesOf = ses => F1.NetSet.rows(ses.set).map(r => {
-    const open = ses.pub && F1.NetOpen ? F1.NetOpen.allowed(r.key) : null, stuck = ui.fixed(ses, r.key), V = r.vals.filter(v => v === r.value || !stuck && (!open || open.includes(v)));
+    const open = ses.pub && NP.open ? NP.open.allowed(r.key) : null, stuck = ui.fixed(ses, r.key), V = r.vals.filter(v => v === r.value || !stuck && (!open || open.includes(v)));
     return Object.assign(r, { vals: V, words: V.map(v => F1.NetSet.word(r.key, v)) });
   });
-  const NP = F1.NetPlay = { quali, show(v) { NP.view = v; }, rules: rulesOf, differs: ses => F1.NetSame.oddOf(ses), kit: (p, mode) => F1.NetSame.kitOf(p.kit | 0, mode), view: null, open: null, useOpen(o) { NP.open = o; }, KINDS, room, said, saidLog, muted, mute, vote, wins: n => { const w = wins(n); return w[0] + w[1] ? w.slice(0, 2) : null; }, fixed: (ses, k) => ui.fixed(ses, k), changed: altered, onkey, onpad, choose, SAY, say, again, resume, saved, kept, comeback, loaded, share, endChamp, side, sideOf: (ses, car) => { const S = of(ses).sides; return S && S[car] >= 0 ? S[car] : -1; }, clock, standing, P, of, cast, open, decide, overrule, rematch, tick, ui, FROM_GUEST, FROM_HOST };
+  const NP = F1.NetPlay = { quali, show(v) { NP.view = v; }, rules: rulesOf, differs: ses => F1.NetSame.oddOf(ses), kit: (p, mode) => F1.NetSame.kitOf(p.kit | 0, mode), view: null, open: null, useOpen(o) { NP.open = o; }, page: null, usePage(p) { NP.page = p; }, KINDS, room, said, saidLog, muted, mute, vote, wins: n => { const w = wins(n); return w[0] + w[1] ? w.slice(0, 2) : null; }, fixed: (ses, k) => ui.fixed(ses, k), changed: altered, onkey, onpad, choose, SAY, say, again, resume, saved, kept, comeback, loaded, share, endChamp, side, sideOf: (ses, car) => { const S = of(ses).sides; return S && S[car] >= 0 ? S[car] : -1; }, clock, standing, P, of, cast, open, decide, overrule, rematch, tick, ui, FROM_GUEST, FROM_HOST };
   void U;
 })(typeof window !== 'undefined' ? window : globalThis);

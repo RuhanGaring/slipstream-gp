@@ -43,7 +43,7 @@
   S.drop = () => { if (!held) return; const h = held; held = null; mark(null); put(h.id, h.own); };
 
   // ---------- in the room (ses: js/net.js) ----------
-  const PIECE = 12000, wait = ms => new Promise(ok => setTimeout(ok, ms));
+  const PIECE = 12000, wait = F1.U.wait; // (runs on in a hidden page)
   // the host tells with the circuit which line its drivers have: '' not known yet (they are learning), '-' none of their own
   S.known = ses => { const T = ses.track; if (!ses.host || !T) return; const v = P.sumOf(learned(T.id)); if (T.line !== v) { T.line = v; ses.tell(); } };
   // and gives it to whoever asks, three times for a circuit at most

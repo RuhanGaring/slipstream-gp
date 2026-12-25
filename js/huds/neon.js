@@ -190,7 +190,7 @@
     },
     message(o) {
       if (/^SAFETY CAR DEPLOYED/i.test(o.text)) return; // (the flag at the top already says it, for as long as it lasts)
-      const d = h('div', o.kind, `<b>${o.own(tidy(o.text))}</b>${o.sub ? `<span>${tidy(o.sub)}</span>` : ''}`), m = N.e.msgs;
+      const d = h('div', o.kind, `<b>${o.own(tidy(o.text))}</b>${o.sub ? `<span>${o.own(tidy(o.sub))}</span>` : ''}`), m = N.e.msgs;
       m.appendChild(d); while (m.children.length > 3) m.firstChild.remove();
       later(() => { d.classList.add('out'); later(() => d.remove(), 160); }, o.dur * 1000);
     },
