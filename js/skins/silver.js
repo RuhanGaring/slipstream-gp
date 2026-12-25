@@ -578,8 +578,10 @@
           const eye = q('.t-eye'), st = $(e, '.t-stats'), log = $(e, '.t-log'), nx = $(e, '.t-next');
           info.set(it, (q('.t-text') ? `<p>${eye === 'CONTINUE' ? '<b>Continue.</b> ' : ''}${q('.t-text')}</p>` : '') + (st ? facts(cells(st)) : '') + (log ? log.outerHTML : '') + (nx ? `<p>${$(nx, 'span').textContent}: <b>${$(nx, 'b').textContent}</b>. ${nx.lastChild.textContent}</p>` : ''));
           e.className = 'word'; e.innerHTML = `<span>${q('.t-title')}</span>`;
-        } else if (e.classList.contains('bd-day')) info.set(it, `<p>${q('.bd-text')}</p>` + facts(cells($(e, '.bd-stats'))));
-        else if (e.classList.contains('ctile')) info.set(it, `<p><b>${q('.c-nm')}.</b> ${it.id === 'trk-gen' ? 'A new layout from any seed.' : /\d:\d/.test(q('.c-sub')) ? 'Your best lap ' + q('.c-sub') + '.' : 'No lap time yet.'} Straight to team select.</p>`);
+        } else if (e.classList.contains('bd-day')) {
+          info.set(it, `<p>${q('.bd-text')}</p>` + facts(cells($(e, '.bd-stats'))));
+          const t = $(e, '.bd-title'), n = t.textContent.length; t.classList.toggle('long', n > 14); t.classList.toggle('longer', n > 18); // (the name whole on the plate)
+        } else if (e.classList.contains('ctile')) info.set(it, `<p><b>${q('.c-nm')}.</b> ${it.id === 'trk-gen' ? 'A new layout from any seed.' : /\d:\d/.test(q('.c-sub')) ? 'Your best lap ' + q('.c-sub') + '.' : 'No lap time yet.'} Straight to team select.</p>`);
       });
       $$(el, '.c-nm').forEach(short);
       every(scr, it => { const d = $(T.panes[it.tab], '.desc'); if (d) d.innerHTML = info.get(it) || ''; });
