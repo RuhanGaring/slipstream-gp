@@ -1792,6 +1792,12 @@
   // (the download under way: { id, p } and the last one that failed: { id, why }. They outlive the screen)
   let thBusy = null, thBad = null, thShow = null;
   const TH_WHY = { net: ['No connection', 'It could not be downloaded. Check the connection and try again'], old: ['Restart needed', 'The game has been updated. Reload the page, then pick it again'] };
+  // What goes wrong on the way, the browser's store refusing for one, is told like a lost connection: the card used to
+  // stay on "Downloading" for good, and could not be picked again
+  function brokeOff(e) {
+    console.error('theme:', e);
+    return 'net';
+  }
   S.themes = o => {
     const el = h('div'), wrap = h('div', 'menu-wrap stage');
     wrap.innerHTML = '<div class="crumbs">OPTIONS  /  DISPLAY</div><div class="h1">THEMES</div>';
@@ -1844,13 +1850,7 @@
         if (thBusy === me && thShow) thShow();
       };
       const mayChange = () => !UI.cur || UI.cur.id !== 'loading';
-      // (what goes wrong on the way, the browser's store refusing for one, is told like a lost connection: the card used to
-      // stay on "Downloading" for good, and could not be picked again)
-      const failed = e => {
-        console.error('theme ' + c.id + ':', e);
-        return 'net';
-      };
-      const r = await Skin.fetchAnd(c.id, onP, mayChange).catch(failed);
+      const r = await Skin.fetchAnd(c.id, onP, mayChange).catch(brokeOff);
       if (thBusy === me) thBusy = null;
       if (TH_WHY[r]) thBad = { id: c.id, why: r };
       if (thShow) thShow();
