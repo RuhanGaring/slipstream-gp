@@ -57,7 +57,7 @@
     // the marshals' yellows (race.flags, js/race.js flagStep): through a waved zone the car lifts to yellowZK of
     // its pace, to yellowDK under a double yellow (the car is on the road: be ready to stop), and does not pass
     // or defend; following another car there it holds a gap of yellowGap metres rather than closing on it
-    yellowZK: 0.95, yellowDK: 0.8, yellowGap: 10,
+    yellowZK: 0.95, yellowDK: 0.8, yellowGap: 10, yelSlow: 16.7,
     // out of the pits: the share of the tyres' grip speed he takes the first bend at, and how hard he brakes for it (exitV)
     // behind the safety car: the share of his racing speed a driver uses
     scEase: 0.9,
@@ -1775,10 +1775,23 @@
     if (b.yZone) vt *= b.yZone.dbl ? P.yellowDK : P.yellowZK;
     else if (b.yellow != null && b.yellow < 150) vt *= P.yellowK;
     const vtP = vt; // (this driver's own pace: what the road ahead is judged by. What other cars ask for from here on is about now)
-    // no passing under a yellow or before the restart line: behind a car that is racing, hold station
-    // (v up to the car ahead's speed plus what a gentle 6 m/s^2 closes over the gap beyond yellowGap)
-    if (b.noPass && b.ahead && !hazard(b, b.ahead) && !yieldsTo(race, b.ahead, car) && b.gapAhead < 60 && Math.abs(b.ahead.loc.d - car.loc.d) < 4)
-      vt = Math.min(vt, b.ahead.speed + Math.sqrt(2 * 6 * Math.max(0, b.gapAhead - P.yellowGap)));
+    // no passing under a yellow or before the restart line: he stays behind every car ahead that is racing, wherever it is across the
+    // road. (It used to be the one in his own tracks only: going round a stopped car they spread over 10 m, and he drove by the
+    // others.) By easing off, not by standing on the brakes: if he would run into one, the rule for the car ahead below brakes. A
+    // car that crawls, or does under half his speed, may be passed: nobody queues behind a car in trouble
+    if (b.noPass) {
+      let cap = 1e9; const len = car.spec.len;
+      for (let k = 0; k < b.near.length; k++) {
+        const o = b.near[k], g = b.nds[k];
+        if (g <= 0 || g > 60 || o.inPit || o.speed < Math.max(P.yelSlow, 0.5 * v) || hazard(b, o) || yieldsTo(race, o, car)) continue;
+        // (level with it, he is the one behind by the nose and drops in, if nobody is where he drops to)
+        let drop = g < len + 1;
+        for (let q = 0; q < b.near.length && drop; q++) { const h = -b.nds[q]; if (h > 0 && h < 2 * len + 3 - g && Math.abs(b.near[q].loc.d - car.loc.d) < 2.4) drop = false; }
+        // (ahead: up to its speed and what a gentle 3 m/s^2 closes over the gap beyond yellowGap)
+        cap = Math.min(cap, o.speed + (drop ? -1.5 : Math.sqrt(2 * 3 * Math.max(0, g - P.yellowGap))));
+      }
+      if (cap < vt) vt = Math.max(cap, Math.min(vt, v - 1.5));
+    }
     // (in behind a car it is level with: ease off until it is past)
     if (b.way === 1 && b.target && relS(tr, car, b.target) < car.spec.len + 1) vt = Math.min(vt, Math.max(b.target.speed - 1.5, P.giveMin * vtP));
     // running out of road on the exit: lift
