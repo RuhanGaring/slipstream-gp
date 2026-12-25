@@ -568,6 +568,11 @@
     }
     t.style.fontSize = s.toFixed(3) + 'rem';
   }
+  // a circuit's title changes: fit it again. The fitting writes into the title itself (its measuring span), and those changes must not count: while a font still loads no size is kept, so it called itself for ever and the page froze
+  function follow(f, name, map) {
+    const eye = new MutationObserver(() => { f(); eye.takeRecords(); }); eye.observe(name, { childList: true, characterData: true, subtree: true }); eye.observe(map, { attributes: true, attributeFilter: ['class'] });
+    if (doc.fonts && doc.fonts.status !== 'loaded') doc.fonts.ready.then(() => { if (name.isConnected) f(); });
+  }
   const sayHTML = o => `<h1 class="say-t">${o.title}</h1>${o.text ? `<p class="say-x">${o.text}</p>` : ''}${o.facts && o.facts.length ? facts(o.facts) : ''}${o.more || ''}`;
   function say(host, o) { let e = q(host, ':scope > .say'); if (!e) { e = h('div', 'say'); host.prepend(e); } e.innerHTML = sayHTML(o); const t = q(e, '.say-t'); if (t.isConnected) fit(t, o.max, o.lines); else G.requestAnimationFrame(() => fit(t, o.max, o.lines)); return e; }
   function cap(host, id, text) {
@@ -1203,7 +1208,7 @@
       const busy = map.classList.contains('busy'); el.classList.toggle('busy', busy);
       if (busy) night(0.45); else if (flow.track) { night(0); show(flow.track); }
     };
-    new MutationObserver(seen).observe(name, { childList: true, characterData: true, subtree: true }); new MutationObserver(seen).observe(map, { attributes: true, attributeFilter: ['class'] });
+    follow(seen, name, map);
     G.requestAnimationFrame(seen);
     scr.nav = 'spatial';
     const old = scr.onKey, seed = by('gx-seed');
@@ -1408,7 +1413,7 @@
     const calm = () => { plainly(aiS, nice); plainly(sub, words); qa(stats, 'b').forEach(b => { const m = /^([\d.]+) ?(km|m)$/i.exec(b.textContent); if (m && !b.children.length) b.innerHTML = `${m[1]}<small>${m[2].toLowerCase()}</small>`; }); };
     calm(); [aiS, sub, stats].forEach(e => new MutationObserver(calm).observe(e, { childList: true, characterData: true, subtree: true }));
     const look = () => { fit(name, details ? 3.5 : 4.5, details ? 1 : 2); const busy = map.classList.contains('busy'); el.classList.toggle('making', busy); if (busy) night(0.45); else if (flow.track) { night(0); show(flow.track); } };
-    new MutationObserver(look).observe(name, { childList: true, characterData: true, subtree: true }); new MutationObserver(look).observe(map, { attributes: true, attributeFilter: ['class'] }); G.requestAnimationFrame(look);
+    follow(look, name, map); G.requestAnimationFrame(look);
     scr.nav = 'spatial';
     const old = scr.onKey, seed = items.find(i => i.step);
     // (the seed closes as soon as one goes up or down from it)
