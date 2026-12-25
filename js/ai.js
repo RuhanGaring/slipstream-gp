@@ -97,6 +97,23 @@
     return vt;
   }
 
+  // drive to the conditions: tyre temperature / wear and dirty air cost grip (beyond what the
+  // plan already allows for, see above)
+  function gripToday(race, car, leadIdx, vt, kl, vtA) {
+    const b = car.brain, tr = race.track;
+    if (tr.brk[leadIdx] || kl > 1 / 500) {
+      const gf = (car.grip == null ? 0.972 : car.grip) / 0.972 / (b.profK || 1) * (1 - (1 - car.dfMul) * P.dirtyK);
+      // (the plan was coached on mediums: softer tyres in good shape have a little more in them)
+      vt *= Math.sqrt(Math.min(gf, 1.03));
+      if (car.wetness > 0.05) vt *= 1 - (P.wetMargin + (tr.def && tr.def.big === 'bay' ? P.wetBay : 0)) * Math.min(1, car.wetness * 1.2); // a careful margin on a slippery road (and more between the marina city's tight walls)
+    }
+    // (a bend taken flat out asks little of the tyres: what cold tyres or traffic take away does not matter there. These
+    // shares used to come in whole wherever the road bent tighter than 500 m, so on cold tyres a car alone at 290 km/h
+    // on a straight with a kink in it stabbed its brakes)
+    if (!tr.brk[leadIdx] && kl > 1 / 500 && !(car.wetness > 0.05)) { const w = U.clamp((loadAt(b.prof, leadIdx) - 0.35) / 0.3, 0, 1); if (w < 1) vt = vtA * Math.pow(vt / vtA, w); }
+    return vt;
+  }
+
   function drive(race, car, dt) {
     const b = car.brain, tr = race.track;
     car.ctl.steer = 0;
@@ -157,18 +174,7 @@
     const lap1 = b.style && race.time - race.startTime < P.lap1T;
     if (lap1 && (tr.brk[leadIdx] || kl > 1 / 500)) vt *= P.lap1K;
     vt = wearAndFuel(race, car, leadIdx, vt, kl);
-    // drive to the conditions: tyre temperature / wear and dirty air cost grip (beyond what the
-    // plan already allows for, see above)
-    if (tr.brk[leadIdx] || kl > 1 / 500) {
-      const gf = (car.grip == null ? 0.972 : car.grip) / 0.972 / (b.profK || 1) * (1 - (1 - car.dfMul) * P.dirtyK);
-      // (the plan was coached on mediums: softer tyres in good shape have a little more in them)
-      vt *= Math.sqrt(Math.min(gf, 1.03));
-      if (car.wetness > 0.05) vt *= 1 - (P.wetMargin + (tr.def && tr.def.big === 'bay' ? P.wetBay : 0)) * Math.min(1, car.wetness * 1.2); // a careful margin on a slippery road (and more between the marina city's tight walls)
-    }
-    // (a bend taken flat out asks little of the tyres: what cold tyres or traffic take away does not matter there. These
-    // shares used to come in whole wherever the road bent tighter than 500 m, so on cold tyres a car alone at 290 km/h
-    // on a straight with a kink in it stabbed its brakes)
-    if (!tr.brk[leadIdx] && kl > 1 / 500 && !(car.wetness > 0.05)) { const w = U.clamp((loadAt(b.prof, leadIdx) - 0.35) / 0.3, 0, 1); if (w < 1) vt = vtA * Math.pow(vt / vtA, w); }
+    vt = gripToday(race, car, leadIdx, vt, kl, vtA);
     b.kNow = vt / Math.max(1, b.prof[leadIdx]); // (this driver's share of the plan just now: what the car behind reckons with, see follow)
     if (tr.brk[leadIdx] || kl > 1 / 500) b.kCor = U.clamp(b.kNow / ownK / Math.sqrt(1 - (1 - car.dfMul) * P.dirtyK), 0.8, 1.02); // (and in the corners, off the line or on it: see weigh)
     // a local yellow: a car stopped, spun or crawling on the road ahead; lift through the zone
