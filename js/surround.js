@@ -77,7 +77,7 @@
     });
     return m;
   }
-  const inside = (Q, x, y) => { let c = false; for (let i = 0, j = Q.length - 1; i < Q.length; j = i++) if ((Q[i][1] > y) !== (Q[j][1] > y) && x < (Q[j][0] - Q[i][0]) * (y - Q[i][1]) / (Q[j][1] - Q[i][1]) + Q[i][0]) c = !c; return c; };
+  const inside = U.inside;
   const at = (tr, side, i, d) => { const sg = side ? 1 : -1, k = mod(i, tr.N); return [tr.x[k] + tr.nx[k] * sg * d, tr.y[k] + tr.ny[k] * sg * d]; };
 
   // ---------- 1. the zones ----------

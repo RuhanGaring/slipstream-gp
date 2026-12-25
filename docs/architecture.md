@@ -41,7 +41,8 @@ kept so that saved circuits come out exactly the same. Do not tidy, fix or share
 4. **Picture.** `blendPoses` puts each car where it is between two steps, `R3.render` draws, `restorePoses` puts the true
    positions back. Nothing may change a car between those two calls.
 
-`Game.state` says what the frame is about: `menu`, `loading`, `race`, `rewind` (a flashback), `replay`.
+`Game.state` says what the frame is about: `menu`, `loading`, `race`, `rewind` (a flashback), `replay`, `results`.
+Only `setState` in `game.js` writes it.
 
 ## Threads
 

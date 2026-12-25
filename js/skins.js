@@ -168,7 +168,7 @@
       reduced: still(), live3d: !!(F1.R3Show && doc.body.classList.contains('three')), pad: !!(F1.Game && F1.Game.usingPad), go: F1.UI && F1.UI.go, h, icon, car, esc };
   }
   const h = (tag, cls, html) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
-  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const esc = s => F1.U.esc(s); // (js/util.js is loaded after this file)
   const mq = G.matchMedia ? G.matchMedia('(prefers-reduced-motion: reduce)') : null;
   const still = () => !!(mq && mq.matches);
   // a screen js/ui.js has just built, before it is shown and before its items get their handlers

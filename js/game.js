@@ -41,6 +41,8 @@
       damage: oneOf(true, false, 'full', 'limited', 'off'), damageArcade: oneOf('full', 'off'), lineSim: oneOf('full', 'brake', 'off'), lineArcade: oneOf('full', 'brake', 'off'), wkFmt: oneOf('full', 'quali'), chFmt: oneOf('race', 'quali', 'full'), flashbacks: v => v === 'inf' || num(0, 99)(v), cloudLv: num(0, 1), rainLv: num(0, 1), tod: v => v === 'track' || num(0, 24)(v) }),
     champ: null, paused: false, hudOn: true,
   };
+  // The only place where the state changes (docs/architecture.md): a breakpoint here shows who left the game in the wrong one.
+  const setState = s => { Game.state = s; };
   if (Game.settings.wheel) for (const k of ['profiles', 'force', 'seen']) if (!isObj(Game.settings.wheel[k])) Game.settings.wheel[k] = {};
   // graphics presets for the 3D renderer (see Settings > Graphics)
   // (a computer starts the low presets at the screen's own resolution and the dynamic resolution below takes off only what
@@ -1584,7 +1586,7 @@
     if (!race || !sessionOf(race) || Game.state !== 'race') return;
     if (mouse.on) setMouseSteer(false, true);
     if (F1.Viewer) F1.Viewer.stop();
-    Game.state = 'results'; Game.paused = false;
+    setState('results'); Game.paused = false;
     Audio.stopRace();
     setBlur(false);
     document.getElementById('hud').classList.add('off');
@@ -1728,7 +1730,7 @@
     // behind it, and its numbers, map and scene follow.
     const showLoading = () => {
       if (gone()) return;
-      Game.state = 'loading';
+      setState('loading');
       // a restart comes here straight from the race: its HUD must not show over the loading screen
       document.getElementById('hud').classList.add('off');
       Game.paused = false;
@@ -1782,7 +1784,7 @@
             // (not time trial: its ghost lap is kept in the browser's storage, which a worker cannot reach)
             // (nor a multiplayer race: its thread was ready before the start, or the race did not start: js/net.js loaded)
             if (!simLink && !o.net && simWanted() && race.mode !== 'tt') { simLink = F1.SimWorker.link(race); if (simLink) F1.SimWorker.Link.onFail = l => { if (l === simLink) simLink = null; }; }
-            Game.state = 'race'; Game.paused = false; Game.pitMenu = false;
+            setState('race'); Game.paused = false; Game.pitMenu = false;
             UIm.hide();
             document.getElementById('shade').className = '';
             // every session is recorded for its replay
@@ -1989,7 +1991,7 @@
       document.getElementById('hud').classList.add('off');
       Game.paused = false;
       // (the race's circuit stays built: racing it again does not build it again)
-      Game.race = null; Game.state = 'menu';
+      Game.race = null; setState('menu');
       // (the race's last picture goes: with its shaders still being built, after a change of the hour, no frame was drawn
       // for seconds and it stood behind the menus)
       if (R3ok) R3.wipe();
@@ -2073,7 +2075,7 @@
     P.minT = Math.max(r.oldest(), P.T0);
     fb.t0 = performance.now(); fb.held = !Game.mobile();
     fbEl().querySelector('small').innerHTML = Game.mobile() ? 'Tap to drive from here' : `Let go to drive from here. <em>${Game.usingPad ? 'B' : 'ESC'}</em> cancels`;
-    Game.state = 'rewind';
+    setState('rewind');
     document.body.classList.add('rewinding');
     fbEl().classList.add('on');
     Audio.chime(true);
@@ -2101,7 +2103,7 @@
     const P = fb.P, race = Game.race, r = fb.ring;
     P.restore();
     fb.P = null;
-    Game.state = 'race';
+    setState('race');
     document.body.classList.remove('rewinding');
     fbEl().classList.remove('on');
     if (!go) return;
@@ -2134,7 +2136,7 @@
     Game.replayBack = back;
     Game.replayFrom = Game.state;
     Game.replay = new F1.Replay.Player(race.rec);
-    Game.state = 'replay';
+    setState('replay');
     UIm.hide();
     setBlur(false);
     document.getElementById('shade').className = '';
@@ -2152,7 +2154,7 @@
     F1.Viewer.stop();
     if (Game.spectate && Game.replayFrom === 'race') F1.Viewer.start('spectate', Game.race, { director: true, mode: 'tv', onExit: () => pause() });
     if (Game.replayFrom !== 'race') Audio.stopRace();
-    Game.state = Game.replayFrom === 'race' ? 'race' : 'results';
+    setState(Game.replayFrom === 'race' ? 'race' : 'results');
     // (the replay took the HUD away: the race that goes on gets it back)
     if (Game.state === 'race') document.getElementById('hud').classList.toggle('off', !Game.hudOn || Game.spectate);
     if (Game.replayBack) Game.replayBack();
@@ -2163,7 +2165,7 @@
     const race = Game.race;
     if (mouse.on) setMouseSteer(false, true);
     if (F1.Viewer) F1.Viewer.stop();
-    Game.state = 'results';
+    setState('results');
     Audio.stopRace();
     Audio.musicStart();
     document.getElementById('hud').classList.add('off');
@@ -2726,7 +2728,7 @@
       // the cars load (fetched, unpacked and decoded off the page) while the menus and the likely
       // circuit are built; the shaders wait for them
       [0.89, 'Preparing the cars', () => { const t0 = performance.now(); carsP = F1.CarModels.loadAll([...new Set(F1.Data.TEAMS.map(t => t.car).filter(Boolean))]).then(() => U.measure('boot: cars', t0)); }],
-      [0.9, 'Preparing the menus', () => { HUD.init(); UIm.init(); Game.state = 'menu'; return F1.Skin ? F1.Skin.ready.then(() => F1.Skin.start()) : null; }],
+      [0.9, 'Preparing the menus', () => { HUD.init(); UIm.init(); setState('menu'); return F1.Skin ? F1.Skin.ready.then(() => F1.Skin.start()) : null; }],
       // the sound, built here behind the loading screen (about 0.3 s: its rooms' echoes and their
       // reverbs); it waits, paused, for the first click or key, which then only starts it. Built on
       // that click it was a 0.3 s freeze, in the race when the race was the first thing touched
