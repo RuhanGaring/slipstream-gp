@@ -12541,8 +12541,13 @@ void main() {
     } catch (e) { /* best effort */ }
     renderer.toneMapping = tm; renderer.setRenderTarget(prev);
   }
+  // (a graphics change builds the shaders too, in the background. A race started meanwhile builds its own, all of them, once its
+  // circuit stands, so the first one stops. Until 2026-12-25 it went on beside it: after its 30 seconds it drew the cars, but
+  // the floodlights had gone off with the circuit left behind, so these were other shaders than the ones it had prepared.
+  // Forty were built one by one, 2 to 4 seconds each with the page standing still)
+  let pcRun = 0;
   function precompile(cars, race) {
-    const tIn = performance.now();
+    const tIn = performance.now(), my = ++pcRun, over = () => my !== pcRun || (!race && !!(G.__game && G.__game.Game && G.__game.Game.state === 'loading'));
     // (a race with its own time of day compiles with the floodlights in: js/r3-shaders.js setFlood)
     if (race !== undefined) {
       const cfg = race && race.cfg, nf = !!(cfg && cfg.tod != null && cfg.tod !== 'track');
@@ -12632,7 +12637,7 @@ void main() {
       (function wait() {
         let ok = true;
         for (const q of renderer.info.programs || []) { try { if (q.isReady && !q.isReady()) { ok = false; break; } } catch (e) { /* a program that failed: not waited for */ } }
-        if (ok || performance.now() - t0 > (race ? 150000 : 30000)) res(); else F1.U.later(wait, 10); // (unslowed in a hidden tab)
+        if (ok || over() || performance.now() - t0 > (race ? 150000 : 30000)) res(); else F1.U.later(wait, 10); // (unslowed in a hidden tab)
       })();
     });
     // First every step's programs are handed to the driver, none of them waited for: it builds them
@@ -12757,6 +12762,7 @@ void main() {
     const drawn = listed.then(t1 => allReady().then(async () => {
       const t2 = performance.now();
       U.measure('shaders: wait', t1, t2);
+      if (over()) return;
       const passes = [], nCars = Math.max(1, live.size), CARS = 4;
       for (const step of steps) {
         const kids = state.root ? state.root.children.length : 0, CH = 150;
@@ -12768,6 +12774,7 @@ void main() {
       shaderJob.draws = passes.length;
       for (const [step, whole, chunk, cars] of passes) {
         await U.wait(0);
+        if (over()) { bodies.forEach(b => F1.R3Car.setLod(b, 0, true)); restore(); return; }
         const td = performance.now();
         target();
         pose(step, probeEnv => {
