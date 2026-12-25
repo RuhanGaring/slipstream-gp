@@ -373,14 +373,14 @@ T.wreck = () => {
     say(!bad.length && !threw && A.net.hear(1, car(1, 'M')) && A.race.cars[1].compound.id === 'M', 'wreck', 'tyres: ' + (bad.length || threw ? `taken ${bad.join(' ')} ${threw}` : 'only the five there are')); }
   // a burst of hits, with full damage
   { const ms = []; let taken = 0, on = 0, planes = 0;
-    for (const n of [0, 400]) { const w = start({ damage: 'full' }), A = w.M[0], q0 = A.net.ev.length; for (let k = 0; k < n; k++) if (A.net.hear(1, ['hit', 1, 2.4, 0.3 - k % 7 * 0.1, -1, 0, 30 + k % 20, 1, 0, 0])) taken++; on += A.net.ev.length - q0; const s = A.race.cars[1].dm && A.race.cars[1].dm.soft; if (n && s) planes = s.planes.length; const t0 = process.hrtime.bigint(); for (let k = 0; k < 240; k++) F1.Race.step(A.race, DT); ms.push(Number(process.hrtime.bigint() - t0) / 1e6); }
-    say(planes <= 4 && taken <= 12 && on <= 12 && ms[1] < ms[0] * 2.5 + 150, 'wreck', `400 hits at once: ${taken} taken, ${on} passed on, ${planes} at work in the car; the second after it took ${ms[1].toFixed(0)} ms (${ms[0].toFixed(0)} without)`); }
+    for (const n of [0, 400]) { const w = start({ damage: 'full' }), A = w.M[0], q0 = A.net.ev.length; for (let k = 0; k < n; k++) if (A.net.hear(1, ['hit', 1, 2.4, 0.3 - k % 7 * 0.1, -1, 0, 30 + k % 20, 1, 0, 0])) taken++; on += A.net.ev.length - q0; const s = A.race.cars[1].dm && A.race.cars[1].dm.soft; if (n && s) planes = s.planes.length; const t0 = process.cpuUsage(); for (let k = 0; k < 240; k++) F1.Race.step(A.race, DT); const c = process.cpuUsage(t0); ms.push((c.user + c.system) / 1000); }
+    say(planes <= 4 && taken <= 12 && on <= 12 && ms[1] < ms[0] * 2.5 + 150, 'wreck', `400 hits at once: ${taken} taken, ${on} passed on, ${planes} at work in the car; the second after it took ${ms[1].toFixed(0)} ms of the processor (${ms[0].toFixed(0)} without)`); }
   // packets full of old states of one car
-  { const w = start({ till: 8 }), A = w.M[0], q = A.race.cars[1], n = 36, b = new Uint8Array(8 + 38 * n), dv = new DataView(b.buffer); let ms = 0; const K = 30;
+  { const w = start({ till: 8 }), A = w.M[0], q = A.race.cars[1], n = 36, b = new Uint8Array(8 + 38 * n), dv = new DataView(b.buffer); const ms = [], K = 30;
     for (let p = 0; p < K; p++) {
       b[0] = 0x53; b[1] = A.net.rn; dv.setUint32(2, A.net.n - 465 + p * 4 >>> 0); b[6] = n; for (let k = 0; k < n; k++) { const o = 8 + k * 38; b[o] = 1; dv.setInt32(o + 4, q.x * 1000); dv.setInt32(o + 8, q.y * 1000); dv.setInt16(o + 14, 6000); b[o + 37] = 255 - k * 7; }
-      A.net.body[1].t = 1; const t0 = process.hrtime.bigint(); A.net.states(1, b); ms += Number(process.hrtime.bigint() - t0) / 1e6; }
-    say(ms / K < 1, 'wreck', `a packet with ${n} old states of one car costs ${(ms / K).toFixed(2)} ms`); }
+      A.net.body[1].t = 1; const t0 = process.hrtime.bigint(); A.net.states(1, b); ms.push(Number(process.hrtime.bigint() - t0) / 1e6); }
+    say(pc(ms, 0.5) < 1, 'wreck', `a packet with ${n} old states of one car costs ${pc(ms, 0.5).toFixed(2)} ms (the middle one of ${K}; ${(ms.reduce((a, v) => a + v, 0) / K).toFixed(2)} on average, which other work on the computer can drive up)`); }
   // laps nobody drove
   { const w = start({ till: 30 }), A = w.M[0], c = A.race.cars[1], ref = A.race.track.refLap, g = A.race.startTime, was = c.lapTimes.length; let took = 0;
     for (let k = 1; k <= 3; k++) if (A.net.hear(1, lap(was + k, A.race.time, 0.001))) took++;
@@ -826,7 +826,7 @@ T.stood = () => {
   const depth = (a, b) => { const [ax, ay, ar, bx, by, br] = C6; F1.Race.circles(a, ax, ay, ar); F1.Race.circles(b, bx, by, br); let g = 9; for (let i = 0; i < ar.length; i++) if (ar[i]) for (let j = 0; j < br.length; j++) if (br[j]) g = Math.min(g, Math.hypot(ax[i] - bx[j], ay[i] - by[j]) - ar[i] - br[j]); return -g; };
   for (const what in when) for (const secs of [1, 3, 7]) {
     if (only[0] && !what.includes(only[0]) || only[1] && +only[1] !== secs) continue;
-    const sc = what === 'the safety car', w = new World({ players: 3, field: 8, laps: sc ? 5 : 3, sc: sc ? 'on' : 'off', most: 240, netSeed: +(process.env.SEED || 3), net: { D: 40, J: 15, loss: 0.02 } }), H = w.M[0].race, truth = [], seen = [], tp = []; let from = 0, to = 0, inside = 0, ghost = 0, called = false;
+    const sc = what === 'the safety car', w = new World({ players: 3, field: 8, laps: sc ? 5 : 3, sc: sc ? 'on' : 'off', most: 240, netSeed: +(process.env.SEED || 3), net: { D: 40, J: 15, loss: 0.02 } }), H = w.M[0].race, truth = [], seen = [], tp = []; let from = 0, to = 0, inside = 0, ghost = 0, given = 0, called = false;
     w.before = (A, k) => { const r = A.race; if (what === 'a pit stop' && r.green && !A.m) { const c = r.cars[0]; if (c.lap === 1 && !c.pitStops && !c.inPit && !c.brain.pit && c.dist > 300) { c.brain.pit = { phase: 'approach', service: 2.4, served: false }; c.pitPlan = { compound: 'M' }; } } };
     const sig = () => { if (sc && !called && H.green && H.cars.some(c => c.lap >= 2 && c.dist > 900)) { called = true; Object.assign(H.sc, { fired: true, state: 'pending', t: H.time + 2.5, car: H.cars[5] }); } };
     w.slow = (A, t) => { sig(); if (A.m || from || !H.green || !when[what](H)) return 1; from = A.step; to = from + secs * 240; return secs * 60; };
@@ -834,7 +834,9 @@ T.stood = () => {
       if (!A.m && (!from || k < to + 6000)) truth[k] = A.race.cars.map(c => [c.x, c.y, c.speed, c.netTp || 0]);
       if (A.m !== 1 || !from || k > to + 4800) return; const r = A.race, me = r.cars[1];
       seen[k] = r.cars.map(c => A.net.body[c.id] ? [c.x, c.y] : null);
-      if (!me.inPit && !me.retired && k % 4 === 0) for (const c of r.cars) { const b = A.net.body[c.id]; if (!b || c.retired || c.inPit || (c.x - me.x) ** 2 + (c.y - me.y) ** 2 > 81 || depth(c, me) < 0.15) continue; if (b.dimT > 0 || c.ghostT > 0 || b.age > NS.P.stale) ghost++; else inside++; }
+      // (a push for a bump with a car that is drawn more than a metre from its true place: nobody saw that bump)
+      for (const q of A.net.books.values()) { const b = q.push.length && A.net.body[q.rem.id]; if (b && Math.hypot(b.ex, b.ey) > 1) given++; }
+      if (!me.inPit && !me.retired && k % 4 === 0) for (const c of r.cars) { const b = A.net.body[c.id]; if (!b || c.retired || c.inPit || (c.x - me.x) ** 2 + (c.y - me.y) ** 2 > 81 || depth(c, me) < 0.15) continue; if (b.dimT > 0 || c.ghostT > 0 || b.age > NS.P.stale || !b.apart) ghost++; else inside++; }
     };
     w.run(W => W.M.every(A => A.race.done));
     const tb = w.M.map(A => table(A.race)), eq = tb.every(t => t === tb[0]), out = [[0, 0, 0, 0], [0, 0, 0, 0]];
@@ -848,7 +850,7 @@ T.stood = () => {
       O[0] = Math.max(O[0], big); O[1] = Math.max(O[1], step); O[2] = Math.max(O[2], n); O[3] += calm ? 0 : 1;
     }
     const no = refused(w), txt = O => `${O[0].toFixed(1)} m out at most, put right by ${(O[1] * 100).toFixed(0)} cm a frame at most over ${O[2]} frames${O[3] ? `, ${O[3]} NOT WITHIN 20 s` : ''}`;
-    say(from && !w.timeout && eq && !no && !inside, 'stood', `the host stands still for ${secs} s, ${what}: ${from ? '' : 'IT NEVER CAME TO THAT; '}${w.timeout ? 'TIMED OUT; ' : ''}his car ${txt(out[0])}; AI cars ${txt(out[1])}; frames with a car inside the guest's own: ${inside} solid, ${ghost} as a ghost; results ${eq ? 'the same on all 3' : 'DIFFER'}, ${no} refused`);
+    say(from && !w.timeout && eq && !no && !inside && !given, 'stood', `the host stands still for ${secs} s, ${what}: ${from ? '' : 'IT NEVER CAME TO THAT; '}${w.timeout ? 'TIMED OUT; ' : ''}his car ${txt(out[0])}; AI cars ${txt(out[1])}; frames with a car inside the guest's own: ${inside} solid, ${ghost} as a ghost, ${given} steps pushed by one; results ${eq ? 'the same on all 3' : 'DIFFER'}, ${no} refused`);
     if (!eq) tb.forEach(x => console.log('      ' + x));
   }
 };

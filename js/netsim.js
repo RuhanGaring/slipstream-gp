@@ -31,6 +31,7 @@
     lost: 2.5,               // s without a state: its owner is taken for gone (the host's AI takes the car over)
     kickTau: 0.35,           // s, how long the speed of a hit lasts in a car whose owner has not answered yet
     yieldV: 3, yieldK: 14, yieldA: 70, // m/s, 1/s, m/s2: how fast a car owned elsewhere gives way to one it overlaps (at most, per metre, how soon)
+    wayMax: 1,               // m from its owner's truth beyond which a car is only on its way there: solid only where both places are on the same side of the other car
     airMax: 0.15,            // m of air as shown on this machine beyond which nobody is hit, whatever is said elsewhere
     hitV: 8, evenV: 6, evenN: 18, // m/s: the most one bump gives a car here (forgotten over partN steps, so that several in a row count as one), and the most it is put right by afterwards, over so many steps
     joinN: 48, restN: 12, partN: 120, // steps: hits this close are one bump; a bump is over after so many without a touch; a long rub is told in parts
@@ -369,10 +370,19 @@
       const own = a ? B : A, rem = a ? A : B, q = a || b, race = this.race, S = this.hit;
       if (!q.has || own.inPit || rem.inPit || rem.speed > 115) return true;
       const px = rem.x - own.x, py = rem.y - own.y; if (px * px + py * py > 64) return true;
-      const x = rem.x, y = rem.y, B1 = this.book(own, rem), near = air(own, rem); if (near < P.airMax) { const w = B1.near, l = w[w.length - 1]; if (l && l[1] >= this.n - 2) l[1] = this.n; else { w.push([this.n, this.n]); if (w.length > 12) w.shift(); } }
-      if (near > 0) return true;
+      const x = rem.x, y = rem.y, B1 = this.book(own, rem), near = air(own, rem); if (near >= P.airMax) return true;
       // (shown in this car, but what its owner last said puts it well clear: it is on its way there, and this is no hit)
-      if (q.ex || q.ey) { rem.x = x - q.ex; rem.y = y - q.ey; const g = air(own, rem); rem.x = x; rem.y = y; if (g > P.airMax) { q.over = true; return true; } }
+      // (drawn further off than wayMax, it is no hit either where the two do touch but on another side of this car: it slides
+      // through it to get there. It is solid again once the two are free of each other, and what its owner's machine felt
+      // meanwhile is nothing this car has touched)
+      let clear = false, way = false;
+      if (q.ex || q.ey) {
+        rem.x = x - q.ex; rem.y = y - q.ey; clear = air(own, rem) > P.airMax; const tx = rem.x - own.x, ty = rem.y - own.y; rem.x = x; rem.y = y;
+        way = q.ex * q.ex + q.ey * q.ey > P.wayMax * P.wayMax && (clear || !q.apart || px * tx + py * ty < 0.7 * Math.hypot(px, py) * Math.hypot(tx, ty));
+      }
+      if (!way) { const w = B1.near, l = w[w.length - 1]; if (l && l[1] >= this.n - 2) l[1] = this.n; else { w.push([this.n, this.n]); if (w.length > 12) w.shift(); } }
+      if (near > 0) return true;
+      if (clear || way) { q.over = true; if (way) q.apart = false; return true; }
       S.own = own; S.test = q.age > P.stale || !q.apart; S.slack = Math.min(0.2, 0.015 + q.age * 0.6);
       const vx = rem.vx, vy = rem.vy, r = rem.r, ox = own.vx, oy = own.vy, or = own.r;
       const pen = collide(race, A, B, S);

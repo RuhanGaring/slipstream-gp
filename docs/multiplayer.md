@@ -67,6 +67,11 @@ push over 18 steps (75 ms). A bump that only one side felt is taken over by the 
 within 15 cm of each other on that screen. Nobody is hit by a car that is seen to be further away. One bump gives a car at
 most 8 m/s before the two sides have compared notes. Damage is worked out by each car's owner.
 
+After a silence a car can be drawn many metres from its true place, and it slides back there. Drawn more than 1 m off
+(`P.wayMax`) and touching this car on another side than it truly is, it is only on its way: it goes through without a hit,
+what its owner's machine felt meanwhile is not taken over, and it is solid again once the two are free of each other
+(`node tools/nettest.js stood`: no solid car inside the guest's own, no push by one).
+
 What it cannot do: with 150 to 200 ms between two players, each sees the other up to half a metre from where they truly
 are in a hard shove. The hit is then felt a little late or softer, and sometimes by one of the two first.
 
