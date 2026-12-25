@@ -89,7 +89,9 @@ body.mobile :is(#hud-skin, #hint, #fb, #touch) { --hr: 9px; }
 #hint { width: max-content; max-width: calc(88 * var(--hr)); text-align: center; color: #fff; text-wrap: balance; } body.compact #hint { max-width: 86vw; font-size: calc(1.7 * var(--hr)); }
 #fb { top: calc(14 * var(--hr)); gap: calc(1.2 * var(--hr)); padding: calc(2 * var(--hr)) calc(2.8 * var(--hr)) calc(2.2 * var(--hr)); background: rgba(13, 18, 32, .94); border-radius: calc(.4 * var(--hr)); font-size: calc(2 * var(--hr)); font-weight: 600; } #fb > span { text-transform: lowercase; } #fb > span::first-letter { text-transform: uppercase; } #fb b { font-size: calc(6.4 * var(--hr)); font-weight: 500; line-height: .9; text-transform: lowercase; } #fb .fb-bar { width: min(48 * var(--hr), 70vw); height: calc(1.2 * var(--hr)); background: rgba(201, 214, 242, .22); } #fb .fb-bar i { background: #fff; } #fb small { font-size: max(calc(1.7 * var(--hr)), 12px); font-weight: 500; color: #d3daea; } #fb em { display: inline-grid; place-items: center; height: calc(2.6 * var(--hr)); padding: 0 calc(.8 * var(--hr)); background: #dfe5f0; color: #10182b; border-radius: calc(.4 * var(--hr)); font-size: max(1.4 * var(--hr), 12px); font-weight: 700; }
 body.compact #fb { top: calc(7 * var(--hr)); padding: calc(1.2 * var(--hr)) calc(2 * var(--hr)); gap: calc(.8 * var(--hr)); } body.compact #fb b { font-size: calc(4.4 * var(--hr)); }
-@media (orientation: portrait) { body.mobile #hint { top: calc(26 * var(--hr)); bottom: auto; } }
+/* (on its side: between the list of places and the map, above BRAKE) */
+@media (orientation: landscape) { body.mobile #hint { left: calc(50% - 20px); bottom: calc(min(36vh, 220px) + 26px + env(safe-area-inset-bottom, 0px)); max-width: min(360px, 100vw - 436px - 2 * env(safe-area-inset-left, 0px)); font-size: 14px; line-height: 1.3; } }
+@media (orientation: portrait) { body.mobile #hint { top: calc(29 * var(--hr)); bottom: auto; } }
 @media (orientation: portrait) and (max-height: 700px) { body.mobile #hint { top: calc(20.8 * var(--hr)); } }
 
 /* the thumbs' own buttons */
