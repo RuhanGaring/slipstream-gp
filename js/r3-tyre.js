@@ -436,7 +436,7 @@
   // first and its torn edge moves out with the damage; past 1 it never opens, so the edge of a full grown one
   // still stands). g: the rubble on a blister's floor. b: graining, the height of the rolls of torn rubber lying
   // across the tread. a: the level each roll appears at.
-  let dmgT = null;
+  let dmgT = null; const DMG = { value: null };
   function damageTex() {
     if (dmgT) return dmgT;
     const W = 512, H = 256, MM = 1.09, n = W * H, lv = new Float32Array(n).fill(2), px = new Uint8Array(n * 4);
@@ -482,7 +482,7 @@
   function patch(sh, wear, comp) {
     sh.uniforms.uTyWear = wear || TY_NEW;
     sh.uniforms.uTyComp = comp || TY_COMP;
-    Object.assign(sh.uniforms, U, TREAD_NONE.u); sh.uniforms.uTyMarb = MARB; if (!(F1.R3S && F1.R3S.lite && F1.R3S.lite.on)) { sh.uniforms.uTyDmg = { value: damageTex() }; loadMarb(); }
+    Object.assign(sh.uniforms, U, TREAD_NONE.u); sh.uniforms.uTyMarb = MARB; sh.uniforms.uTyDmg = DMG; if (!(F1.R3S && F1.R3S.lite && F1.R3S.lite.on)) { DMG.value = damageTex(); loadMarb(); } // (DMG on Low too: js/r3-shaders.js, r3Lut)
     // (the tyres' reflections were matched to F1 25 with the cube at the light's level: the bodywork's lift to the sky
     // in view, js/r3-shaders.js uCarSkyShow, is left off the rubber)
     sh.fragmentShader = sh.fragmentShader.replace('mix(1.0, uCarSkyShow, r3Up)', '1.0');
