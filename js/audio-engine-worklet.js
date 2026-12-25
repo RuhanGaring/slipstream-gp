@@ -52,6 +52,8 @@
         this.comb = new Float32Array(4096); this.ci = 0; this.clp = 0;
         this.tlp1 = 0; this.tlp2 = 0; this.rad = 0; this.dcx = 0; this.dcy = 0; this.o1 = 0; this.o2 = 0;
         this.hb = [0, 0, 0, 0]; this.ib = [0, 0, 0, 0]; this.lb = [0, 0, 0, 0]; this.nb = [0, 0, 0, 0];
+        this.K = Array.from({ length: 6 }, () => new Float64Array(6)); // (the filters' settings: bpSet)
+        this.asleep = false; this.fade = 1;
         this.tph = 0; this.hph = 0; this.kph = 0; this.giph = 0; this.goph = 0;
         this.lastShift = 0; this.cut = 0; this.bark = 0; this.crackle = 0; this.lastThr = 0; this.flutter = 0;
         this.seed = Math.random() * 1e9 | 0; this.si = 0;
@@ -65,10 +67,17 @@
         this.port.onmessage = e => { if (e.data.stop) this.dead = true; else Object.assign(this.p, e.data); };
       }
       rnd() { this.seed = (this.seed * 1664525 + 1013904223) >>> 0; return this.seed / 4294967296; }
-      // biquad band-pass (constant skirt), state in an array
-      bp(st, x, f, q) {
-        const w = TWO_PI * Math.min(f, sampleRate * 0.45) / sampleRate, al = Math.sin(w) / (2 * q), cw = Math.cos(w), a0 = 1 + al;
-        const y = (al * x - al * st[1] + 2 * cw * st[2] - (1 - al) * st[3]) / a0;
+      // biquad band-pass (constant skirt): state in one array, its settings in another. Every filter's
+      // frequency and width hold still for a block of 128 samples (they follow the block's rpm), so the
+      // sine and cosine behind them are worked out once a block, and only when they have changed
+      bpSet(k, f, q) {
+        if (k[4] === f && k[5] === q) return k;
+        const w = TWO_PI * Math.min(f, sampleRate * 0.45) / sampleRate, al = Math.sin(w) / (2 * q);
+        k[0] = al; k[1] = 2 * Math.cos(w); k[2] = 1 - al; k[3] = 1 + al; k[4] = f; k[5] = q;
+        return k;
+      }
+      bp(st, x, k) {
+        const al = k[0], y = (al * x - al * st[1] + k[1] * st[2] - k[2] * st[3]) / k[3];
         st[1] = st[0]; st[0] = x; st[3] = st[2]; st[2] = y;
         return y;
       }
@@ -77,6 +86,14 @@
         const out = outputs[0][0];
         if (!out) return true;
         const P = this.p, S = this.s, n = out.length, sr = sampleRate, cheap = P.cheap;
+        // nobody can hear it (js/audio.js rests and wakes it): nothing is computed. It wakes where the
+        // car is now, not where it was, and comes in over a hundredth of a second
+        if (P.rest) { this.asleep = true; return true; }
+        if (this.asleep) {
+          this.asleep = false; this.fade = 0;
+          S.rpm = P.rpm * P.dop; S.thr = P.thr; S.kers = P.kers; S.harv = P.harv; S.view = P.view;
+          this.lastShift = P.shift; this.lastThr = P.thr; this.cut = this.bark = this.crackle = this.flutter = 0;
+        }
         // a timed schedule of [seconds, rpm, throttle, gear, speed, kers, harvest] (offline renders and tests)
         if (P.sched) {
           const sc = P.sched; while (this.si + 1 < sc.length && sc[this.si + 1][0] <= currentTime) this.si++;
@@ -124,6 +141,8 @@
         const kLvl = 0.018 * S.kers + 0.04 * S.harv, tLvl = 0.02 + 0.03 * S.load;
         // output low-pass corner: about 7 kHz outside, 5.5 kHz in the helmet
         const olp = 1 - Math.exp(-TWO_PI * (7000 - 1500 * view) / sr);
+        const Q = this.T, K = this.K, kM1 = this.bpSet(K[0], Q.plF, Q.plQ), kM2 = this.bpSet(K[1], Q.p2F, Q.p2Q), kHi = this.bpSet(K[2], Q.hiF, Q.hiQ);
+        const kInd = this.bpSet(K[3], plenumF, 3), kHiss = this.bpSet(K[4], 1800 + rpm * 0.15, 0.9), kLow = this.bpSet(K[5], fireHz * 0.5, 2);
         const mdec = Math.exp(-1 / (sr * this.T.mDecay)), mlpK = 1 - Math.exp(-TWO_PI * this.T.lpF / sr), oK = 1 - Math.exp(-TWO_PI * this.T.oLP / sr);
         for (let i = 0; i < n; i++) {
           // crank: fire the next cylinder every 120 degrees (a sixth of the 720 degree cycle)
@@ -172,20 +191,20 @@
             const Tn = this.T, me = this.menv; this.menv *= mdec;
             this.mlp += (me - this.mlp) * mlpK;
             const hissM = (this.rnd() * 2 - 1) * me;
-            let body = this.bp(this.mb1, me, Tn.plF, Tn.plQ) * Tn.plG + this.bp(this.mb2, me, Tn.p2F, Tn.p2Q) * Tn.p2G + this.mlp * Tn.lpG;
+            let body = this.bp(this.mb1, me, kM1) * Tn.plG + this.bp(this.mb2, me, kM2) * Tn.p2G + this.mlp * Tn.lpG;
             // the airbox walls and the camera pod: a steep roll-off above the plenum's band
             this.ml1 += (body - this.ml1) * oK; this.ml2 += (this.ml1 - this.ml2) * oK; body = this.ml2;
-            const onb = body + this.bp(this.mhb, hissM, Tn.hiF, Tn.hiQ) * Tn.hiG;
+            const onb = body + this.bp(this.mhb, hissM, kHi) * Tn.hiG;
             y = y * (1 - Tn.mix * view) + onb * Tn.mGain * view * 3;
           }
           // the airbox: induction pulses through the plenum's resonance, and intake roar
           if (!cheap) {
             const ind = e0 + e1;
-            y += this.bp(this.ib, ind, plenumF, 3) * (0.25 + 0.9 * view) * (0.4 + 0.6 * thr);
+            y += this.bp(this.ib, ind, kInd) * (0.25 + 0.9 * view) * (0.4 + 0.6 * thr);
             const hiss = (this.rnd() * 2 - 1) * (0.25 + ind * 0.6);
-            y += this.bp(this.nb, hiss, 1800 + rpm * 0.15, 0.9) * 0.05 * (0.2 + view) * (0.3 + thr);
+            y += this.bp(this.nb, hiss, kHiss) * 0.05 * (0.2 + view) * (0.3 + thr);
             // the chassis and seat carry the firing as a low drone: on board only
-            y += this.bp(this.lb, coll, fireHz * 0.5, 2) * 0.35 * view;
+            y += this.bp(this.lb, coll, kLow) * 0.35 * view;
           }
           // valve train and mechanical clatter, a little more on board
           y += (this.rnd() * 2 - 1) * (0.004 + 0.005 * view) * x;
@@ -207,6 +226,7 @@
           this.o1 += (hp - this.o1) * olp; this.o2 += (this.o1 - this.o2) * olp;
           out[i] = Math.tanh(this.o2 * 0.75) * 0.62 * P.gain * (P.on < 0.5 ? 0.4 : 1);
         }
+        if (this.fade < 1) for (let i = 0, d = 1 / (0.01 * sr); i < n; i++) { this.fade = Math.min(1, this.fade + d); out[i] *= this.fade; }
         this.bark *= Math.pow(0.0005, dtB); this.crackle *= Math.pow(0.08, dtB);
         return true;
       }
