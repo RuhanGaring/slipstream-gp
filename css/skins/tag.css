@@ -472,6 +472,7 @@ body:not(.compact) :where(#screens) .gx2 .gx-split { grid-template-columns: calc
   body:not(.compact) :where(#screens) .tm-card { left: var(--side); right: var(--side); }
   body:not(.compact) :where(#screens) .wk-trk { grid-template-columns: minmax(0, 1fr) calc(110 * var(--u)); } body:not(.compact) :where(#screens) .wk-trk canvas { width: calc(110 * var(--u)); } body:not(.compact) :where(#screens) .wk-nm { font-size: calc(27 * var(--u)); } body:not(.compact) .tg-setup .opt .v { font-stretch: 76%; } body:not(.compact) .tg-setup .weekend .btn.go { font-stretch: 100%; } body:not(.compact) :where(#screens) .wk-info .wk-grid { grid-template-columns: auto auto; justify-content: start; }
   body:not(.compact) :where(#screens) #scr-gen .foot { flex-wrap: wrap; align-content: center; gap: 2px 12px; white-space: nowrap; }
+  body:not(.compact) .tg-report .pod img { display: none; } body:not(.compact) :where(#screens) .ch-nm { font-size: calc(42 * var(--u)); font-stretch: 104%; } body:not(.compact) :where(#screens) .db-pb { width: auto; padding-right: calc(16 * var(--u)); font-stretch: 84%; }
 }
 /* (calibrating: the words and the axis values keep clear of the drawn wheel and the pedals at the right) */
 body:not(.compact) #scr-wheelcal :is(.wc-s, .wc-live) { max-width: calc(100vw - var(--side) - 960 * var(--u)); }
