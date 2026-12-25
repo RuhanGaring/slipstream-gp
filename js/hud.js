@@ -451,7 +451,7 @@
     message(o) {
       const e = H.el, d = document.createElement('div');
       d.className = 'msg ' + o.kind;
-      d.innerHTML = o.own(o.text) + (o.sub ? `<small>${o.sub}</small>` : '');
+      d.innerHTML = o.own(o.text) + (o.sub ? `<small>${o.own(o.sub)}</small>` : '');
       e.msgs.appendChild(d);
       while (e.msgs.children.length > 3) e.msgs.removeChild(e.msgs.firstChild);
       setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 400); }, o.dur * 1000);
@@ -506,6 +506,13 @@
     return good;
   }
 
+  // a name in a sentence, as it is written (a whole word: "Ed" is not in "retired")
+  const LETTER = /[\p{L}\p{N}]/u;
+  function putBack(s, who) {
+    const low = s.toLowerCase(), w = who.toLowerCase(); if (low.length !== s.length || w.length !== who.length) return s;
+    for (let k = low.indexOf(w); k >= 0; k = low.indexOf(w, k + w.length)) if (!LETTER.test(s[k - 1] || ' ') && !LETTER.test(s[k + w.length] || ' ')) s = s.slice(0, k) + who + s.slice(k + w.length);
+    return s;
+  }
   function init() { own.build(); }
   function setup(race, settings) {
     const m = M, p = race.player;
@@ -536,8 +543,8 @@
   const HUD = F1.HUD = {
     init, setup, update, map, use, aside, model: M,
     get view() { return view; },
-    // who: a player's name in the text. A style that turns the capitals into a sentence puts it back as the player wrote it: o.own(sentence)
-    message: (text, kind = '', sub = '', dur = 2.6, who = '') => call('message', { text, kind, sub, dur, who, own: s => { const k = who ? s.toLowerCase().indexOf(who.toLowerCase()) : -1; return k < 0 ? s : s.slice(0, k) + who + s.slice(k + who.length); } }),
+    // who: a player's name in the text or below it, or a list of them. A style that turns the capitals into a sentence puts them back as the players wrote them: o.own(sentence)
+    message: (text, kind = '', sub = '', dur = 2.6, who = '') => { const W = [].concat(who).filter(Boolean); call('message', { text, kind, sub, dur, who: W[0] || '', own: s => W.reduce(putBack, s) }); },
     big: (text, color) => call('big', text, color),
     toggleTower: () => { M.tower.full = !M.tower.full; T.open = 0; T.tower = 0; },
     // o: { advice (html), hint, sel (the compound chosen), tyres } while the pit panel is open, else null

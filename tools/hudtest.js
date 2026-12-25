@@ -22,7 +22,11 @@ for (const dir of ['huds', 'skins']) for (const f of fs.readdirSync(path.join(J,
 {
   const F1 = new Proxy({}, { get: (t, k) => t[k] || any(), set: (t, k, v) => { t[k] = v; return true; } }); let got = null; vm.runInNewContext(fs.readFileSync(path.join(J, 'hud.js'), 'utf8'), { window: { F1 }, document: any(), performance, console }); F1.HUD.use({ build() {}, setup() {}, message: o => { got = o; } });
   const is = (who, text, want) => { F1.HUD.message(text.toUpperCase(), 'blue', '', 3, who); const s = got && got.own(text.charAt(0).toUpperCase() + text.slice(1).toLowerCase()); if (s !== want) { bad++; console.log(`FAIL a name in a message: ${s}, not ${want}`); } };
-  is('Player Two', 'Player Two', 'Player Two'); is('McLane', 'mclane has left', 'McLane has left'); is('BOB', 'BOB retired', 'BOB retired'); is('', 'Wait a moment', 'Wait a moment'); is('a.b(c', 'a.b(c has left', 'a.b(c has left'); if (!bad) console.log('ok   a name in a message stays as it was written');
+  is('Player Two', 'Player Two', 'Player Two'); is('McLane', 'mclane has left', 'McLane has left'); is('BOB', 'BOB retired', 'BOB retired'); is('', 'Wait a moment', 'Wait a moment'); is('a.b(c', 'a.b(c has left', 'a.b(c has left');
+  is('Ed', 'retired: ed', 'Retired: Ed'); is(['Maximilian Von D', 'Teo Marchetti'], 'maximilian von d and teo marchetti', 'Maximilian Von D and Teo Marchetti'); is(['', 'Teo Marchetti'], 'causing a collision with teo marchetti', 'Causing a collision with Teo Marchetti'); is(['', ''], 'racing incident', 'Racing incident');
+  // (and every style puts them back in the second line as well)
+  for (const f of ['hud.js', ...fs.readdirSync(path.join(J, 'huds')).map(f => 'huds/' + f)]) { const s = fs.readFileSync(path.join(J, f), 'utf8'), k = s.search(/^ {4}message\(o\) \{/m), m = k < 0 ? '' : s.slice(k, k + 900); if (!/o\.own\([^`]*\b(o\.)?sub\b/.test(m) && !/qa\(d, 'b,span'\)\) x\.textContent = o\.own\(/.test(m)) { bad++; console.log('FAIL ' + f + ': the second line of a message loses the capitals of a name'); } }
+  if (!bad) console.log('ok   a name in a message stays as it was written');
 }
 // Streak turns the capitals of a message into a sentence: places, driver codes and circuit names keep theirs
 {

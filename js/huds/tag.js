@@ -125,7 +125,7 @@
       g.restore();
     },
     message(o) {
-      const d = h('div', 'm ' + (o.kind || ''), `<b>${o.own(o.text)}</b>${o.sub ? `<span>${plain(o.sub)}</span>` : ''}`);
+      const d = h('div', 'm ' + (o.kind || ''), `<b>${o.own(o.text)}</b>${o.sub ? `<span>${o.own(plain(o.sub))}</span>` : ''}`);
       e.msgs.append(d); while (e.msgs.children.length > 3) e.msgs.firstChild.remove();
       after(o.dur * 1000, () => { d.classList.add('out'); after(200, () => d.remove()); });
     },

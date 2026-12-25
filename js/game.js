@@ -2275,9 +2275,9 @@
           }
           break;
         case 'warn': case 'deleted': if (mine) { HUD.message(e.text, 'yellow'); Audio.chime(false); } break;
-        case 'penalty': if (mine) { HUD.message(e.text, 'red', e.other ? 'CONTACT WITH ' + nameOf(race, e.other) : ''); Audio.chime(false); } else if (e.other) HUD.message(nameOf(race, e.car) + '  +' + e.sec + ' SEC', 'yellow', 'CAUSING A COLLISION WITH ' + nameOf(race, e.other), 2.5); break;
+        case 'penalty': if (mine) { HUD.message(e.text, 'red', e.other ? 'CONTACT WITH ' + nameOf(race, e.other) : '', 2.6, e.other ? whoOf(race, e.other) : ''); Audio.chime(false); } else if (e.other) HUD.message(nameOf(race, e.car) + '  +' + e.sec + ' SEC', 'yellow', 'CAUSING A COLLISION WITH ' + nameOf(race, e.other), 2.5, [whoOf(race, e.car), whoOf(race, e.other)]); break;
         // (the stewards, js/stewards.js: the player's own contacts; of the others only a penalty is told)
-        case 'steward': if (mine || e.other === p) HUD.message(e.text, 'yellow', e.names, 2.5); break;
+        case 'steward': if (mine || e.other === p) HUD.message(e.text, 'yellow', e.names, 2.5, [whoOf(race, e.car), e.other ? whoOf(race, e.other) : '']); break;
         case 'damage': if (mine) HUD.message('FRONT WING DAMAGE', 'red', 'BOX FOR A NEW NOSE'); break;
         case 'hardhit': if (mine) HUD.message('HARD HIT', 'yellow', 'THE ENGINE CUTS FOR A MOMENT', 1.4); break;
         case 'pitentry': if (mine) HUD.message('PIT LANE', 'blue', 'AUTOPILOT ENGAGED'); break;
