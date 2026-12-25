@@ -158,6 +158,25 @@
     }
   }
 
+  // Defending: the lane kept until the braking point.
+  function holdTheDoor(race, car, lo, hi) {
+    const b = car.brain, tr = race.track, i = car.loc.i;
+    if (b.mode === 'defend') {
+      if (b.alongside && Math.sign(b.alongside.loc.d - car.loc.d) === b.defSide) b.mode = 'race';
+      else if (b.defLat != null) { lo = Math.max(lo, b.defLat - 0.8); hi = Math.min(hi, b.defLat + 0.8); }
+      else if (b.defSide > 0) lo = Math.max(lo, halfOf(tr, 1, i) - 3.4); else hi = Math.min(hi, 3.4 - halfOf(tr, 0, i));
+      b.defL = lo; b.defR = hi;
+      // hold the inside until the braking point, then drive the corner normally
+      const toZone = Tracks.fwd(tr, car.loc.s, b.defZone);
+      let bend = false;
+      for (let q = 0; q < Math.round(40 / tr.ds); q += 2) if (Math.abs(tr.line.kap[(i + q) % tr.N]) > 1 / 600) bend = true;
+      const past = Tracks.fwd(tr, b.defZone, car.loc.s);
+      if (bend || (P.defHold ? past < tr.L / 2 && past > 250 : toZone > tr.L - 40 || toZone < 25)) b.mode = 'race';
+    }
+    ROOM.lo = lo;
+    ROOM.hi = hi;
+  }
+
   // The planner outputs a lateral corridor [lo, hi] (absolute offsets from the
   // centreline). The driver follows the racing line clamped into that corridor.
   function plan(race, car, dt) {
@@ -210,18 +229,9 @@
     lo = ROOM.lo;
     hi = ROOM.hi;
     shutTheDoor(race, car, limL, limR, v, sinceStart, br);
-    if (b.mode === 'defend') {
-      if (b.alongside && Math.sign(b.alongside.loc.d - car.loc.d) === b.defSide) b.mode = 'race';
-      else if (b.defLat != null) { lo = Math.max(lo, b.defLat - 0.8); hi = Math.min(hi, b.defLat + 0.8); }
-      else if (b.defSide > 0) lo = Math.max(lo, halfOf(tr, 1, i) - 3.4); else hi = Math.min(hi, 3.4 - halfOf(tr, 0, i));
-      b.defL = lo; b.defR = hi;
-      // hold the inside until the braking point, then drive the corner normally
-      const toZone = Tracks.fwd(tr, car.loc.s, b.defZone);
-      let bend = false;
-      for (let q = 0; q < Math.round(40 / tr.ds); q += 2) if (Math.abs(tr.line.kap[(i + q) % tr.N]) > 1 / 600) bend = true;
-      const past = Tracks.fwd(tr, b.defZone, car.loc.s);
-      if (bend || (P.defHold ? past < tr.L / 2 && past > 250 : toZone > tr.L - 40 || toZone < 25)) b.mode = 'race';
-    }
+    holdTheDoor(race, car, lo, hi);
+    lo = ROOM.lo;
+    hi = ROOM.hi;
     // just out of the pits: ease across to the racing line instead of diving for it
     if (b.mergeLat != null) {
       const target = U.clamp(lineOff, lo, hi);
