@@ -182,7 +182,7 @@
   const guideProfile = (race, p, handling) => {
     const sim = handling !== 'arcade', o = Race.planOpts(race.track, sim, sim ? 1 : 0.94 * 1.12);
     if (sim) { o.gripB = o.grip; o.zone = true; }
-    return F1.Raceline.speedProfile(race.track, race.track.line, p.spec, o);
+    return F1.Raceline.onePress(race.track, F1.Raceline.speedProfile(race.track, race.track.line, p.spec, o));
   };
   const keyBrakeAt = p => (Game.settings.keyBrake !== 'full' && p.assist && !(p.assist.absL > 0) && F1.Car.keyBrake ? F1.Car.keyBrake(p.speed) : 1);
   // Keyboard mapping (Controls > Keyboard). Every action keeps a default key that the game's own
