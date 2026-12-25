@@ -1959,6 +1959,8 @@
     if (!R3ok || !R3.renderer) return;
     load.hold = true; // (the loading scene is drawn no more: tick)
     const log = Game.firstMs = [];
+    // (Low: the pictures its cars mirror are taken after the first frame, js/r3-mirrors.js warm; a second time where the sky's photo came late)
+    let mirrorTries = 2;
     for (let k = 0, n = 0; k < 8 && n < 8; n++) {
       const t0 = performance.now();
       render(race, 1 / 60, 'chase');
@@ -1969,6 +1971,11 @@
       }
       await cardDone();
       log.push([Math.round(t1 - t0), Math.round(performance.now() - t1)]);
+      if (mirrorTries > 0) {
+        mirrorTries = await R3.mirrorsWarm() ? 0 : mirrorTries - 1;
+        k = 0;
+        continue;
+      }
       if (++k >= 2 && performance.now() - t0 < 120) break;
     }
   }

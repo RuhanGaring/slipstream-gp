@@ -2142,6 +2142,54 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const m = new THREE.Mesh(g, trussM); m.name = 'lampTruss';
     return { mesh: m, heads, masts, tris: I.length / 3, runs: runs.length };
   }
+  // the glare: a point per head, a clipped white core and a tight halo (no rays, no haze), never
+  // under 3 pixels so the towers down a straight still read as points of light
+  function glareMaterial(city, uHead) {
+    // (uGlow: the soft light round a lamp, drawn on the lamp's own point, larger for it, where no last pass makes a bloom. It falls
+    // with the square of the distance in lamp widths and with how much of the lamp's face is seen, less than evenly: a lamp seen from
+    // the side keeps most of its glow. GLOW and the power 0.6 are fitted to High's bloom beside the same lamps)
+    const GLOW = city ? '0.2 / (0.5 + away2)' : '0.5 / (0.15 + away2)';
+    return new THREE.ShaderMaterial({
+      uniforms: { uCol: { value: FLOOD_C.clone() }, uSize: { value: city ? 1.2 : 3.0 }, uScale: uHead, uGlow: { value: 0 } },
+      vertexShader: `#include <common>
+#include <logdepthbuf_pars_vertex>
+attribute vec3 aAim; uniform float uSize, uScale, uGlow;
+varying float vK, vS, vWider, vReach, vGlow;
+void main() {
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  // (the glow lies over the whole head, its housing too: its point stands that much nearer on the same line of sight)
+  float forward = uGlow > 0.0 ? uSize / max(length(mv.xyz), uSize * 2.0) : 0.0;
+  gl_Position = projectionMatrix * vec4(mv.xyz * (1.0 - forward), 1.0);
+  #include <logdepthbuf_vertex>
+  float s = uSize * uScale / max(0.1, -mv.z);
+  vS = clamp(s * 1.1, 4.0, 13.0);
+  vWider = uGlow > 0.0 ? clamp(s * 8.0, 18.0, 320.0) / vS : 1.0;
+  vReach = min(4.0, 160.0 / s);
+  gl_PointSize = vS * vWider;
+  float f = dot(normalize(cameraPosition - position), aAim), near = clamp(s / 3.0, 0.0, 1.0);
+  vK = smoothstep(-0.2, 0.3, f) * near * near;
+  vGlow = uGlow * vK * pow(max(f, 0.0), 0.6) * 0.9;
+}`,
+      fragmentShader: `#include <logdepthbuf_pars_fragment>
+uniform vec3 uCol;
+varying float vK, vS, vWider, vReach, vGlow;
+void main() {
+  #include <logdepthbuf_fragment>
+  vec2 p = gl_PointCoord * 2.0 - 1.0, q = p * vWider;
+  float p2 = dot(p, p), r2 = dot(q, q);
+  if (p2 > 1.0 || vK <= 0.0) discard;
+  vec2 b = abs(q * vec2(1.0, 2.2)), cell = fract((q * vec2(0.5, 0.9) + 0.5) * vec2(8.0, 3.0));
+  float bank = step(b.x, 0.62) * step(b.y, 0.62) * (vS > 6.0 ? step(0.18, cell.x) * step(0.18, cell.y) : 1.0);
+  gl_FragColor = vec4(uCol * vK * (bank + 0.015 * exp(-r2 * 6.0)) * step(r2, 1.0), 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  if (vGlow > 0.0) {
+    float away2 = p2 * vReach * vReach, edge = 1.0 - p2;
+    gl_FragColor.rgb += vec3(1.0, 0.93, 0.87) * vGlow * ${GLOW} * edge * edge;
+  }
+}`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  }
   function floodBuild() {
     const tr = state.tr, root = state.root;
     if (!tr || !root) return null;
@@ -2385,14 +2433,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       lampR *= n * cols * rows * lw * lh / (nLamp * fw * fh); lamp = lm; solid.length = 0; solid.push(TR.mesh, lm); if (box) solid.push(box);
       F1.R3.truss = { heads: nLamp, masts: TR.masts, tris: TR.tris, runs: TR.runs };
     }
-    // the glare: a point per head, a clipped white core and a tight halo (no rays, no haze), never
-    // under 3 pixels so the towers down a straight still read as points of light
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gGlow, 3)); gg.setAttribute('aAim', new THREE.Float32BufferAttribute(gAim, 3));
-    const glareMat = new THREE.ShaderMaterial({
-      uniforms: { uCol: { value: FLOOD_C.clone() }, uSize: { value: city ? 1.2 : 3.0 }, uScale: uHead },
-      vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nattribute vec3 aAim; uniform float uSize; uniform float uScale; varying float vK; varying float vS;\nvoid main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;\n#include <logdepthbuf_vertex>\n  float s = uSize * uScale / max(0.1, -mv.z); gl_PointSize = clamp(s * 1.1, 4.0, 13.0); vS = gl_PointSize;\n  float f = dot(normalize(cameraPosition - position), aAim);\n  vK = smoothstep(-0.2, 0.3, f) * clamp(s / 3.0, 0.0, 1.0) * clamp(s / 3.0, 0.0, 1.0); }',
-      fragmentShader: '#include <logdepthbuf_pars_fragment>\nuniform vec3 uCol; varying float vK; varying float vS;\nvoid main(){\n#include <logdepthbuf_fragment>\n  vec2 q = gl_PointCoord * 2.0 - 1.0; float r2 = dot(q, q); if (r2 > 1.0 || vK <= 0.0) discard;\n  vec2 b = abs(q * vec2(1.0, 2.2)); vec2 cell = fract((q * vec2(0.5, 0.9) + 0.5) * vec2(8.0, 3.0));\n  float bank = step(b.x, 0.62) * step(b.y, 0.62) * (vS > 6.0 ? step(0.18, cell.x) * step(0.18, cell.y) : 1.0);\n  gl_FragColor = vec4(uCol * vK * (bank + 0.015 * exp(-r2 * 6.0)), 1.0);\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}',
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    const glareMat = glareMaterial(city, uHead);
     const glare = new THREE.Points(gg, glareMat);
     // the towers as lights (js/r3-shaders.js uTowerTex): for each 16 m cell over the circuit, its four
     // nearest towers, head and aim: which way the floodlight map's light comes from
@@ -2508,18 +2550,32 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (FBt) { S3.uTowerTex.value = FBt.tex; S3.uTowerGrid.value.copy(FBt.grid); S3.uTowerI.value.copy(FLOOD_C).multiplyScalar(ambI * (1 - bo) * tk); }
       else { S3.uTowerI.value.setRGB(0, 0, 0); S3.uTowerGrid.value.w = 0; } }
   }
+  // whether the floodlights give any light at hour h: their share there (applyTod's fl) is above zero
+  function lampsLitAt(h) {
+    const sunHeight = todBase().emax * Math.sin(Math.PI * (h - 6) / 12);
+    return sunHeight + 1 < Math.max(0.5, SV('sunFloodFrom', 4) + 1);
+  }
+  // Their code in the shaders and the towers' lights in the scene. A race at that hour has them from its loading on (precompile);
+  // an hour moved into the evening while it is shown (the F7 panel's Sun) brings them here
+  function keepLampsLit() {
+    F1.R3S.setFlood(true);
+    if (state.towers0) return;
+    state.towers0 = true;
+    towerLights(true, !!state.nightCfg);
+  }
+  const TOD_STEPS = 120; // an hour: the light moves every half minute of the race's clock
   function applyTod(race) {
     const h = todHour(race);
     { const nw = nightWant(race); if (nw != null) nightShaders(nw); }
     if (h == null) { if (state.todOn) todRestore(); return; }
     const T0 = todBase(), S3 = F1.R3S.U, L = state.look || {};
     state.todOn = true;
-    F1.R3S.setFlood(true);
+    if (lampsLitAt(h)) keepLampsLit();
     // (the painted sky stands in front of the photograph, which arrives later: kept in view each frame)
     skyMat.uniforms.alpha.value = state.skyReady ? T0.alpha || 0 : 1;
     skyMesh.visible = skyMat.uniforms.alpha.value > 0.002;
     { const FB = state.root && state.root.userData.flood; if (FB && FB.grp.visible) { FB.glareMat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * D2R / 2)); if (FB.standFit) FB.standFit.uScale.value = FB.glareMat.uniforms.uScale.value; } }
-    const key = Math.round(h * 120); // (every half minute of the race's clock)
+    const key = Math.round(h * TOD_STEPS);
     if (key === T0.key) return;
     T0.key = key;
     const e = T0.emax * Math.sin(Math.PI * (h - 6) / 12), az = T0.azNoon + (h - 12) * 15 * D2R;
@@ -2581,7 +2637,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // noon's exposure it let the whole road into a low sun burn white where the sun's own streak should be gold)
     const rg0 = (state.roadGlare0 || 0.3) / Math.max(1, state.todExp || 1);
     if (state.roadGlare0 != null) S3.uRoadGlare.value = Math.exp(Math.log(rg0) + (Math.log(100) - Math.log(rg0)) * U.clamp(Math.max(nk, fl), 0, 1));
-    state.todNightEnv = nk > 0.5 && !(GFX.liveRefl | 0); // (with live reflections the cars mirror the real towers: probeStep)
+    state.todNightEnv = nk > 0.5 && !(GFX.liveRefl | 0) && !mirrorsOn(); // (with live reflections the cars mirror the real towers: probeStep)
     // the cockpit: its well less dark and its tub a little lighter under the floodlights (it was a flat 20)
     if (S3.uCkAO) { if (T0.ckAO == null) { T0.ckAO = S3.uCkAO.value; T0.ckAlb = S3.uCkAlb.value; } const ck = SV('nightCockpit', 1); S3.uCkAO.value = T0.ckAO * (1 - Math.min(1, 0.75 * ck) * nk); S3.uCkAlb.value = T0.ckAlb * (1 + 1.6 * ck * nk); }
     state.todSat = 1 + SV('nightSat', 0.2) * fl * (1 - U.smooth(e / 8));
@@ -2631,6 +2687,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       FB.grp.visible = fl > 0.003;
       FB.lampMat.color.copy(FLOOD_C).multiplyScalar(FB.lampK * SV('nightLamps', 1) * U.smooth(fl * 1.5) * lampL); // (as bright as the light they put on the track asks for: lampK goes with 10 units of it)
       FB.glareMat.uniforms.uCol.value.copy(FLOOD_C).multiplyScalar(FB.lampK * 1.6 * SV('nightLamps', 1) * U.smooth(fl * 1.5) * lampL);
+      FB.glareMat.uniforms.uGlow.value = GFX.post ? 0 : SV('nightHalo', 1) * U.smooth(fl * 1.5);
       // (the rooms behind glass: about as bright in the picture as the lit road)
       if (FB.standFit) FB.standFit.uRoom.value.copy(FLOOD_C).multiplyScalar(fl * Fh * 0.09 * SV('nightRooms', 1));
       if (FB.grp.userData.beaconMat) FB.grp.userData.beaconMat.uniforms.uK.value = 3 * SV('nightFar', 1) * fl * (1 - U.smooth(e / 6)) / Math.max(1e-6, T0.exp * state.todExp);
@@ -6476,11 +6533,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // a person: height and build vary, a spectator may be cheering with one arm or both raised,
       // most have hair, trousers are dark, denim or pale (a marshal: marshalFig)
       const hairs = ['#2a2018', '#3d2c1e', '#1a1a1a', '#6b5136', '#b39a72', '#4a4a48'], trs = ['#1d2230', '#2f3d55', '#3a3a3c', '#c9bfae', '#5a5048'];
+      // The spectators are the crowd's own people where its pictures are loaded (crowdImps); the same random draws either
+      // way, so everyone and everything placed after them stands where it stood
+      const fans = crowdImpOK() ? crowdImps() : null;
       const person = (x, z, k, shirt, hat) => {
         const y = yb(x, z), sn = Math.sin(k), cs = Math.cos(k), marshal = shirt === or, pr = rnd();
         const sc = 0.92 + rnd() * 0.14, wd = 0.9 + rnd() * 0.22;
         if (marshal) { people.add(marshalFig(Math.floor(pr * 2.5) % 2, Math.floor(pr * 997) % 12), mat(x, y, z, k, wd, sc, wd)); return; }
-        const trou = col(trs[Math.floor(rnd() * trs.length)]);
+        const trou = col(trs[Math.floor(rnd() * trs.length)]), hair = rnd() < 0.8 ? col(hairs[Math.floor(rnd() * hairs.length)]) : null;
+        // (k turns the drawn figure's shoulders; the crowd's people face a quarter turn from it, toward the road)
+        if (fans) { fans.put(crowdPick(pr), x, y, z, k + Math.PI / 2, sc, pr * 97 % 1 < 0.5, pr * 31 % 1); return; }
         for (const q of [-0.1, 0.1]) people.add(leg, mat(x + cs * q * wd, y + 0.42 * sc, z - sn * q * wd, k, wd, sc, 1), trou);
         people.add(body, mat(x, y + 1.08 * sc, z, k, wd, sc, 0.72), shirt);
         for (const q of [-0.25, 0.25]) {
@@ -6489,7 +6551,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           people.add(limb, up ? mat(x + cs * q * wd, y + 1.62 * sc, z - sn * q * wd, k, 1, sc, 1, 0, q > 0 ? -2.7 : 2.7) : mat(x + cs * q * wd, y + 1.1 * sc, z - sn * q * wd, k, 1, sc, 1), shirt);
         }
         people.add(head, mat(x, y + 1.58 * sc, z, 0, 1, 1.1, 1), hat);
-        if (rnd() < 0.8) people.add(head, mat(x, y + 1.63 * sc, z, 0, 1.06, 0.62, 1.06), col(hairs[Math.floor(rnd() * hairs.length)]));
+        if (hair) people.add(head, mat(x, y + 1.63 * sc, z, 0, 1.06, 0.62, 1.06), hair);
       };
       // a service truck: box, cab with its windscreen, wheels
       const vehicle = (x, z, ry, L, c, box = true) => {
@@ -6594,6 +6656,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
       if (paint.parts.length) add((yield* geoOf(paint)), M.vcol, { cast: true, far: 520 });
       if (people.parts.length) add((yield* geoOf(people)), M.vcol, { cast: true, far: 190 });
+      if (fans) fans.flush(add, 240);
       if (steel.parts.length) add((yield* geoOf(steel)), M.steel, { cast: true });
       if (glassB.parts.length) add((yield* geoOf(glassB)), M.carGlass || (M.carGlass = std({ color: '#14191e', roughness: 0.12, metalness: 0.2 })), { cast: false });
       if (discs.parts.length) add((yield* geoOf(discs)), M.noEntry || (M.noEntry = F1.R3S.unlit(new THREE.MeshBasicMaterial({ map: noEntryTex(), side: THREE.DoubleSide }))), { cast: false, far: 200 });
@@ -10139,7 +10202,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // into the world by the quad's own frame. Coverage is scaled up by the mip level read (a quarter a
   // level) before the 0.5 cut, so the far rows keep their people instead of thinning out (the scene's
   // alpha carries the sun share for the AO pass, so alpha to coverage is not used). Without the pages,
-  // or on the lite presets, the drawn figures stay (window.__boxFans = true forces them, A/B tests).
+  // the drawn figures stay (window.__boxFans = true forces them, A/B tests).
   // CROWD_FIG: per figure [page, row, first column, seated, top m, half width m, pick weight, right hand x, y, z
   // (figure frame: x its right, y up, z the way it faces)]
   const CROWD_FIG = [[0,0,0,0,1.70,0.27,1.00,-0.23,0.82,0.01],[0,0,8,0,1.86,0.29,1.00,-0.25,0.90,0.01],[0,1,0,0,1.35,0.21,0.35,-0.18,0.64,0.01],[0,1,8,0,1.68,0.27,1.00,-0.22,0.81,0.01],[0,2,0,0,1.78,0.30,1.00,-0.16,0.89,0.05],[0,2,8,0,1.85,0.30,1.00,-0.16,0.92,0.05],[0,3,0,0,1.62,0.27,1.00,0.15,1.15,0.17],[0,3,8,0,1.85,0.29,0.50,0.17,1.31,0.20],[0,4,0,0,1.84,0.29,0.50,-0.16,0.92,0.05],[0,4,8,0,1.78,0.28,1.00,-0.16,0.89,0.05],[0,5,0,0,1.84,0.45,0.80,-0.16,1.00,-0.02],[0,5,8,0,1.50,0.34,0.35,-0.03,1.26,0.31],[0,6,0,0,1.75,0.41,0.50,-0.03,1.49,0.36],[0,6,8,0,2.06,0.45,0.40,-0.09,1.93,0.41],[0,7,0,0,2.00,0.37,0.30,-0.33,1.95,0.03],[0,7,8,0,1.82,0.36,0.35,-0.24,1.78,0.06],[1,0,0,0,1.94,0.49,0.15,-0.45,1.89,0.04],[1,0,8,0,1.84,0.33,0.15,-0.28,1.79,0.08],[1,1,0,0,1.95,0.35,0.15,-0.29,1.90,0.08],[1,1,8,0,2.24,0.76,0.25,-0.03,1.41,0.23],[1,2,0,1,1.41,0.67,0.50,-0.16,0.61,0.53],[1,2,8,1,1.36,0.64,0.50,-0.16,0.59,0.51],[1,3,0,1,1.33,0.63,1.00,-0.15,0.57,0.50],[1,3,8,1,1.23,0.58,0.50,-0.03,0.56,0.36],[1,4,0,1,1.28,0.60,0.50,-0.03,0.58,0.38],[1,4,8,1,1.35,0.64,0.50,-0.03,0.62,0.40],[1,5,0,1,1.35,0.63,0.50,0.16,0.84,0.23],[1,5,8,1,1.27,0.60,1.00,0.15,0.79,0.22],[1,6,0,1,1.36,0.64,0.60,-0.03,1.10,0.42],[1,6,8,1,1.38,0.64,0.60,-0.03,1.10,0.42],[1,7,0,1,1.67,0.64,0.25,-0.34,1.62,0.08],[1,7,8,1,1.54,0.63,0.30,-0.25,1.49,0.11],[2,0,0,0,1.55,0.24,1.00,-0.21,0.75,0.01],[2,0,8,0,1.90,0.30,1.00,-0.17,0.95,0.05],[2,1,0,0,1.81,0.31,1.00,0.17,1.28,0.19],[2,1,8,0,1.78,0.29,1.00,-0.16,0.89,0.05],[2,2,0,0,1.84,0.45,0.40,-0.16,1.00,-0.02],[2,2,8,0,1.54,0.36,1.00,-0.03,1.31,0.32],[2,3,0,0,1.63,0.38,1.00,-0.03,1.39,0.34],[2,3,8,0,1.86,0.29,1.00,-0.25,0.90,0.01],[2,4,0,0,1.77,0.35,0.35,-0.23,1.73,0.06],[2,4,8,0,1.73,0.29,1.00,-0.15,0.86,0.05],[2,5,0,1,1.37,0.64,1.00,-0.16,0.59,0.51],[2,5,8,1,1.39,0.65,1.00,-0.03,0.63,0.41],[2,6,0,1,1.30,0.61,1.00,0.16,0.81,0.22],[2,6,8,1,1.30,0.61,0.60,-0.03,1.04,0.40],[2,7,0,1,1.34,0.63,1.00,-0.15,0.58,0.50],[2,7,8,1,1.31,0.61,1.00,-0.03,0.59,0.39]];
@@ -11903,6 +11966,7 @@ void main() {
     scene.add(outer);
     live.set(car, outer);
     if (F1.R3CarShade && body.userData.shadowGeo) F1.R3CarShade.bake(body.userData.carId, body.userData.shadowGeo);
+    if (F1.R3ContactShade && !F1.R3Post.Q.on) F1.R3ContactShade.begin(scene); // (its shader is built with the others while loading)
     holdCar(outer);
     return outer;
   }
@@ -12774,7 +12838,10 @@ void main() {
     const tIn = performance.now(), my = ++pcRun, over = () => my !== pcRun || (!race && !!(G.__game && G.__game.Game && G.__game.Game.state === 'loading'));
     // (a race with its own time of day compiles with the floodlights in: js/r3-shaders.js setFlood)
     if (race !== undefined) {
-      const cfg = race && race.cfg, nf = !!(cfg && cfg.tod != null && cfg.tod !== 'track');
+      const cfg = race && race.cfg, ownHour = !!(cfg && cfg.tod != null && cfg.tod !== 'track'), hour = todHour(race);
+      // (only where the lamps are lit at that hour: a race at two in the afternoon had their code in every shader, and the
+      // towers' lights in the scene, worked out for every point of the picture with no light in any of them)
+      const nf = ownHour && (hour == null || lampsLitAt(hour));
       // (a race at a night hour: no sun's shadow maps compiled in, the towers' shadows instead; both
       // would need more texture units than a shader has)
       const h = cfg && cfg.tod != null && cfg.tod !== 'track' ? +cfg.tod : NaN, night = nf && (h >= 20 || h < 5);
@@ -12817,12 +12884,12 @@ void main() {
     // a blank one stands in while the copy is still being read or built, so the shaders and the
     // reflections are made side by side and the probe programs are no longer left to the race)
     const probeTex = () => {
-      if (!(GFX.liveRefl | 0) || !envRT) return null;
+      if (!((GFX.liveRefl | 0) || mirrorsOn()) || !envRT) return null;
       if (!LP.out) {
-        const n = Math.round(envRT.texture.image.height / 4);
-        if (n !== LP.size) probeInit(n);
+        const n = mirrorsOn() ? mirrors.size() : skySize();
+        if (n !== LP.size || n && !LP.rt) probeInit(n);
         if (!LP.rt) return null;
-        try { LP.out = pmrem.fromCubemap(LP.rt.texture, LP.out); } catch (e) { return null; }
+        try { LP.out = (mirrorsOn() ? mirrors.filter() : pmrem).fromCubemap(LP.rt.texture, LP.out); } catch (e) { return null; }
       }
       return LP.out.texture;
     };
@@ -13161,7 +13228,7 @@ void main() {
     const prev = renderer.getRenderTarget(), tm = renderer.toneMapping;
     try {
       const n = Math.round(envRT.texture.image.height / 4);
-      if (n !== LP.size) probeInit(n);
+      if (n !== LP.size || n && !LP.rt) probeInit(n);
       const cc = LP.cam;
       { const bg = carSkyBg(); PX.scene.background = bg || envRT.texture; PX.scene.backgroundIntensity = bg ? scene.backgroundIntensity / (state.skyShow || 1) : RIG.fill * (state.skyS || 1) / Math.max(1e-9, state.envE || 1); } renderer.toneMapping = THREE.NoToneMapping;
       cc.position.set(state.tr.x[0], (state.tr.z ? state.tr.z[0] : 0) + 0.9, state.tr.y[0]); cc.updateMatrixWorld(true);
@@ -13182,7 +13249,7 @@ void main() {
       PX.mat = F1.R3Reflect.material({ CUBEUV_TEXEL_WIDTH: (1 / (3 * Math.max(Math.pow(2, maxMip), 112))).toFixed(8), CUBEUV_TEXEL_HEIGHT: (1 / h).toFixed(8), CUBEUV_MAX_MIP: maxMip.toFixed(1) });
       PX.matH = h;
     }
-    for (const m of PX.scene.children) if (!m.userData.keep && m.material !== PX.mat) m.material = PX.mat;
+    if (!PX.direct) for (const m of PX.scene.children) if (!m.userData.keep && m.material !== PX.mat) m.material = PX.mat;
     return true;
   }
   // the tunnel's reflection levels from the F7 panel (x current), day and night blended by the time of day
@@ -13233,17 +13300,88 @@ void main() {
   // (the cars' cube holds the sky in view, at the level the table gives it now, and the scenery round the car, so its
   // light needs none of the scaling the scene's probe takes (uAmbK, uSkyK): divided back out here)
   function applyCarSky() {
-    const live = (GFX.liveRefl | 0) && LP.ready, A = Math.max(1e-6, state.envA || 1), S = Math.max(1e-9, state.skyS || 1);
+    const live = ((GFX.liveRefl | 0) || mirrors.showing(state.root)) && LP.ready, A = Math.max(1e-6, state.envA || 1), S = Math.max(1e-9, state.skyS || 1);
     F1.R3S.U.uCarAmb.value.set(SV('carAmbSat', 0.15), SV('carFill', 1) * (live ? 1 / (A + state.hemiE / S) : 1));
     F1.R3S.U.uCarSpec.value = live ? 1 / A : 1; F1.R3S.U.uCarSkyShow.value = 1 + ((state.skyShow || 1) - 1) * (1 - U.clamp(state.nightK || 0, 0, 1)); F1.R3S.U.uCarSky.value.set(live ? 1 / (A + state.hemiE / S) : 1, live ? 1 : 0); // (uCarSkyShow: by night the bright things above the horizon are lamps, not sky)
   }
-  function probeStep(focus) {
-    const n = (GFX.liveRefl | 0) && envRT ? Math.round(envRT.texture.image.height / 4) : 0;
-    if (n !== LP.size) probeInit(n);
-    if (!n || !state.root || !state.tr || compiling) return;
+  // Without a live cube the cars mirror pictures of the surroundings taken beforehand (js/r3-mirrors.js). What that file needs
+  // of this one: the light, the scenery and the cube
+  const _roofs = ['carRoofE', 'carLampE', 'tunApplied'];
+  const mirrorHost = {
+    state, cube: LP,
+    get renderer() { return renderer; },
+    wanted: () => !(GFX.liveRefl | 0),
+    ready: () => !!(envRT && state.root && state.tr),
+    building: () => !!compiling || precompiling > 0,
+    skySize, skyFilter: () => pmrem, takePhoto: skyReady,
+    // The light by what it is: the sky map is made anew with the same light in it more than once
+    light() {
+      const T0 = state.todOn && state.tod0, c = sun.color, flood = state.root.userData.flood, eighths = v => Math.round((v || 0) * 8);
+      const hour = T0 ? T0.key + '_' + T0.envKey : [envRT.texture.id, c.r.toFixed(2), c.g.toFixed(2), c.b.toFixed(2)].join('_');
+      return [state.tr.id, state.lookId, hour, RIG.fill.toFixed(3), eighths(state.deckS), eighths(state.wetS), eighths(state.rainS), flood && flood.grp.visible ? 1 : 0, carSkyBg() ? 1 : 0].join('|');
+    },
+    // (NaN without one, and for the frame in which it is worked out again: no hour is another one then)
+    hour: () => (state.todOn && state.tod0 && state.tod0.key != null ? state.tod0.key / TOD_STEPS : NaN),
+    sunShines: () => lumC(F1.R3S.U.uSunOnly.value) > 1e-6 && state.sunDir.y > 0.02,
+    // (the grass, and the merged impostors: the tiles they stand in for are drawn)
+    leftOut(o) {
+      if (o.userData.impAll) return true;
+      for (let p = o; p; p = p.parent) if (p === state.grass) return true;
+      return false;
+    },
+    // (the copy's material, made for the sky map's size; proxyLook wants a scene to put it on)
+    sceneryMaterial() {
+      proxyDrop();
+      PX.scene = new THREE.Scene(); proxyLook(); PX.scene = null;
+      ownSunColour(PX.mat);
+      return PX.mat;
+    },
+    openCube(n) {
+      if (n !== LP.size || !LP.out) probeInit(n);
+      else if (!LP.rt) LP.rt = new THREE.WebGLCubeRenderTarget(n, { type: THREE.HalfFloatType, generateMipmaps: false });
+      return LP.rt;
+    },
+    closeCube(rt) {
+      rt.dispose();
+      if (LP.rt === rt) LP.rt = null;
+    },
+    // One side of the cube at a place, with the roof over it; the frame's own scenery and roof are put back
+    drawFace(place, scenery, root) {
+      const roofs = _roofs.map(k => state[k]);
+      for (const k of _roofs) state[k] = place.roof;
+      PX.scene = scenery; PX.root = root; PX.direct = true;
+      try { probeStep(null, place); } finally {
+        PX.scene = PX.root = null; PX.key = ''; PX.direct = false;
+        _roofs.forEach((k, i) => { state[k] = roofs[i]; });
+      }
+    },
+    positionOf(car) {
+      const body = car && live.get(car);
+      return body && body.visible !== false ? body.position : null;
+    },
+    placeLamps(eye, uniforms) {
+      const flood = state.root.userData.flood, on = !!(eye && flood && flood.lamp && flood.n && flood.grp.visible && state.todOn && state.tod0);
+      const light = on ? (state.tod0.Fh || 0) * (flood.lampR || 0) * (1 - (state.tunApplied || 0)) : 0;
+      return F1.R3MirrorLamps.place(flood, eye, light, FLOOD_C, flood && flood.city ? FLOOD_CONE_TOWN : FLOOD_CONE, uniforms);
+    },
+  };
+  const mirrors = F1.R3Mirrors.create(mirrorHost);
+  const mirrorsOn = () => mirrorHost.wanted() && !mirrors.failed;
+  function skySize() { return Math.round(envRT.texture.image.height / 4); }
+  function ownSunColour(mat) {
+    if (mat.userData.sunOwn) return;
+    mat.uniforms.uSunCol = { value: new THREE.Color() }; mat.userData.sunOwn = true;
+  }
+  // at: a place whose picture is being taken (js/r3-mirrors.js), one side of the cube a call; else the live cube at the followed car
+  function probeStep(focus, at) {
+    if (!at && mirrorsOn()) { mirrors.frame(focus); return; }
+    const n = at ? LP.size : (GFX.liveRefl | 0) && envRT ? skySize() : 0;
+    if (!at) mirrors.free();
+    if (n !== LP.size || n && !LP.rt) probeInit(n);
+    if (!n || !state.root || !state.tr || compiling && !at) return;
     const t0 = G.__lpT ? performance.now() : 0;
     G.__lpDbg = { LP, renderer, PX, state, carBox, get camera() { return camera; } }; // (debug: the reflection cube's faces can be read back, see tools)
-    if (PX.root !== state.root || PX.key !== proxyKey()) prepareReflections();
+    if (!at && (PX.root !== state.root || PX.key !== proxyKey())) prepareReflections();
     if (!PX.scene || !proxyLook()) { LP.ready = false; return; }
     // the tunnel's lamps, day or night: orange strips along both walls (the copy of the scenery leaves the tunnel out)
     {
@@ -13298,11 +13436,11 @@ void main() {
       }
       if (FB && FB.pl.parent !== PX.scene) { PX.scene.add(FB.pl, FB.plFloor); }
       if (FB && FB.pl) {
-        FB.pl.visible = FB.plFloor.visible = on;
+        FB.plFloor.visible = on; FB.pl.visible = on && !at; // (a kept picture has none: the lamps slide along the car, js/r3-mirrorlamps.js)
         if (on && state.tod0) {
           FB.plMat.uniforms.uCol.value.copy(FLOOD_C).multiplyScalar((state.tod0.Fh || 0) * (FB.lampR || 0) / (FB.plS * FB.plS)); // (each head as bright as the light it puts on the track asks for)
           FB.plFloorMat.color.copy(FLOOD_C).multiplyScalar((state.tod0.Fh || 0) * 0.1 / Math.PI * (1 - (state.tunApplied || 0)));
-          const fm2 = focus && live.get(focus); if (fm2) FB.plFloor.position.set(fm2.position.x, fm2.position.y - 0.02, fm2.position.z);
+          const fm2 = at || focus && live.get(focus); if (fm2) FB.plFloor.position.set(fm2.position.x, fm2.position.y - 0.02, fm2.position.z);
         }
       }
     }
@@ -13318,19 +13456,20 @@ void main() {
       if (!l || !l.castShadow || !l.shadow.map) { on = 0; break; }
       u.uSh.value[k] = l.shadow.map.texture; u.uShM.value[k].copy(l.shadow.matrix); on = 1;
     }
+    if (at) { on = at.shadow ? 1 : 0; if (on) for (let k = 0; k < 3; k++) { u.uSh.value[k] = at.shadow.texture; u.uShM.value[k].copy(at.shadow.matrix); } }
     u.uShOn.value = on;
     {
       const re = state.carRoofE || 0;
       PX.scene.backgroundIntensity = (carSkyBg() ? scene.backgroundIntensity / (state.skyShow || 1) : RIG.fill * (state.skyS || 1) / Math.max(1e-9, state.envE || 1)) * (1 - 0.97 * re);
-      if (!PX.mat.userData.sunOwn) { PX.mat.uniforms.uSunCol = { value: new THREE.Color() }; PX.mat.userData.sunOwn = true; }
+      ownSunColour(PX.mat);
       PX.mat.uniforms.uSunCol.value.copy(F1.R3S.U.uSunOnly.value).multiplyScalar(1 - 0.97 * re);
       if (!PX.ceil) { PX.ceil = new THREE.Mesh(new THREE.CircleGeometry(60, 32).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x050403, fog: false, side: THREE.DoubleSide, forceSinglePass: true, transparent: true, depthWrite: false })); PX.ceil.userData.keep = true; PX.ceil.frustumCulled = false; PX.ceil.renderOrder = -1; }
       if (PX.ceil.parent !== PX.scene) PX.scene.add(PX.ceil);
       PX.ceil.visible = re > 0.01; PX.ceil.material.opacity = re; PX.ceil.material.color.copy(TUN_LAMP).multiplyScalar((G.__tunC != null ? G.__tunC : 0.013) * tunRefl().car * tunDim());
-      const fm = focus && live.get(focus); if (fm) PX.ceil.position.set(fm.position.x, fm.position.y + 5.6, fm.position.z);
+      const fm = at || focus && live.get(focus); if (fm) PX.ceil.position.set(fm.position.x, fm.position.y + 5.6, fm.position.z);
     }
     // the cube, at the followed car, a metre up
-    const cc = LP.cam, m = focus && live.get(focus), prev = renderer.getRenderTarget(), tm = renderer.toneMapping;
+    const cc = LP.cam, m = at || focus && live.get(focus), prev = renderer.getRenderTarget(), tm = renderer.toneMapping;
     if (m && m.visible !== false) cc.position.set(m.position.x, m.position.y + 0.9, m.position.z); else cc.position.copy(camera.position);
     if (cc.coordinateSystem !== renderer.coordinateSystem) { cc.coordinateSystem = renderer.coordinateSystem; cc.updateCoordinateSystem(); }
     cc.updateMatrixWorld(true);
@@ -13343,8 +13482,9 @@ void main() {
     }
     renderer.toneMapping = THREE.NoToneMapping;
     try {
-      for (let f = 0; f < 6; f++) { renderer.setRenderTarget(LP.rt, f); renderer.render(PX.scene, cc.children[f]); }
+      if (at) { renderer.setRenderTarget(LP.rt, at.face); at.draw(cc.children[at.face]); } else for (let f = 0; f < 6; f++) { renderer.setRenderTarget(LP.rt, f); renderer.render(PX.scene, cc.children[f]); }
     } finally { renderer.toneMapping = tm; renderer.setRenderTarget(prev); }
+    if (at) return;
     // The filter: the sharp levels (the first three blurs, what a clear coat mirrors: the lamps
     // that slide along the car) every frame, the six broad ones (rough paint, carbon, rubber: soft
     // light with no detail to see move) two a frame in turn, so each is three frames old at most.
@@ -13773,6 +13913,7 @@ void main() {
       V0.speed = o.focus ? o.focus.speed || 0 : (o.cars && o.cars[0] ? o.cars[0].speed || 0 : 0);
       V0.fx = fxL && fx.smokeN ? fx.layer : null;
       if (state.water && state.water.userData.shore) F1.CityFloor.shore(renderer, scene, state.water, clock, false);
+      if (F1.R3ContactShade) F1.R3ContactShade.hide();
       F1.R3Post.render(scene, camera, V0);
     } else {
       if (state.water && state.water.userData.shore) F1.CityFloor.shore(renderer, scene, state.water, clock, true);
@@ -13782,6 +13923,7 @@ void main() {
       if (!G.__grade) _grade[1] = satOf() * 1.05;
       F1.R3Post.gradeFrame(renderer, G.__grade || _grade, C.mode);
       const wk = F1.R3Post.gradeWarm(), sr = sun.color.r, sg = sun.color.g, sb = sun.color.b;
+      layContactShade();
       sun.color.setRGB(sr * wk.x, sg * wk.y, sb * wk.z, THREE.LinearSRGBColorSpace);
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);
@@ -13834,8 +13976,9 @@ void main() {
   function roadOf(m) { const ud = m.userData; m.updateMatrix(); ud.ground.updateMatrix(); return _gm.multiplyMatrices(m.matrix, ud.ground.matrix); }
   function carShade(sel) {
     const CS = F1.R3CarShade;
-    if (!CS || !CS.atlas || !F1.R3Post.Q.on || GFX.carShade === 'boxes') { if (CS) CS.U.uShadeOn.value = 0; return; }
-    const U = CS.U, traced = GFX.carShade === 'traced' && !(U.uLampOn.value >= 1); // (under the lamps their own baked shade stands in for the sky's)
+    const low = !F1.R3Post.Q.on; // (no last pass: layContactShade draws it, from the baked picture)
+    if (!CS || !CS.atlas || !low && GFX.carShade === 'boxes') { if (CS) CS.U.uShadeOn.value = 0; return; }
+    const U = CS.U, traced = !low && GFX.carShade === 'traced' && !(U.uLampOn.value >= 1); // (under the lamps their own baked shade stands in for the sky's)
     let rows = _noRows;
     if (traced) {
       _liveList.length = 0;
@@ -13854,6 +13997,47 @@ void main() {
       U.uShadeRow.value[i] = i < rows.length ? rows[i] : bu.shadowGeo ? CS.bake(bu.carId, bu.shadowGeo) : -1;
     }
     U.uShadeOn.value = 1;
+  }
+
+  // The same shade where there is no last pass to darken the road with (js/r3-contactshade.js): every car near the camera, on the
+  // road under it, fading out with the distance and as a car leaves the ground. Called when the frame's light and camera are set
+  const SHADE_REACH = 110, SHADE_FADE = 30;       // m
+  const SHADE_LIFT = 0.05, SHADE_LIFT_FADE = 0.6; // m off the ground
+  const ASPHALT = 0.12;                           // the share of light the road gives back
+  // the floodlights come in low from the sides, and a car hides more of such light than of the even sky: the power of the
+  // baked shade that gives High's road round a car by night, where each lamp's own side is baked
+  const SHADE_FLOODLIT = 3.2;
+  function layContactShade() {
+    const shade = F1.R3ContactShade, baked = F1.R3CarShade;
+    if (!shade || !baked.atlas) return;
+    shade.begin(scene);
+    for (const [car, m] of live) {
+      if (!m.visible || car.retired && car.hidden) continue;
+      const far = Math.hypot(car.x - camera.position.x, car.y - camera.position.z), body = m.userData.body.userData;
+      const strength = (1 - U.smooth((far - SHADE_REACH + SHADE_FADE) / SHADE_FADE)) * (1 - U.smooth(((car.zh || 0) - SHADE_LIFT) / SHADE_LIFT_FADE));
+      if (far > SHADE_REACH || !(strength > 0) || !body.shadowGeo) continue;
+      const model = baked.bake(body.carId, body.shadowGeo);
+      if (model >= 0) shade.add(roadOf(m), model, roadBendAlong(car), strength);
+    }
+    // The sun's share is that of the light on level ground (lightLevels), and so is the brightness the camera's curve is read at
+    const E = Math.max(1e-6, state.lightE || 1), { amount, floor } = F1.R3Post.carShade();
+    const sunShare = U.clamp(sun.intensity * lumC(sun.color) * Math.max(0, state.sunDir.y) / E, 0, 1);
+    const inSun = ASPHALT / Math.PI * E * renderer.toneMappingExposure, inShade = inSun * Math.max(1 - sunShare, 0.02);
+    const flood = state.root && state.root.userData.flood, lamps = flood && flood.grp.visible ? U.clamp(state.nightK || 0, 0, 1) : 0;
+    const deeper = U.lerp(1, SHADE_FLOODLIT, lamps);
+    shade.show(sunShare, curvePower(inShade, 0.35) * deeper, curvePower(inSun, 0.7) * deeper, F1.R3S.U.uFogDensity.value, amount, floor);
+  }
+  // how much the road under a car bends along it, 1/m
+  function roadBendAlong(car) {
+    const tr = state.tr, i = car.loc ? car.loc.i : -1;
+    if (i < 0 || !tr || tr.mesh || !tr.ddz) return 0;
+    const along = Math.cos(car.h - Math.atan2(tr.ty[i], tr.tx[i]));
+    return tr.ddz[i] * along * along;
+  }
+  // The power p for which the picture of light v times k is the picture of v times k to the p
+  function curvePower(v, k) {
+    const shown = x => Math.max(1e-4, F1.R3Post.shown(x));
+    return U.clamp(Math.log(shown(v * k) / shown(v)) / Math.log(k), 0.3, 1.5);
   }
 
   // The road's photo from the F7 Road tab: its tile (the grain's size; the ribbon's uv runs in 9 m units,
@@ -14165,5 +14349,5 @@ void main() {
   F1.R3 = { wipe, uncache, offStands, cornersOf, kerbPal, flagPanels: (race, now) => flagPanels(race, now == null ? clock + 1 : now), updateSC, scLoadFile, // (flagPanels, updateSC, scLoadFile: for the test tools)
     // (a background build of shaders under way: render() draws nothing until it ends)
     building: () => !!compiling || precompiling > 0, shaderCount,
-    towerDebug: () => ({ towersIn, shadows: !!TOWERS.shadows, key: state.towerKey, on: towersOn(), nightK: state.nightK, L: TOWERS.map(s => ({ I: +s.intensity.toFixed(4), cs: s.castShadow, map: !!s.shadow.map, p: s.position.toArray().map(v => +v.toFixed(1)), inScene: !!s.parent })) }), liveCars: () => live, setTrackAsync, trackStale, stepG, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, probeKeepWarm, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
+    mirrorsWarm: () => mirrors.warm(), towerDebug: () => ({ towersIn, shadows: !!TOWERS.shadows, key: state.towerKey, on: towersOn(), nightK: state.nightK, L: TOWERS.map(s => ({ I: +s.intensity.toFixed(4), cs: s.castShadow, map: !!s.shadow.map, p: s.position.toArray().map(v => +v.toFixed(1)), inScene: !!s.parent })) }), liveCars: () => live, setTrackAsync, trackStale, stepG, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, probeKeepWarm, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
 })(typeof window !== 'undefined' ? window : globalThis);
