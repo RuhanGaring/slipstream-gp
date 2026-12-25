@@ -35,6 +35,7 @@
     airMax: 0.15,            // m of air as shown on this machine beyond which nobody is hit, whatever is said elsewhere
     hitV: 8, evenV: 6, evenN: 18, // m/s: the most one bump gives a car here (forgotten over partN steps, so that several in a row count as one), and the most it is put right by afterwards, over so many steps
     joinN: 48, restN: 12, partN: 120, // steps: hits this close are one bump; a bump is over after so many without a touch; a long rub is told in parts
+    settle: 1,               // s from the last car home to the end of the race: what its player tells of it comes after the lap itself
     dimN: 480,               // steps after the AI had the wheel in which its hits are held against nobody
     ownN: 480,               // steps of the AI's driving a player still answers for who gave the wheel away himself (LetGo)
     offD: 0.5, offS: 2,      // m: unless the AI has brought the car so much nearer to the other one, sideways or along the road
@@ -547,10 +548,11 @@
       if (F) { const sig = F.yellow.map(y => y.car + ':' + (y.dbl ? 1 : 0) + ':' + Math.round(y.s / 5)).join() + '|' + F.blue.join() + '|' + F.restartLap; if (sig !== this.flagSig) { this.flagSig = sig; this.send(-1, this.flagMsg()); } }
       if (race.chequered && !race.done) {
         // over when everybody is home; the last players get a minute and a half after the winner, and once the
-        // players are done the AI's places are worked out as in a race alone
+        // players are done the AI's places are worked out as in a race alone. (P.settle: the 30 s for a stop that was
+        // not made came too late for the result otherwise, and not every machine had them)
         const all = race.cars.every(c => c.finished || c.retired), hum = this.humans.every(c => c.finished || c.retired), t = race.time - race.chequerT;
         this.homeT = hum ? this.homeT + DT : 0;
-        if (all && t > 1.5 || this.homeT > 6 || t > 90) this.end();
+        if (all && t > 1.5 && this.homeT > P.settle || this.homeT > 6 || t > 90) this.end();
       } else if (!race.done && race.green && race.cars.every(c => c.finished || c.retired)) this.end();
     }
     // (the race's own finish is not used in a session: js/race.js step)
