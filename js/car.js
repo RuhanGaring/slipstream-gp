@@ -738,7 +738,7 @@
   const LATE = {
     car: ['harvLap lapHarv harvCap lapsDown launch outT backT flagSlowT flagRetT scPos scPenT', 'ersCut offLimit secCls incident scCap rubT wallJ stuckT bogT startSt limpSaid wallLimp pitThisLap helped adSeen wxT otLap pSec inLane'],
     brain: ['paceF lineF turnD gripC hotRear kNow folF folN folH fcNow horN stopR under onT offT brkPrev brkNow manage gripPk gripWide stuckBehind knockT knockSteer cautionT yieldSide defSide defL defR',
-      'think near nds yellow yZone noPass closeBehind turnB target wayD yield yieldLift hazard squeezed loS hiS sepIn lo hi gripK own folO closeFollow closeHard followBrake aReq dPrev brkHold thrPrev gripDirty owns onBrk defZone defLat dRate fcW fc launched helpOnly mergeLat exitZ thrCutT profK paceMem lineMem secBest paceBest lineBest secI secT0 secDirty thinkT thinkUntil thinkAt cutS wideA'],
+      'think near nds yellow yZone noPass closeBehind turnB target yield yieldLift hazard squeezed loS hiS sepIn lo hi gripK own folO closeFollow closeHard followBrake aReq dPrev brkHold thrPrev gripDirty owns onBrk defZone defLat dRate fcW fc launched helpOnly mergeLat exitZ thrCutT profK paceMem lineMem secBest paceBest lineBest secI secT0 secDirty thinkT thinkUntil thinkAt cutS wideA'],
     wheel: ['flop dirtT dirtM dl steerCam jack marb marbOn Fst dW outside kPk aPk x0 y0', ''],
   };
   // (each put there by its written-out name: through o[k] the browser gives up after a dozen and makes the object a table again)
