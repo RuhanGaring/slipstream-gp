@@ -50,6 +50,35 @@
     }
   }
 
+  // the edges of his room across the road, as the steps of plan hand them back
+  const ROOM = { lo: 0, hi: 0 };
+
+  // which way on among the cars round it (see weigh)
+  function wayOn(race, car, dt, limL, limR, lo, hi, v, br, dsOf) {
+    const b = car.brain, tr = race.track, i = car.loc.i;
+    if (b.mode === 'pass' || b.mode === 'tow') b.mode = 'race';
+    let any = false; for (let k = 0; k < b.near.length && !any; k++) any = b.nds[k] > -12 && b.nds[k] < 60 && !b.near[k].inPit;
+    if (!any || b.mode !== 'race' && b.mode !== 'defend' || b.pit && (b.pit.phase !== 'approach' || pitSoon(tr, car)) || b.yield || b.mergeLat != null || race.sc && race.sc.state !== 'none') { b.way = 0; b.target = null; b.late = 0; b.wayN = (car.id % 5) / 5 * P.wayT; }
+    else { b.turnD -= v * dt; if ((b.wayN -= dt) <= 0) { b.wayN = P.wayT; weigh(race, car, b, v, br); } }
+    const o = b.target;
+    if (o) {
+      const ds = dsOf(o), straight = Math.abs(tr.line.kap[i]) < 1 / 300;
+      if (o.retired || ds < -7 || ds > 75) { b.way = 0; b.target = null; b.late = 0; }
+      else if (b.way === 2 && pulledOut(ds, v - o.speed, b.turnB == null ? 1e3 : relTo(tr, b.turnB, car.loc.s), v)) {
+        b.mode = 'pass';
+        if (b.side > 0) lo = Math.max(lo, Math.min(limR, o.loc.d + SEP)); else hi = Math.min(hi, Math.max(-limL, o.loc.d - SEP));
+      } else if (b.way === 2 && b.side * (car.loc.d - o.loc.d) > 2) { b.mode = 'pass'; lo = Math.max(lo, Math.min(limR, car.loc.d - 0.4)); hi = Math.min(hi, Math.max(-limL, car.loc.d + 0.4)); } // (out already: he stays there)
+      else if (ds > car.spec.len + 1 && straight) {
+        // straight behind the car ahead, for the most tow
+        b.mode = 'tow'; const t = U.clamp(o.loc.d, -limL, limR); lo = Math.max(lo, t - 0.8); hi = Math.min(hi, t + 0.8);
+      }
+    }
+    // on the brakes late: as far as they dare
+    if (b.late && b.style) b.brkK = Math.max(b.brkK, U.clamp(b.style.brk * (1 + 0.05 * b.style.nerve), 0.95, 1.08));
+    ROOM.lo = lo;
+    ROOM.hi = hi;
+  }
+
   // The planner outputs a lateral corridor [lo, hi] (absolute offsets from the
   // centreline). The driver follows the racing line clamped into that corridor.
   function plan(race, car, dt) {
@@ -89,29 +118,9 @@
     b.nds = b.nds || [];
     for (let k = 0; k < b.near.length; k++) b.nds[k] = relS(tr, car, b.near[k]);
     const dsOf = o => { const k = b.near.indexOf(o); return k < 0 ? relS(tr, car, o) : b.nds[k]; };
-
-    // which way on among the cars round it (see weigh)
-    if (b.mode === 'pass' || b.mode === 'tow') b.mode = 'race';
-    {
-      let any = false; for (let k = 0; k < b.near.length && !any; k++) any = b.nds[k] > -12 && b.nds[k] < 60 && !b.near[k].inPit;
-      if (!any || b.mode !== 'race' && b.mode !== 'defend' || b.pit && (b.pit.phase !== 'approach' || pitSoon(tr, car)) || b.yield || b.mergeLat != null || race.sc && race.sc.state !== 'none') { b.way = 0; b.target = null; b.late = 0; b.wayN = (car.id % 5) / 5 * P.wayT; }
-      else { b.turnD -= v * dt; if ((b.wayN -= dt) <= 0) { b.wayN = P.wayT; weigh(race, car, b, v, br); } }
-      const o = b.target;
-      if (o) {
-        const ds = dsOf(o), straight = Math.abs(tr.line.kap[i]) < 1 / 300;
-        if (o.retired || ds < -7 || ds > 75) { b.way = 0; b.target = null; b.late = 0; }
-        else if (b.way === 2 && pulledOut(ds, v - o.speed, b.turnB == null ? 1e3 : relTo(tr, b.turnB, car.loc.s), v)) {
-          b.mode = 'pass';
-          if (b.side > 0) lo = Math.max(lo, Math.min(limR, o.loc.d + SEP)); else hi = Math.min(hi, Math.max(-limL, o.loc.d - SEP));
-        } else if (b.way === 2 && b.side * (car.loc.d - o.loc.d) > 2) { b.mode = 'pass'; lo = Math.max(lo, Math.min(limR, car.loc.d - 0.4)); hi = Math.min(hi, Math.max(-limL, car.loc.d + 0.4)); } // (out already: he stays there)
-        else if (ds > car.spec.len + 1 && straight) {
-          // straight behind the car ahead, for the most tow
-          b.mode = 'tow'; const t = U.clamp(o.loc.d, -limL, limR); lo = Math.max(lo, t - 0.8); hi = Math.min(hi, t + 0.8);
-        }
-      }
-      // on the brakes late: as far as they dare
-      if (b.late && b.style) b.brkK = Math.max(b.brkK, U.clamp(b.style.brk * (1 + 0.05 * b.style.nerve), 0.95, 1.08));
-    }
+    wayOn(race, car, dt, limL, limR, lo, hi, v, br, dsOf);
+    lo = ROOM.lo;
+    hi = ROOM.hi;
     // the exit: stuck behind into a corner that opens onto a long straight,
     // this corner is driven for the exit from a little further back (drive: the gap kept) and the run comes on
     // the straight after it, in the tow
