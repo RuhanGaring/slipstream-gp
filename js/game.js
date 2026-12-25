@@ -301,6 +301,14 @@
   };
   Game.tiltZero = () => { tilt.zero = null; };
   const useTilt = () => Game.settings.touchSteer === 'tilt';
+  // A key held since the drive says nothing to a menu that opens over it: it would move off the item in focus.
+  const heldFromDrive = new Set();
+  function stillHeld(e) {
+    if (Game.state === 'race' && !Game.paused) heldFromDrive.add(e.code);
+    else if (!e.repeat) heldFromDrive.delete(e.code);
+    else return heldFromDrive.has(e.code);
+    return false;
+  }
   window.addEventListener('keydown', e => {
     if (e.target && e.target.tagName === 'INPUT' && e.target.type !== 'range') return; // typing a name or a seed
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'Backspace'].includes(e.code)) e.preventDefault();
@@ -308,6 +316,7 @@
     // (Enter belongs to the item in focus, not also to a button the mouse pressed last)
     if (/^(Enter|NumpadEnter)$/.test(e.code) && e.target && e.target.tagName === 'BUTTON' && UIm.UI.cur && e.target.closest('#screens')) e.preventDefault();
     device(false);
+    if (stillHeld(e)) return;
     if (e.repeat && !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD'].includes(e.code)) return;
     // (the mapping applies while driving: not in menus, replays or the flashback's own keys)
     const code = (Game.state === 'race' && !Game.paused && !Game.spectate) || (Game.state === 'rewind' && e.code === binds.flash) ? (Object.prototype.hasOwnProperty.call(remap, e.code) ? remap[e.code] : e.code) : e.code;
@@ -497,6 +506,14 @@
   // gamepad (a racing wheel is read separately, in pollWheel)
   let padPrev = [], padAt = null, padWas = false;
   const stick = { dir: null, t: 0 };
+  // the arrow key a gamepad's left stick stands for
+  const STICK_FAR = 0.6;
+  function stickDir(gp) {
+    const x = gp.axes[0] || 0, y = gp.axes[1] || 0;
+    if (Math.abs(y) > STICK_FAR) return y < 0 ? 'ArrowUp' : 'ArrowDown';
+    if (Math.abs(x) > STICK_FAR) return x < 0 ? 'ArrowLeft' : 'ArrowRight';
+    return null;
+  }
   // which device the prompts are for; those on the screen change with it
   function device(pad) { if (Game.usingPad === pad) return; Game.usingPad = pad; if (F1.Viewer) F1.Viewer.V.pad = pad; if (UIm.prompts) UIm.prompts(); }
   // the pad or wheel being driven with is unplugged: the race waits (a multiplayer race cannot), and the prompts are the keyboard's
@@ -532,9 +549,14 @@
     Game.padBack = b(8) > 0.5;
     const viewing = Game.state === 'replay' || (Game.state === 'race' && !Game.paused && Game.spectate);
     const asks = document.getElementById('ttlock'); // (the F7 panel's password form, js/r3-tyretune.js: a pad cannot type, B or Start closes it and nothing reaches what is behind)
+    // (one still held to steer when a menu opens over the drive does not: it has to move first)
+    if (Game.state === 'race' && !Game.paused) {
+      stick.dir = stickDir(gp);
+      stick.t = Infinity;
+    }
     // the left stick moves through menus too, with the usual repeat
     if (!asks && !Game.capture && Game.state !== 'rewind' && (Game.state !== 'race' || Game.paused)) {
-      const ay = gp.axes[1] || 0, ax0 = gp.axes[0] || 0, dir = ay < -0.6 ? 'ArrowUp' : ay > 0.6 ? 'ArrowDown' : ax0 < -0.6 ? 'ArrowLeft' : ax0 > 0.6 ? 'ArrowRight' : null, now = performance.now();
+      const dir = stickDir(gp), now = performance.now();
       if (dir !== stick.dir) { stick.dir = dir; stick.t = now + 340; if (dir && !viewing) onKey(dir); }
       else if (dir && now > stick.t && !viewing) { stick.t = now + 120; onKey(dir); }
     }
@@ -1280,7 +1302,7 @@
     buildWorld(race.track);
     FX.parts.length = 0; FX.skidN = 0; FX.skidHead = 0; FX.debris.length = 0; if (R3ok && F1.R3Dirt) F1.R3Dirt.clear();
     if (R3ok) R3.clearDebris(); // (the wheels and pieces lying about from the race before)
-    evIdx = 0; finishT = -1; retireT = -1; acc = 0; holdT = 0;
+    evIdx = 0; finishT = -1; retireT = -1; acc = 0; holdT = 0; Game.wrecked = false;
     trace.cur = []; trace.best = null;
     for (const c of race.cars) c.onShift = d => { if (c === (race.lodFocus || race.player)) Audio.shiftClack(d); };
     return race;
@@ -2028,8 +2050,16 @@
   Game.launchNet = o => { if (Game.state === 'race' || Game.state === 'results') { setBlur(false); if (F1.Viewer) F1.Viewer.stop(); if (mouse.on) setMouseSteer(false, true); Audio.stopRace(); } launch(o); };
   // (a multiplayer race that is given up while it loads: its thread goes, and what waited for it goes on)
   Game.launchStop = () => { launching = false; load.on = false; if (netLearn) { netLearn = false; F1.LearnJob.cancel(); } if (simLink && simLink.race === Game.pendingRace && simLink.race !== Game.race) { simLink.close(); simLink = null; } if (F1.Offline) F1.Offline.hold(false); };
+  // What was driven in a race that is left before its end counts in the profile too.
+  function countDriven() {
+    const race = Game.race;
+    if (!F1.Profile || !race || !race.player || Game.spectate || race.autoPlayer || race.scored) return;
+    F1.Profile.addSession(race);
+  }
+
   Game.restart = () => {
     if (Game.lastLaunch && Game.lastLaunch.net) return; // (a multiplayer race starts from its lobby only)
+    countDriven();
     setBlur(false);
     if (F1.Viewer) F1.Viewer.stop();
     if (mouse.on) setMouseSteer(false, true);
@@ -2041,7 +2071,7 @@
   Game.quitToMenu = () => {
     setBlur(false);
     const net = Game.net; Game.net = null; if (net) net.left();
-    if (F1.Profile && Game.race && Game.race.player && !net && !Game.spectate && !Game.race.autoPlayer && !Game.race.scored) F1.Profile.addSession(Game.race);
+    if (!net) countDriven();
     if (F1.Viewer) F1.Viewer.stop();
     Game.spectate = false; Game.replay = null;
     if (mouse.on) setMouseSteer(false, true);
@@ -2081,8 +2111,8 @@
     document.getElementById('hud').classList.toggle('blur', on);
   }
   Game.setBlur = setBlur;
-  function pause() {
-    if (Game.state !== 'race') return;
+  // the race stands still, for a menu over it
+  function holdRace() {
     Game.paused = true;
     Game.pitMenu = false;
     HUD.pit(null);
@@ -2090,6 +2120,10 @@
     unlockMouse();
     if (Game.net) Game.net.menu(true); else setBlur(true);
     if (F1.Viewer) F1.Viewer.hide(true);
+  }
+  function pause() {
+    if (Game.state !== 'race') return;
+    holdRace();
     UIm.go('pause', { race: Game.race });
   }
   Game.pause = pause;
@@ -2097,7 +2131,7 @@
   // the pause screen again, after a replay watched from it
   Game.backToPause = () => { if (F1.Viewer) F1.Viewer.hide(true); Game.paused = true; document.getElementById('shade').className = 'pause'; setBlur(true); UIm.go('pause', { race: Game.race }); };
   Game.backToResults = screen => { document.getElementById('shade').className = 'full'; screen(); };
-  Game.resume = () => {
+  function letGo() {
     setBlur(false);
     if (Game.net) Game.net.menu(false);
     if (F1.Viewer) F1.Viewer.hide(false);
@@ -2105,7 +2139,27 @@
     if (mouse.on) { mouse.v = 0; lockMouse(); }
     UIm.hide();
     document.getElementById('shade').className = '';
-  };
+  }
+  // (there is no driving on in a wreck, whichever menu asks for it)
+  Game.resume = () => { if (Game.wrecked) wreckEnd(); else letGo(); };
+
+  // ---------- a wreck in a time trial ----------
+  // The car has retired, or rolls on with nothing to drive it: a moment to take it in, then the end of the session
+  // (js/ui.js S.ttend) with the restart in focus.
+  const WRECK_STOOD_S = 1.5, WRECK_ROLLING_S = 3;
+  let droveAt = 0; // (the race time at which the car last had drive)
+  Game.wrecked = false;
+  function wreckOver(race) {
+    const p = race.player, failed = p.dm && p.dm.failed;
+    // (with a wheel gone it still drives, as long as its driver wants to)
+    if (!failed || (failed !== 'ENGINE' && p.ctl.throttle > 0)) droveAt = race.time;
+    return (retireT > 0 && race.time - retireT > WRECK_STOOD_S) || race.time - droveAt > WRECK_ROLLING_S;
+  }
+  function wreckEnd() {
+    Game.wrecked = true;
+    holdRace();
+    UIm.go('ttend', { race: Game.race });
+  }
 
   // ---------- flashback ----------
   // Hold the key: the race runs backwards (the replay recording, shown on the live cars) as far as
@@ -2114,7 +2168,7 @@
   // trial there is no limit, but it costs the lap (js/race.js trialBack). Qualifying and practice have
   // none: there the lap is the point. js/flashback.js has the state.
   const fb = { ring: null, P: null, left: 0, used: 0, slowT: 0, t0: 0, held: false };
-  const FB_RATE = 2.2, FB_SLOW = 1.6, FB_HOLD = 280;
+  const FB_RATE = 2.2, FB_SLOW = 1.6, FB_HOLD = 280, FB_LEAST_S = 0.8;
   Game.fb = fb;
   const fbEl = () => document.getElementById('fb');
   function fbSetup(race) {
@@ -2126,19 +2180,36 @@
     fb.left = v === 'inf' ? Infinity : +v; fb.used = 0; fb.slowT = 0; fb.P = null;
   }
   Game.fbCan = () => !!(fb.ring && fb.left > 0);
+  // whether enough was driven to go back to
+  function fbReaches() {
+    const race = Game.race;
+    return race.green && !race.player.finished && race.time - fb.ring.oldest() >= FB_LEAST_S && Game.canReplay();
+  }
+  // out of a wreck: from its screen into the rewind, which ends on the road or, called off, on that screen again
+  Game.canUnwreck = () => Game.fbCan() && fbReaches();
+  Game.unwreck = () => {
+    letGo();
+    fbStart();
+  };
+  const fbHeld = () => keys.has('Backspace') || Game.padBack;
+  function fbHint() {
+    const pad = Game.usingPad, go = `<em>${pad ? 'A' : 'ENTER'}</em> to drive from here.`, cancel = `<em>${pad ? 'B' : 'ESC'}</em> cancels`;
+    const text = Game.mobile() ? 'Tap to drive from here' : `${fb.held ? 'Let go to drive from here.' : go} ${cancel}`;
+    fbEl().querySelector('small').innerHTML = text;
+  }
   function fbStart() {
     const race = Game.race, r = fb.ring;
     if (!r || Game.state !== 'race' || Game.paused) return;
-    const p = race.player;
     if (fb.left <= 0) { HUD.message('NO FLASHBACKS LEFT', 'yellow', '', 1.6); Audio.chime(false); return; }
-    if (p.finished || !race.green || race.time - r.oldest() < 0.8 || !Game.canReplay()) return;
+    if (!fbReaches()) return;
     Game.pitMenu = false;
     HUD.pit(null);
     const P = fb.P = new F1.Replay.Player(race.rec);
     P.T = P.T1; P.locate(); P.rate = -FB_RATE; P.playing = true;
     P.minT = Math.max(r.oldest(), P.T0);
-    fb.t0 = performance.now(); fb.held = !Game.mobile();
-    fbEl().querySelector('small').innerHTML = Game.mobile() ? 'Tap to drive from here' : `Let go to drive from here. <em>${Game.usingPad ? 'B' : 'ESC'}</em> cancels`;
+    fb.t0 = performance.now();
+    fb.held = !Game.mobile() && fbHeld();
+    fbHint();
     setState('rewind');
     document.body.classList.add('rewinding');
     fbEl().classList.add('on');
@@ -2154,9 +2225,12 @@
     e.querySelector('b').textContent = '-' + now.toFixed(1) + ' S';
     updateCamera(dt, race.player, Game.settings.camera);
     Audio.updateRace(race, race.player, cam, true);
-    if (fb.held && !keys.has('Backspace') && !Game.padBack) {
+    if (fb.held && !fbHeld()) {
       if (performance.now() - fb.t0 > FB_HOLD) fbEnd(true);
-      else { fb.held = false; e.querySelector('small').innerHTML = Game.usingPad ? '<em>A</em> to drive from here. <em>B</em> cancels' : '<em>ENTER</em> to drive from here. <em>ESC</em> cancels'; }
+      else {
+        fb.held = false;
+        fbHint();
+      }
     }
   }
   // on a phone a tap anywhere ends the rewind (not the tap that began it)
@@ -2170,10 +2244,14 @@
     setState('race');
     document.body.classList.remove('rewinding');
     fbEl().classList.remove('on');
-    if (!go) return;
+    if (!go) {
+      if (Game.wrecked) wreckEnd();
+      return;
+    }
     const was = race.cars.map(hurtSig), lapWas = race.player.lap;
     const trial = race.mode === 'tt', back = () => r.rollback(P.T), s = trial ? Race.trialBack(race, back) : back();
     if (!s) return;
+    Game.wrecked = false;
     race.rec.rewind(s.t);
     race.cars.forEach((c, k) => { if (hurtSig(c) !== was[k] && R3ok) R3.dropCar(c); });
     if (R3ok) R3.trimDebris(s.t); // (what broke after the moment it went back to is gone; earlier pieces go on from where they were)
@@ -2603,10 +2681,11 @@
           Race.classifyRest(race);
           showResults();
         } else if (race.done && Game.state === 'race' && (p.finished || p.retired)) showResults();
-        if (retireT > 0 && !N && race.time - retireT > 4 && Game.state === 'race' && !race.qDone && (sessionOf(race) || race.mode === 'tt')) {
+        if (retireT > 0 && !N && race.time - retireT > 4 && Game.state === 'race' && !race.qDone && sessionOf(race)) {
           race.qDone = true;
-          if (sessionOf(race)) endQuali(); else Game.quitToMenu();
+          endQuali();
         }
+        if (race.mode === 'tt' && !sessionOf(race) && Game.state === 'race' && wreckOver(race)) wreckEnd();
         // qualifying: the session ends after its laps (the chequered flag on the last one)
         if (sessionOf(race) && Game.state === 'race' && !race.qDone && p.lapTimes.length >= sessionOf(race).laps) {
           race.qDone = true;
