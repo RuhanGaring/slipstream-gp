@@ -353,6 +353,9 @@
   // holds it takes the new copy, and the old upload is freed with its source
   function apply(t, val, file) {
     const T = G.THREE;
+    // the plain upload goes at once: three.js forgets it together with its source, and it would hold its video memory
+    // until the browser happens to collect garbage
+    if (t.version > 0) t.dispose();
     const mips = val.levels.map(l => ({ data: new Uint8Array(l.data), width: l.w, height: l.h }));
     t.source = new T.Source({ width: val.w, height: val.h });
     t.mipmaps = mips;
