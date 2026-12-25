@@ -1839,11 +1839,18 @@
       const me = thBusy = { id: c.id, p: 0 }; thBad = null;
       if (thShow) thShow();
       // (never under a loading screen: the new look waits for the next menu, or for the race to be under way)
-      const onP = p => { me.p = p; if (thBusy === me && thShow) thShow(); };
+      const onP = p => {
+        me.p = p;
+        if (thBusy === me && thShow) thShow();
+      };
       const mayChange = () => !UI.cur || UI.cur.id !== 'loading';
       // (what goes wrong on the way, the browser's store refusing for one, is told like a lost connection: the card used to
       // stay on "Downloading" for good, and could not be picked again)
-      const r = await Skin.fetchAnd(c.id, onP, mayChange).catch(e => { console.error('theme ' + c.id + ':', e); return 'net'; });
+      const failed = e => {
+        console.error('theme ' + c.id + ':', e);
+        return 'net';
+      };
+      const r = await Skin.fetchAnd(c.id, onP, mayChange).catch(failed);
       if (thBusy === me) thBusy = null;
       if (TH_WHY[r]) thBad = { id: c.id, why: r };
       if (thShow) thShow();
