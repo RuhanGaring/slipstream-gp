@@ -140,7 +140,7 @@ export class Open extends DurableObject {
     const g = await mayEnter(this.env, a.addr, { token: a.id, kind: 'host', room: m.code, name: m.name, v: a.v }); if (!g.ok) return no(g.why, { until: g.until, no: g.no, reason: g.reason });
     let ice = null; const r = was || { code: m.code, key: m.key, since: Date.now(), near: a.near, people: [], out: [], logins: {} };
     // (one that comes back has its logins still)
-    if (!was) { ice = await this.login(r, 'host'); if (!ice) return no(this.relayWhy('host')); }
+    if (!was) { ice = await this.login(r, 'host'); if (!ice) return no(this.relayWhy('host'), a.v.startsWith('check-') ? this.relaySays() : {}); }
     if (ws.readyState !== 1) { if (!was) await this.revoke(r); return; } if (!there && this.races.has(m.code)) return no('taken');
     const old = this.races.get(m.code); if (old && old !== ws) { const b = old.deserializeAttachment(); b.old = true; b.race = null; old.serializeAttachment(b); old.close(4001, 'replaced'); }
     if (kept) this.ctx.storage.sql.exec('DELETE FROM away WHERE code = ?', m.code);
@@ -179,12 +179,15 @@ export class Open extends DurableObject {
 
   // ----- the relay's logins -----
   relayWhy(tag) { const c = this.tally(); return c.gb + this.cost(tag) > (+this.env.RELAY_GB || RELAY.GB) ? 'spent' : c.c >= (+this.env.RELAY_DAY || RELAY.day) ? 'busy' : 'relay'; }
+  // (for a check of the set-up, never for the game: what the relay answered last, and whether the two secrets look like what they
+  // should be, a key's id and a key's secret. Nothing of either is told)
+  relaySays() { return { said: this.said || 0, id: /^[0-9a-f]{32}$/.test(keyId(this.env)), secret: /^(k1[\w-]{40,}|[0-9a-f]{64})$/.test(keyToken(this.env)) }; }
   cost(tag) { return RELAY.LIFE / 3600 * (tag === 'host' ? RELAY.HOST : RELAY.GUEST); }
   turn(path, body) { return fetch(`${this.env.TURN_URL || 'https://rtc.live.cloudflare.com'}/v1/turn/keys/${keyId(this.env)}/credentials/${path}`, { method: 'POST', headers: { Authorization: 'Bearer ' + keyToken(this.env), 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(5000) }); }
   // a login for one person in race r: what their browser needs for it, or null. Booked before it is asked for
   async login(r, tag) {
     const c = this.tally(), gb = this.cost(tag); if (c.gb + gb > (+this.env.RELAY_GB || RELAY.GB) || c.c >= (+this.env.RELAY_DAY || RELAY.day)) return null;
-    this.tally({ c: 1, gb }); let L = null; try { const q = await this.turn('generate-ice-servers', { ttl: RELAY.LIFE }); if (q.status === 201 || q.ok) L = (await q.json()).iceServers; else console.error('relay', q.status, await q.text().then(s => s.slice(0, 200))); } catch (e) { console.error('relay', String(e)); }
+    this.tally({ c: 1, gb }); let L = null; try { this.said = 0; const q = await this.turn('generate-ice-servers', { ttl: RELAY.LIFE }); this.said = q.status; if (q.status === 201 || q.ok) L = (await q.json()).iceServers; else console.error('relay', q.status, await q.text().then(s => s.slice(0, 200))); } catch (e) { console.error('relay', String(e)); }
     const s = Array.isArray(L) && L.find(s => s && typeof s.username === 'string' && typeof s.credential === 'string' && s.username.length <= 200 && s.credential.length <= 200); if (!s) { this.tally({ gb: -gb }); return null; }
     // (three ways to the relay are enough: more of them only make the browser slower. The usual one, one for networks that let nothing but web pages through, one between)
     const urls = [].concat(s.urls).filter(u => /^turns?:[\w.-]+:\d+\?transport=(udp|tcp)$/.test(u)), want = [/^turn:.*:3478\?transport=udp$/, /^turn:.*:3478\?transport=tcp$/, /^turns:.*:443\?/], out = want.map(w => urls.find(u => w.test(u))).filter(Boolean);
