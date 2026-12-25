@@ -440,7 +440,7 @@
   // way to the yard, and every loose end and every car park gets a lane to the nearest road it can reach without crossing
   // the lap (150 m at most).
   function lanes(tr, roads, lots, Y) {
-    const inside = (Q, x, y) => { let c = false; for (let i = 0, j = Q.length - 1; i < Q.length; j = i++) if ((Q[i][1] > y) !== (Q[j][1] > y) && x < (Q[j][0] - Q[i][0]) * (y - Q[i][1]) / (Q[j][1] - Q[i][1]) + Q[i][0]) c = !c; return c; };
+    const inside = U.inside;
     let R = roads;
     if (Y) {
       R = []; for (const o of roads) { if (o.kind !== 'service' || o.close) { R.push(o); continue; } let run = []; const end = () => { if (run.length > 5) R.push(Object.assign({}, o, { pts: run })); run = []; }; for (const p of o.pts) { if (inside(Y.poly, p[0], p[1])) end(); else run.push(p); } end(); }

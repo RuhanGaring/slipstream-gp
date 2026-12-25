@@ -795,7 +795,7 @@
 
   // ---------- circuit generator ----------
   // (the places, their options and what a choice makes: js/genmenu.js, plain data; this screen draws them)
-  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const esc = U.esc;
   // Saved circuits keep their seed and candidate (the id rebuilds the circuit) and a small outline,
   // so the list can draw them without building anything.
   const GEN_MAX = 48;

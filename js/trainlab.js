@@ -11,7 +11,7 @@
   const F1 = G.F1;
   const LJ = () => F1.LearnJob;
   const $ = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
-  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const esc = F1.U.esc;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const fmtT = t => (t == null || !isFinite(t) ? '--' : Math.floor(t / 60) + ':' + (t % 60).toFixed(2).padStart(5, '0'));
   const fmtClock = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };

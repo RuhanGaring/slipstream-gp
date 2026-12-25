@@ -430,7 +430,7 @@
     const P = tr.plan, polys = P.fields.concat(P.clear, P.farm, P.water).map(f => { const X = f.poly.map(p => p[0]), Y = f.poly.map(p => p[1]); return { p: f.poly, x0: Math.min(...X) - 12, x1: Math.max(...X) + 12, y0: Math.min(...Y) - 12, y1: Math.max(...Y) + 12 }; }), cells = new Set();
     for (const o of P.roads) for (let k = 0; k + 1 < o.pts.length; k++) { const a = o.pts[k], b = o.pts[k + 1], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10); for (let q = 0; q <= n; q++) { const x = a[0] + (b[0] - a[0]) * q / n, y = a[1] + (b[1] - a[1]) * q / n; for (const u of [-14, 0, 14]) for (const v of [-14, 0, 14]) cells.add(Math.floor((x + u) / 10) * 65536 + Math.floor((y + v) / 10)); } }
     const near = Object.entries(P.marks).filter(m => m[1]).map(m => [m[1].x, m[1].y, m[0] === 'hamlet' ? 150 : 70]).concat(P.lots.map(l => [l.xy[0], l.xy[1], Math.hypot(l.w, l.h) / 2 + 10]));
-    const inside = (Q, x, y) => { let c = false; for (let i = 0, j = Q.length - 1; i < Q.length; j = i++) if ((Q[i][1] > y) !== (Q[j][1] > y) && x < (Q[j][0] - Q[i][0]) * (y - Q[i][1]) / (Q[j][1] - Q[i][1]) + Q[i][0]) c = !c; return c; };
+    const inside = U.inside;
     return (x, y) => { if (cells.has(Math.floor(x / 10) * 65536 + Math.floor(y / 10))) return true; for (const n of near) { const dx = x - n[0], dy = y - n[1], q = Math.atan2(dy, dx); if (Math.hypot(dx, dy) < n[2] * (1 + 0.28 * Math.sin(3 * q + n[0]) + 0.17 * Math.sin(5 * q + n[1]) + 0.1 * Math.sin(11 * q))) return true; } for (const f of polys) if (x > f.x0 && x < f.x1 && y > f.y0 && y < f.y1 && inside(f.p, x, y)) return true; return false; };
   }
 
