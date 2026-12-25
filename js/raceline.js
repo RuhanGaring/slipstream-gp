@@ -529,6 +529,33 @@
     return v;
   }
 
+  // One press of the pedal for one braking zone (the player's guide, 2026-12-25). On the way down to a bend the plan
+  // stands still or rises a little wherever the road straightens for a moment, and falls again just after: the line went
+  // red, clear and red again within 2 to 30 m, on 23 of the 26 circuits, and asked for the brakes twice. A driver keeps
+  // some pressure on there. So the speed goes on falling through such a gap, gently, until it meets the plan again; that
+  // costs up to a few hundredths. A longer gap, or one that gains more speed, is a piece of road of its own and stays.
+  // Never slower in the bend itself: where the plan ahead falls gently, so does this.
+  const GAP = { len: 30, rise: 3, dec: 8, min: 2, rest: 1 }; // m; m/s; m/s2 through the gap, most (about a fifth of full braking) and least; m/s still to lose after it
+  function onePress(tr, prof) {
+    const N = tr.N, dsl = tr.line.dsl, w = i => ((i % N) + N) % N, falls = i => prof[w(i + 1)] < prof[w(i)] - 0.05;
+    let st = 0; while (st < N && falls(st)) st++;
+    for (let pass = 0, n = 1; n && pass < 4; pass++) { // (a gap closed can leave the next one in reach)
+      n = 0;
+      for (let q = 1; q <= N; q++) {
+        const a = st + q; if (falls(a) || !falls(a - 1)) continue; // (a: the braking has just ended)
+        let b = a, m = 0; while (!falls(b) && m <= GAP.len) { m += dsl[w(b)]; b++; }
+        if (m > GAP.len || prof[w(b)] - prof[w(a)] > GAP.rise) continue;
+        const v0 = prof[w(a)]; let e = b, d = 0; // d: the steepest even slowing from here that still meets the plan before its low point
+        for (; falls(e) && e < b + N; e++) { m += dsl[w(e)]; const v1 = prof[w(e + 1)]; d = Math.max(d, (v0 * v0 - v1 * v1) / (2 * m)); }
+        if (v0 - prof[w(e)] < GAP.rest || d < GAP.min) continue;
+        d = Math.min(d, GAP.dec); let v = v0;
+        for (let i = a; i < e; i++) { v = Math.sqrt(Math.max(1, v * v - 2 * d * dsl[w(i)])); if (prof[w(i + 1)] <= v + 1e-6) break; prof[w(i + 1)] = v; }
+        n++;
+      }
+    }
+    return prof;
+  }
+
   // Braking zones (for distance boards and the racing-line colouring).
   // The most energy a car may recover in a lap on this circuit (J), by session, and the other per-circuit energy
   // figures the power unit reads (FIA 2026 F1 Regulations, C5.2.10 and C5.12.6; the FIA's Race Director gives them to
@@ -900,5 +927,5 @@
     return tr;
   }
 
-  F1.Raceline = { feltKap, mapLine, apexHairpins, REACH: 10, WIGGLE: 45, CORNER: 70, computeLine, cornerMarks, brakeDist, liveBar, linePoint, lineFromOffsets, lineLimits, kerbGrip, cornersOf, techniqueLine, lapTime, storedOffsets, speedProfile, accelTable, brakingZones, harvestCapOf, energyRulesOf, energyMaps, tyreShiftOf, minCurvature, prepare, applyLine, straighten };
+  F1.Raceline = { onePress, feltKap, mapLine, apexHairpins, REACH: 10, WIGGLE: 45, CORNER: 70, computeLine, cornerMarks, brakeDist, liveBar, linePoint, lineFromOffsets, lineLimits, kerbGrip, cornersOf, techniqueLine, lapTime, storedOffsets, speedProfile, accelTable, brakingZones, harvestCapOf, energyRulesOf, energyMaps, tyreShiftOf, minCurvature, prepare, applyLine, straighten };
 })(typeof window !== 'undefined' ? window : globalThis);
