@@ -2761,7 +2761,10 @@
       // reverbs); it waits, paused, for the first click or key, which then only starts it. Built on
       // that click it was a 0.3 s freeze, in the race when the race was the first thing touched
       [0.905, 'Preparing the sound', () => { try { Audio.init(); } catch (e) { console.warn('audio init:', e); } }],
-      [0.91, 'Building the circuit', () => prebuild.build()],
+      // (the player's graphics level is set before: until 2026-12-25 it came a step later, so this circuit was built for the
+      // presets above Low for everybody, and the first race on Low, Potato or Rock ran with High's scenery. With no circuit
+      // standing yet it only sets the values; no shaders are built)
+      [0.91, 'Building the circuit', () => { if (R3ok) R3.setQuality(autoGfx()); return prebuild.build(); }],
       [0.93, 'Preparing the scene', () => { document.getElementById('shade').className = 'on'; UIm.go('title'); Game.applySettings(); }],
       // the team select showroom's cars and the likely circuit's whole scene, their shaders compiled
       // by the GPU in the background while this screen keeps moving
