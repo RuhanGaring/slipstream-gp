@@ -15,6 +15,9 @@
   const F1 = G.F1, U = F1.U;
   if (!F1.TrackGen3) return;
   const clamp = U.clamp, lerp = U.lerp;
+  // (flat ground for the circuit's builder. Made here, not beside the circuit: its entry in the list of circuits stays for the whole
+  // session, and a function made in there kept the lap and its town in memory with it: tools/lettest.js)
+  const FLAT = () => () => 0;
 
   const KIND = {
     boulevard: {
@@ -407,7 +410,7 @@
     widths.sort((a, b) => a[0] - b[0]);
     const def = {
       id: 'gen2-' + kind + '-' + seed, gen2: true, seed: seed % 100000 + 101, gen: seed, style: 'street', style2: 'city', name: 'City', width: wBase, look: K.looks[0], big: kind,
-      pts: lap.pts, smooth: 2, Hof: () => () => 0, terrain: { amp: 0, wl: 1000, bank: 0.015 }, widths, crowd: 'big',
+      pts: lap.pts, smooth: 2, Hof: FLAT, terrain: { amp: 0, wl: 1000, bank: 0.015 }, widths, crowd: 'big',
       pit: bay ? { side: 1, entry: -Math.round(Math.min(behind - 6, 268)), exit: Math.round(clamp(ahead + 20, 120, 190)), offset: 16, lane: 10, bIn: 62, bOut: 62 } : { side: 1, entry: -Math.round(Math.min(behind - 8, 380)), exit: Math.round(clamp(ahead + 10, 170, 270)), offset: 20, lane: 12, bIn: 90, bOut: 90 },
     };
     // (the eleventh layout: the lane is back on the street before the first corner, not 20 m into it where it had to turn
