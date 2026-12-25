@@ -548,8 +548,8 @@
   // ================= the screens =================
   const q = (e, s) => e.querySelector(s), qa = (e, s) => [...e.querySelectorAll(s)];
   const time = t => (t ? U().fmtTime(t) : null);
-  const plain = s => { const e = h('i'); e.innerHTML = s; return e.textContent; };
-  const nice = s => { s = plain(s); return s === s.toUpperCase() ? (s.charAt(0) + s.slice(1).toLowerCase()).replace(/\bq([1-3])\b/g, 'Q$1').replace(/\b[aA]i\b/g, 'AI').replace(/\bgrand prix\b/i, 'Grand Prix') : s; };
+  // (text in, text out: whoever puts it into markup escapes it there)
+  const nice = s => { s = String(s); return s === s.toUpperCase() ? (s.charAt(0) + s.slice(1).toLowerCase()).replace(/\bq([1-3])\b/g, 'Q$1').replace(/\b[aA]i\b/g, 'AI').replace(/\bgrand prix\b/i, 'Grand Prix') : s; };
   // figures: [value, unit, what it is, class]
   const facts = L => `<div class="facts">${L.filter(Boolean).map(f => `<div${f[3] ? ` class="${f[3]}"` : ''}><b>${f[0]}${f[1] ? `<small>${f[1]}</small>` : ''}</b><span>${f[2]}</span></div>`).join('')}</div>`;
   const about = (id, mode) => { const tr = peek(id); if (!tr) return []; const b = F1.Game.bestLap && F1.Game.bestLap(id, mode || 'arcade'); return [[(tr.L / 1000).toFixed(3), 'km', 'Length'], [tr.apexes.length, '', 'Corners'], [tr.drs.length, '', tr.drs.length === 1 ? 'Overtake zone' : 'Overtake zones'], b ? [time(b), '', 'Your best lap'] : null]; };
@@ -576,15 +576,15 @@
     const eye = new MutationObserver(() => { f(); eye.takeRecords(); }); eye.observe(name, { childList: true, characterData: true, subtree: true }); eye.observe(map, { attributes: true, attributeFilter: ['class'] });
     if (doc.fonts && doc.fonts.status !== 'loaded') doc.fonts.ready.then(() => { if (name.isConnected) f(); });
   }
-  const sayHTML = o => `<h1 class="say-t">${o.title}</h1>${o.text ? `<p class="say-x">${o.text}</p>` : ''}${o.facts && o.facts.length ? facts(o.facts) : ''}${o.more || ''}`;
+  const sayHTML = o => `<h1 class="say-t">${esc(o.title)}</h1>${o.text ? `<p class="say-x">${o.text}</p>` : ''}${o.facts && o.facts.length ? facts(o.facts) : ''}${o.more || ''}`;
   function say(host, o) { let e = q(host, ':scope > .say'); if (!e) { e = h('div', 'say'); host.prepend(e); } e.innerHTML = sayHTML(o); const t = q(e, '.say-t'); if (t.isConnected) fit(t, o.max, o.lines); else G.requestAnimationFrame(() => fit(t, o.max, o.lines)); return e; }
   function cap(host, id, text) {
     let e = q(host, ':scope > .cap'); if (!id) { if (e) e.remove(); return; }
     const d = F1.Tracks.byId(id); if (!d) return; if (!e) { e = h('div', 'cap'); host.appendChild(e); }
-    e.innerHTML = `<span>${d.name}</span><span>${text || d.country}</span>`;
+    e.innerHTML = `<span>${esc(d.name)}</span><span>${esc(text || d.country)}</span>`;
   }
   // a tile's face
-  const face = (el, pic, name, sub, cls) => { el.className = 'nt' + (cls ? ' ' + cls : ''); el.innerHTML = `<div class="tf">${pic}<div class="tn">${name}${sub ? `<span class="ts">${sub}</span>` : ''}</div></div>`; return el; };
+  const face = (el, pic, name, sub, cls) => { el.className = 'nt' + (cls ? ' ' + cls : ''); el.innerHTML = `<div class="tf">${pic}<div class="tn">${esc(name)}${sub ? `<span class="ts">${sub}</span>` : ''}</div></div>`; return el; };
   // behind a tab of tables (seasons, options): the town as behind rows, its circuit unlit; on a phone only darker
   const away = on => { if (!B.host || compact()) { night(on ? 0.76 : 0); return; } night(0); if (on) B.host.dataset.far = ''; if (B.away !== on) { B.away = on; stage(B.id, !on); } };
   const night = v => { if (!B.host) return; if (v) { B.host.dataset.far = ''; B.host.style.setProperty('--night', v); } else { delete B.host.dataset.far; B.host.style.setProperty('--night', 0); } };
@@ -609,17 +609,17 @@
       let old = q(pane, '.tiles'), circuits = false;
       for (const it of mine) {
         const e = it.el, trk = /^trk-(?!gen$)/.test(it.id) ? it.id.slice(4) : null, base = it.id.replace(/-[rs]$/, ''), get = s => { const x = q(e, s); return x ? x.innerHTML : ''; };
-        const n = { title: get('.t-title'), text: get('.t-text'), facts: [], track: null };
+        const n = { title: (q(e, '.t-title') || { textContent: '' }).textContent, text: get('.t-text'), facts: [], track: null };
         if (trk) {
           const d = F1.Tracks.byId(trk), b = G2.bestLap(trk, mode0);
           Object.assign(n, { title: d.name, text: d.blurb, facts: about(trk, mode0), track: trk });
-          face(e, mini(trk), d.name, b ? time(b) : F1.Tracks.kindName(d) || d.country, 'ctr');
+          face(e, mini(trk), d.name, b ? time(b) : F1.Tracks.kindName(d) || esc(d.country), 'ctr');
         } else if (it.id === 'trk-gen') {
           Object.assign(n, { title: 'New circuit', text: 'Roll a circuit of your own from any seed.' });
           face(e, ic('fresh'), 'New circuit', '');
         } else {
           n.track = trackOf(base);
-          if (base === 'daily' && D) { Object.assign(n, { title: 'Daily race', text: `${F1.Tracks.byId(D.track).name} in the ${D.teamName}. ${D.laps} laps from P${D.grid}.` }); const P = F1.Profile.get(), done = P.daily[D.key]; n.live = () => [[done ? 'P' + done : 'Not raced', '', 'Best today'], cd ? [cd.textContent.replace(/^NEW RACE IN /, '').toLowerCase().replace(/(\d+)([hm])/g, '$1<small>$2</small>'), '', 'Until the next one'] : null, P.streak > 1 ? [P.streak, '', 'Days in a row'] : null, ...about(D.track, mode0).slice(0, 1)]; } else if (base === 'profile') { const P = F1.Profile.get(), A = F1.Profile.TROPHIES, nx = A.find(x => !P.trophies[x[0]]); Object.assign(n, { text: nx ? `Next trophy: ${nx[1]}. ${nx[2]}` : 'Every trophy won.', facts: [[P.races, '', 'Races'], [P.wins, '', 'Wins'], [P.podiums, '', 'Podiums'], [A.filter(t => P.trophies[t[0]]).length, 'of ' + A.length, 'Trophies']] }); } else if (n.track) n.facts = about(n.track, mode0).slice(0, 3);
+          if (base === 'daily' && D) { Object.assign(n, { title: 'Daily race', text: `${esc(F1.Tracks.byId(D.track).name)} in the ${D.teamName}. ${D.laps} laps from P${D.grid}.` }); const P = F1.Profile.get(), done = P.daily[D.key]; n.live = () => [[done ? 'P' + done : 'Not raced', '', 'Best today'], cd ? [cd.textContent.replace(/^NEW RACE IN /, '').toLowerCase().replace(/(\d+)([hm])/g, '$1<small>$2</small>'), '', 'Until the next one'] : null, P.streak > 1 ? [P.streak, '', 'Days in a row'] : null, ...about(D.track, mode0).slice(0, 1)]; } else if (base === 'profile') { const P = F1.Profile.get(), A = F1.Profile.TROPHIES, nx = A.find(x => !P.trophies[x[0]]); Object.assign(n, { text: nx ? `Next trophy: ${nx[1]}. ${nx[2]}` : 'Every trophy won.', facts: [[P.races, '', 'Races'], [P.wins, '', 'Wins'], [P.podiums, '', 'Podiums'], [A.filter(t => P.trophies[t[0]]).length, 'of ' + A.length, 'Trophies']] }); } else if (n.track) n.facts = about(n.track, mode0).slice(0, 3);
           face(e, ic(PIC[base] || base), NAME[base] || nice(n.title), '');
         }
         it.onFocus = () => {
@@ -655,7 +655,7 @@
     scr.items.forEach((it, k) => {
       const d = ALL[k], b = d && F1.Game.bestLap(d.id, flow.mode);
       if (d) F1.UI.kindMark(s, d, ALL[k - 1]); else if (k === ALL.length) s.appendChild(h('i', 'gap'));
-      if (d) face(it.el, mini(d.id), d.name, b ? time(b) : F1.Tracks.kindName(d) || d.country, 'ctr'); else face(it.el, ic(it.imp ? 'plus' : 'gen'), it.imp ? 'Import a track' : 'Circuit generator', '');
+      if (d) face(it.el, mini(d.id), d.name, b ? time(b) : F1.Tracks.kindName(d) || esc(d.country), 'ctr'); else face(it.el, ic(it.imp ? 'plus' : 'gen'), it.imp ? 'Import a track' : 'Circuit generator', '');
       // (the game would draw its own small map in each: it finds a canvas that is not on the page)
       const c = h('canvas'); c.hidden = true; Object.defineProperty(c, 'isConnected', { value: false }); it.el.appendChild(c);
       s.appendChild(it.el);
@@ -1075,7 +1075,7 @@
     const t = d.team, dr = t.drivers[d.driver]; colours(e, t);
     const g = qa(e, '.wk-grid > div').map(x => `<div><span>${q(x, 'span').textContent}</span><b>${nice(q(x, 'b').textContent)}</b></div>`).join('');
     const tr = d.track;
-    e.innerHTML = `<div class="ri-a">${tr ? `<div class="ri-m">${mini(tr.id)}</div><div><b>${tr.name}</b><span>${tr.country}</span></div>` : `<div class="ri-m">${ic('champ')}</div><div><b>${F1.Game.nextCalendar(F1.Game.flow.career).length} rounds</b><span>The whole calendar</span></div>`}</div>`
+    e.innerHTML = `<div class="ri-a">${tr ? `<div class="ri-m">${mini(tr.id)}</div><div><b>${esc(tr.name)}</b><span>${esc(tr.country)}</span></div>` : `<div class="ri-m">${ic('champ')}</div><div><b>${F1.Game.nextCalendar(F1.Game.flow.career).length} rounds</b><span>The whole calendar</span></div>`}</div>`
       + (d.kind === 'spectate' ? `<div class="ri-a"><div class="ri-m">${ic('spectate')}</div><div><b>Spectating</b><span>Every car, every camera</span></div></div>` : `<div class="ri-a"><div class="ri-m">${badge(t)}</div><div><b>${dr[0]} ${dr[1]}</b><span>${t.name}, number ${dr[3]}</span></div></div>`) + `<div class="ri-g">${g}</div>`;
   }
   function carSetupScreen(scr) {
@@ -1138,7 +1138,7 @@
     const el = scr.el; qa(el, '.m-bar .m-btn').forEach(b => { for (const n of b.childNodes) if (n.nodeType === 3) n.textContent = nice(n.textContent); });
     if (q(el, '.hdr') || q(el, '.hub-top') || /^(title|loading)$/.test(scr.id)) return;
     const c = q(el, '.crumbs'), t = PLACE[scr.id] || (c && !/standings|results|quali/.test(scr.id) ? '' : c ? c.textContent.split('/').map(x => place(x.trim())) : '');
-    el.prepend(h('div', 'hdr', `<div class="hd-l"><div class="hd-mark">${mark(false)}</div>${t ? `<div class="hd-ev"><b>${[].concat(t)[0]}</b>${Array.isArray(t) && t[1] ? `<span>${t.slice(1).join(', ')}</span>` : ''}</div>` : ''}</div>`));
+    el.prepend(h('div', 'hdr', `<div class="hd-l"><div class="hd-mark">${mark(false)}</div>${t ? `<div class="hd-ev"><b>${esc([].concat(t)[0])}</b>${Array.isArray(t) && t[1] ? `<span>${esc(t.slice(1).join(', '))}</span>` : ''}</div>` : ''}</div>`));
   }
   // names come in capitals from the game: a circuit gets its own spelling back
   const place = s => { const d = F1.Tracks.list().concat(F1.Tracks.DEFS, F1.Tracks.REAL).find(x => x.name.toUpperCase() === s.toUpperCase()); return d ? d.name : nice(s); };
@@ -1174,7 +1174,7 @@
   const welcomeScreen = scr => { choices(scr, { ask: 'Welcome. How do you like to race?', pic: k => ic(['help', 'bolt', 'controls'][k]) }); prompts(scr, [['LR', 'Select'], ['ENTER', 'Start']]); };
   function offersScreen(scr) {
     const T = F1.Data.TEAMS, of = c => T.find(t => t.name === c), names = scr.items.map(i => q(i.el, 'h3').textContent);
-    choices(scr, { ask: plain(q(scr.el, '.pg-t').textContent), pic: k => badge(of(names[k]) || T[0]), cls: () => 'offer', dress: (c, k) => colours(c, of(names[k]) || T[0]), focus: k => { const t = of(names[k]); if (t) photo(scr, t); } });
+    choices(scr, { ask: q(scr.el, '.pg-t').textContent, pic: k => badge(of(names[k]) || T[0]), cls: () => 'offer', dress: (c, k) => colours(c, of(names[k]) || T[0]), focus: k => { const t = of(names[k]); if (t) photo(scr, t); } });
     scr.el.classList.add('cars'); prompts(scr, [['LR', 'Select'], ['ENTER', 'Sign'], ['ESC', 'Save and quit']]);
   }
 
@@ -1271,12 +1271,12 @@
   function pauseScreen(scr) {
     const info = q(scr.el, '.pause-info'), t = q(info, '.sm-t').textContent; const F = infoFacts(info), where = q(scr.el, '.crumbs').textContent;
     info.remove(); const its = scr.items; its.forEach(i => { i.el.innerHTML = `<span>${i.el.textContent}</span>`; }); drop(scr);
-    say(scr.el, { title: 'Paused', text: /^WATCHING/.test(t) ? 'Watching ' + nice(t.slice(8).trim()) : place(where), facts: F }); actions(scr); scr.el.classList.add('over');
+    say(scr.el, { title: 'Paused', text: /^WATCHING/.test(t) ? 'Watching ' + esc(nice(t.slice(8).trim())) : esc(place(where)), facts: F }); actions(scr); scr.el.classList.add('over');
     if (!q(scr.el, '.foot')) scr.el.appendChild(h('div', 'foot')); prompts(scr, [['LR', 'Select'], ['ENTER', 'Confirm'], ['ESC', 'Resume']]);
   }
   function ttendScreen(scr) {
     const F = qa(scr.el, '.pf-stats > div').map(d => [q(d, 'b').textContent, '', q(d, 'span').textContent]), tip = q(scr.el, '.db-tip'), where = q(scr.el, '.crumbs').textContent; drop(scr);
-    const best = F.find(f => /today/i.test(f[2])); say(scr.el, { title: 'Session complete', text: place(where), facts: F.map(f => (f === best && /\d/.test(f[0]) ? [f[0], '', f[2], 'go'] : f)), more: tip ? `<p class="tip">${tip.innerHTML}</p>` : '' });
+    const best = F.find(f => /today/i.test(f[2])); say(scr.el, { title: 'Session complete', text: esc(place(where)), facts: F.map(f => (f === best && /\d/.test(f[0]) ? [f[0], '', f[2], 'go'] : f)), more: tip ? `<p class="tip">${tip.innerHTML}</p>` : '' });
     actions(scr); scr.el.classList.add('over'); if (!q(scr.el, '.foot')) scr.el.appendChild(h('div', 'foot')); prompts(scr, [['LR', 'Select'], ['ENTER', 'Confirm'], ['ESC', 'Back']]);
   }
   function table(scr) {
