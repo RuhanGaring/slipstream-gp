@@ -17,6 +17,8 @@
     read: 3500,   // ms the times of a qualifying stand before the race is made ready
     say: 3, sayEvery: 2.5, // quick messages at once, and s until there is one more
     shown: 7,     // s a message stands at a name
+    kept: 40,     // messages in the lobby's list
+    tag: 26,      // letters of a message over a car
     held: 4,      // s that somebody who comes back waits for their old connection to be given up
     old: 12,      // h a championship can be taken up again after the host's page has gone
     empty: 0.25,  // h the same for a room without one
@@ -25,7 +27,7 @@
     near: 60,     // steps: a watcher this close to the host's race has caught up with it
   };
 
-  // All that can be said. It goes out as its number: nobody can send words of their own, and there is no one to watch over them
+  // The quick messages. Each goes out as its number (one's own words: js/netchat.js)
   const SAY = ['Good race', 'Sorry', 'My fault', 'Nice move', 'Go ahead', 'Box this lap', 'Thanks', 'One more?'];
 
   // ---------- what the messages look like ----------
@@ -254,28 +256,51 @@
   // ---------- quick messages ----------
   // (three at once, then one every few seconds: held to by the sender's page, and by the host for everybody)
   const may = B => { const t = now(); B.n = Math.min(P.say, B.n + (t - B.t) / (P.sayEvery * 1000)); B.t = t; if (B.n < 1) return false; B.n--; return true; };
-  function say(ses, k) { const q = of(ses); if (!SAY[k] || !may(q.rate)) return false; if (ses.host) spread(ses, 0, k); else { ses.toHost('play', ['say', k]); heard(ses, ses.me, k); } return true; }
-  function spread(ses, id, k) { for (const p of ses.players.values()) if (p.d && p.id !== id) ses.tellOne(p.id, 'play', ['say', id, k]); heard(ses, id, k); }
-  function heard(ses, id, k) {
-    const q = of(ses), p = ses.players.get(id); if (!p || !SAY[k] || q.mute.has(id)) return; q.said.set(id, { k, t: now() }); q.log.push({ id, k, t: now() }); if (q.log.length > 20) q.log.shift(); const R = q.R;
-    if (R && R.t0 && F1.Game.net === R && F1.Game.state === 'race') { const w = id === ses.me ? 'You' : p.name; if (F1.Game.spectate) feed(w + ': ' + SAY[k]); else if (F1.HUD) F1.HUD.message(w.toUpperCase(), 'blue', SAY[k].toUpperCase(), 3, w); }
-    redraw(ses); setTimeout(() => redraw(ses), P.shown * 1000 + 50);
+  function say(ses, k) { const q = of(ses); if (!SAY[k] || !may(q.rate)) return false; if (ses.host) spread(ses, 0, k); else { ses.toHost('play', ['say', k]); heard(ses, ses.me, { k }); } return true; }
+  function spread(ses, id, k) { for (const p of ses.players.values()) if (p.d && p.id !== id) ses.tellOne(p.id, 'play', ['say', id, k]); heard(ses, id, { k }); }
+  const wordsOf = m => m.text || SAY[m.k] || '';
+  // Somebody has said something, what: { k } a quick message, { text } their own words. Into the list, to the name, over the race
+  function heard(ses, id, what) {
+    const q = of(ses), p = ses.players.get(id), m = Object.assign({ id, t: now() }, what), words = wordsOf(m);
+    if (!p || !words || q.mute.has(id)) return;
+    q.said.set(id, m);
+    q.log.push(m);
+    if (q.log.length > P.kept) q.log.shift();
+    if (racing(q)) aloud(id === ses.me ? 'You' : p.name, words, !!m.text);
+    redraw(ses);
+    setTimeout(() => redraw(ses), P.shown * 1000 + 50);
   }
-  const saying = (q, id) => { const m = q.said.get(id); return m && now() - m.t < P.shown * 1000 ? SAY[m.k] : ''; };
+  const racing = q => !!q.R && !!q.R.t0 && F1.Game.net === q.R && F1.Game.state === 'race';
+  // (one's own words are too long for the display's messages)
+  function aloud(name, words, own) {
+    if (own) chatter(name, words);
+    else if (F1.Game.spectate) feed(name + ': ' + words);
+    else if (F1.HUD) F1.HUD.message(name.toUpperCase(), 'blue', words.toUpperCase(), 3, name);
+  }
+  const saying = (q, id) => { const m = q.said.get(id); return m && now() - m.t < P.shown * 1000 ? wordsOf(m) : ''; };
+  const cut = (t, n) => ([...t].length > n ? [...t].slice(0, n - 1).join('').trim() + '\u2026' : t);
   // over a name tag in the race (js/game.js draws the tag)
   function tag(ses, o, ctx, c, x, y) {
-    const id = o.who[c.id], t = id == null || id === ses.me ? '' : saying(of(ses), id); if (!t) return; if (NP.view && NP.view.tag) NP.view.tag(ctx, t, x, y);
+    const id = o.who[c.id], t = id == null || id === ses.me ? '' : saying(of(ses), id); if (!t) return; if (NP.view && NP.view.tag) NP.view.tag(ctx, cut(t, P.tag), x, y);
   }
 
   // ---------- over the race's picture: the list of messages, and the bar of whoever watches ----------
   // (js/netplayui.js draws both, NP.view: the workings run without a page too)
-  const unlay = () => { if (NP.view && NP.view.unlay) NP.view.unlay(); }, feed = t => { if (NP.view && NP.view.feed) NP.view.feed(t); };
+  const unlay = () => { if (NP.view && NP.view.unlay) NP.view.unlay(); }, feed = t => { if (NP.view && NP.view.feed) NP.view.feed(t); }, chatter = (name, words) => { if (NP.view && NP.view.chatter) NP.view.chatter(name, words); };
   function panel(ses, on) { const q = of(ses); q.open = on ? now() : 0; if (on && F1.Game.pitMenu) q.open = 0; if (on) q.pick = 0; paint(ses); }
   function choose(ses, k) { const q = of(ses); q.open = 0; if (!say(ses, k) && F1.HUD && !F1.Game.spectate) F1.HUD.message('WAIT A MOMENT', '', 'TOO MANY MESSAGES', 1.5); paint(ses); }
   function paint(ses) { const q = of(ses); if (q.open && (now() - q.open > 6000 || F1.Game.pitMenu)) q.open = 0; if (NP.view && NP.view.paint) NP.view.paint(ses); }
+  // (one's own words: the box for them is js/netplayui.js's)
+  function write(ses, byKey) {
+    if (!NP.view || !NP.view.write) return false;
+    of(ses).open = 0;
+    NP.view.write(ses, byKey);
+    return true;
+  }
   // B (or the key chosen for it in Controls), then a number, or the arrows and Enter. On a gamepad the D-pad: left and right open it and choose, down sends
   function onkey(ses, code) {
-    const q = of(ses), g = F1.Game; if (code === 'KeyB' || g.spectate && g.binds && code === g.binds.msg) { panel(ses, !q.open); return true; } if (!q.open || F1.Game.pitMenu) return false;
+    const q = of(ses), g = F1.Game; if (code === 'KeyB' || g.spectate && g.binds && code === g.binds.msg) { panel(ses, !q.open); return true; } if (F1.Game.pitMenu) return false;
+    if (!q.open) return code === (g.spectate ? g.binds.chat : 'Enter') && write(ses, true);
     const m = /^(?:Digit|Numpad)([1-8])$/.exec(code); if (m) { choose(ses, m[1] - 1); return true; } if (code === 'Escape') { panel(ses, false); return true; }
     if (code === 'ArrowLeft' || code === 'ArrowRight') { q.pick = (q.pick + (code === 'ArrowLeft' ? SAY.length - 1 : 1)) % SAY.length; q.open = now(); paint(ses); return true; } if (code === 'Enter' || code === 'NumpadEnter') { choose(ses, q.pick); return true; } return false;
   }
@@ -458,7 +483,7 @@
       if (m[0] === 'vote') cast(ses, p.id, m[1], m[2]); else if (m[0] === 'here') here(ses, p, m[1]); else if (m[0] === 'claim') claim(ses, p, m[1]); else if (m[0] === 'say' && may(p.say || (p.say = { n: P.say + 1, t: 0 }))) spread(ses, p.id, m[1]); else if (m[0] === 'side') sit(ses, p.id, m[1]);
       return;
     }
-    if (m[0] === 'qai') { q.ai = m[2].filter(r => r[0] < F1.Data.TEAMS.length); q.aiRn = m[1]; q.aiOn = null; } else if (m[0] === 'sides') { q.sides = m[2].slice(); q.sides.rn = m[1]; redraw(ses); } else if (m[0] === 'key') given(ses, m[1], m[2]); else if (m[0] === 'say') heard(ses, m[1], m[2]);
+    if (m[0] === 'qai') { q.ai = m[2].filter(r => r[0] < F1.Data.TEAMS.length); q.aiRn = m[1]; q.aiOn = null; } else if (m[0] === 'sides') { q.sides = m[2].slice(); q.sides.rn = m[1]; redraw(ses); } else if (m[0] === 'key') given(ses, m[1], m[2]); else if (m[0] === 'say') heard(ses, m[1], { k: m[2] });
     else if (m[0] === 'champ') { const C = m[1]; q.table = C ? { of: C.of, done: C.done, rows: C.rows.filter(r => r[2] < F1.Data.TEAMS.length).map(r => [r[0], r[6] ? clean(r[1], 16) : driver(r[2], r[3]), ...r.slice(2)]), rounds: C.rounds.map(r => [clean(r[0]), clean(r[1])]), sides: C.sides || null } : null; redraw(ses); } else if (m[0] === 'after') { const a = m[1]; q.after = a && a.rows.every(r => r[2] < F1.Data.TEAMS.length) ? Object.assign({}, a, { pole: a.pole ? clean(a.pole, 40) : null, track: clean(a.track), rows: a.rows.map(r => [r[0], r[4] ? clean(r[1], 16) : driver(r[2], r[3]), ...r.slice(2)]) }) : null; redraw(ses); }
     else if (m[0] === 'room') {
       const r = m[1], V = r.vote, was = q.vote; q.on = r.on; q.load = r.load | 0; q.side = new Map(r.sides); q.told = r.told ? [r.told[0], clean(r.told[1])] : null;
@@ -542,6 +567,6 @@
     for (const k of F1.NetSet.KEYS) { const A = ses.pub && NP.open ? NP.open.allowed(k) : null; if (!ui.fixed(ses, k) && (!A || A.includes(s[k]))) o[k] = s[k]; } ses.setup(o); return true;
   }
   function keepSet(ses, n) { const a = own(); if (!(n >= 1 && n <= 3)) return; a[n - 1] = F1.NetSet.clean(ses.set); put('slip_net_sets', a); redraw(ses); }
-  const NP = F1.NetPlay = { sets, useSet, keepSet, quali, show(v) { NP.view = v; }, rules: rulesOf, differs: ses => F1.NetSame.oddOf(ses), kit: (p, mode) => F1.NetSame.kitOf(p.kit | 0, mode, Net.session && Net.session.set.aids), view: null, open: null, useOpen(o) { NP.open = o; }, page: null, usePage(p) { NP.page = p; }, KINDS, room, said, saidLog, muted, mute, vote, wins: n => { const w = wins(n); return w[0] + w[1] ? w.slice(0, 2) : null; }, fixed: (ses, k) => ui.fixed(ses, k), changed: altered, onkey, onpad, choose, SAY, say, again, resume, saved, kept, comeback, loaded, share, endChamp, side, sideOf: (ses, car) => { const S = of(ses).sides; return S && S[car] >= 0 ? S[car] : -1; }, clock, standing, P, of, cast, open, decide, overrule, rematch, tick, ui, FROM_GUEST, FROM_HOST };
+  const NP = F1.NetPlay = { sets, useSet, keepSet, quali, show(v) { NP.view = v; }, rules: rulesOf, differs: ses => F1.NetSame.oddOf(ses), kit: (p, mode) => F1.NetSame.kitOf(p.kit | 0, mode, Net.session && Net.session.set.aids), view: null, open: null, useOpen(o) { NP.open = o; }, page: null, usePage(p) { NP.page = p; }, KINDS, room, said, saidLog, muted, mute, vote, wins: n => { const w = wins(n); return w[0] + w[1] ? w.slice(0, 2) : null; }, fixed: (ses, k) => ui.fixed(ses, k), changed: altered, onkey, onpad, choose, write, SAY, say, heard, wordsOf, again, resume, saved, kept, comeback, loaded, share, endChamp, side, sideOf: (ses, car) => { const S = of(ses).sides; return S && S[car] >= 0 ? S[car] : -1; }, clock, standing, P, of, cast, open, decide, overrule, rematch, tick, ui, FROM_GUEST, FROM_HOST };
   void U;
 })(typeof window !== 'undefined' ? window : globalThis);

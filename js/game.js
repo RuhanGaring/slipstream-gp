@@ -192,10 +192,13 @@
   // a race only (menus always use the keys they show). The arrow keys stay as extra driving keys.
   const ACTIONS = Game.ACTIONS = [['thr', 'Accelerate', 'KeyW'], ['brk', 'Brake and reverse', 'KeyS'], ['left', 'Steer left', 'KeyA'], ['right', 'Steer right', 'KeyD'],
     ['drs', 'Overtake mode', 'Space'], ['pit', 'Pit strategy', 'KeyP'], ['flash', 'Flashback', 'Backspace'], ['reset', 'Reset car', 'KeyR'], ['cam', 'Camera', 'KeyC'],
-    ['up', 'Shift up', 'KeyE'], ['down', 'Shift down', 'KeyQ'], ['ers', 'Energy mode', 'KeyX'], ['msg', 'Quick message (multiplayer)', 'KeyB']];
+    ['up', 'Shift up', 'KeyE'], ['down', 'Shift down', 'KeyQ'], ['ers', 'Energy mode', 'KeyX'], ['msg', 'Quick message (multiplayer)', 'KeyB'], ['chat', 'Write a message (multiplayer)', 'Enter']];
   const binds = Game.binds = kept('slip_keys', Object.assign({}, ...ACTIONS.map(a => ({ [a[0]]: a[2] }))));
-  // (the message key came later than the others: whoever has its default on something else gets the next free one)
-  { const o = ACTIONS.filter(a => a[0] !== 'msg').map(a => binds[a[0]]); if (o.includes(binds.msg)) binds.msg = ['KeyB', 'KeyN', 'KeyV', 'KeyJ', 'KeyL'].find(k => !o.includes(k)) || binds.msg; }
+  // (the two keys for messages came later than the others: whoever has their default on something else gets the next free one)
+  for (const id of ['msg', 'chat']) {
+    const taken = ACTIONS.filter(a => a[0] !== id).map(a => binds[a[0]]);
+    if (taken.includes(binds[id])) binds[id] = ['KeyB', 'KeyN', 'KeyV', 'KeyJ', 'KeyL'].find(k => !taken.includes(k)) || binds[id];
+  }
   let remap = {};
   function buildRemap() {
     remap = {};

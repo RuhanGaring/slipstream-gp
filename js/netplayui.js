@@ -3,7 +3,7 @@
 // and NP.view: what lies over the race's picture, the messages and the watcher's bar.
 (function (G) {
   'use strict';
-  const F1 = G.F1, U = F1.U, Net = F1.Net, NP = F1.NetPlay, Skin = F1.Skin;
+  const F1 = G.F1, U = F1.U, Net = F1.Net, NP = F1.NetPlay, Chat = F1.NetChat, Skin = F1.Skin;
   if (!NP || !Net) return;
   const now = () => performance.now(), time = t => (t > 0 ? U.fmtTime(t) : 'No time'), many = (n, one, more) => `${n} ${n === 1 ? one : more || one + 's'}`;
 
@@ -19,14 +19,59 @@
   }
 
   // ---------- messages ----------
-  const LOBBY = [0, 1, 2, 3, 6, 7];
+  const LOBBY = [0, 1, 2, 3, 6, 7], LINES = 30; // the quick messages a lobby has a use for; lines of the talk on show
+  const agoOf = t => { const m = Math.floor((now() - t) / 60000); return m < 1 ? 'Now' : m + ' min'; };
   function talk(K, s) {
-    const { E, it, team } = K, L = NP.saidLog(s), who = new Map(s.list().map(q => [q.id, q])), ago = t => { const m = Math.floor((now() - t) / 60000); return m < 1 ? 'Now' : m + ' min'; }, others = s.list().filter(q => q.id !== s.me);
-    return E('div', 'mp-talk', { key: 'talk' },
-      E('div', 'mp-log', { key: 'log', role: 'log' }, L.length ? L.slice(-9).map(m => { const q = who.get(m.id); return E('div', 'mp-m' + (m.id === s.me ? ' me' : ''), { key: 'm' + m.t, vars: q ? team(q.team) : {} }, E('b', '', q ? q.name : 'Somebody'), E('span', '', NP.SAY[m.k]), E('small', '', ago(m.t))); }) : E('p', 'mp-lead', { key: 'none' }, 'Nobody has said anything yet.')),
-      K.muted(s) ? E('div', 'mp-phr', { key: 'phr' }, E('h3', '', 'Say something'), E('p', '', 'Your quick messages are off in open races at the moment. The page Open races says why.')) : E('div', 'mp-phr', { key: 'phr' }, E('h3', '', 'Say something'), LOBBY.map(k => it(E('div', 'mp-ph'), 'say' + k, () => { if (!NP.say(s, k)) { K.V.wait = now(); K.draw(); setTimeout(K.draw, 2500); } })).map((e, j) => { e.appendChild(E('b', '', NP.SAY[LOBBY[j]])); return e; }),
-        now() - (K.V.wait || -9e9) < 2400 && E('p', 'mp-small mp-err', { key: 'slow', role: 'status' }, 'Wait a moment: that is a lot of messages.')),
-      E('div', 'mp-mutes', { key: 'mutes' }, E('h3', '', 'Who you hear'), others.map(q => { const off = NP.muted(s, q.id); return it(E('div', 'mp-mu' + (off ? ' off' : ''), { vars: team(q.team), 'aria-pressed': off }, E('i'), E('b', '', q.name), E('span', '', off ? 'Muted' : 'On')), 'mu' + q.id, () => { NP.mute(s, q.id); K.draw(); }); })));
+    return part(K, 'mp-talk', 'talk', spoken(K, s), K.muted(s) ? silenced(K) : phrases(K, s), listeners(K, s));
+  }
+  const part = (K, cls, key, ...kids) => K.E('div', cls, { key }, ...kids);
+  // what has been said, the newest last
+  function spoken(K, s) {
+    const { E, team } = K, L = NP.saidLog(s).slice(-LINES), who = new Map(s.list().map(q => [q.id, q]));
+    const line = m => {
+      const q = who.get(m.id);
+      return E('div', 'mp-m' + (m.id === s.me ? ' me' : '') + (m.text ? ' own' : ''), { key: 'm' + m.t, vars: q ? team(q.team) : {} },
+        E('b', '', q ? q.name : 'Somebody'), E('span', '', NP.wordsOf(m)), E('small', '', agoOf(m.t)));
+    };
+    return E('div', 'mp-log', { key: 'log', role: 'log' }, L.length ? L.map(line) : E('p', 'mp-lead', { key: 'none' }, 'Nobody has said anything yet.'));
+  }
+  const silenced = K => part(K, 'mp-phr', 'phr', K.E('h3', '', 'Say something'), K.E('p', '', 'Your messages are off in open races at the moment. The page Open races says why.'));
+  function phrases(K, s) {
+    const { E, it, V } = K, slow = now() - (V.wait || -9e9) < 2400;
+    const quick = k => it(E('div', 'mp-ph', { key: 'say' + k }, E('b', '', NP.SAY[k])), 'say' + k, () => {
+      if (NP.say(s, k)) return;
+      V.wait = now();
+      K.draw();
+      setTimeout(K.draw, 2500);
+    });
+    return part(K, 'mp-phr', 'phr', E('h3', '', 'Say something'), Chat && ownWords(K, s), LOBBY.map(quick),
+      slow && E('p', 'mp-small mp-err', { key: 'slow', role: 'status' }, Chat ? Chat.WHY.wait : 'Wait a moment.'));
+  }
+  // The box for one's own words, and why the last line was not sent (V.line: what is in the box, V.unsent: the reason)
+  function ownWords(K, s) {
+    const { E, V } = K, off = Chat.shut(s);
+    if (off) return E('p', 'mp-small', { key: 'own' }, Chat.WHY[off]);
+    const send = (text, box) => {
+      const why = Chat.send(s, text);
+      V.unsent = why && why !== 'empty' ? Chat.WHY[why] : '';
+      if (!why) V.line = '';
+      if (!why && box) box.value = '';
+      if (why === 'empty' && box) box.blur();
+      K.draw();
+    };
+    const box = K.field('line', 'In your own words', V.line || '', { max: Chat.MAX, input: v => { V.line = v; }, enter: send });
+    return part(K, 'mp-own', 'own', box, K.btn('sendline', 'Send', () => send(V.line || '')), V.unsent && E('p', 'mp-small mp-err', { key: 'unsent', role: 'status' }, V.unsent));
+  }
+  function listeners(K, s) {
+    const { E, it, team } = K, others = s.list().filter(q => q.id !== s.me);
+    const row = q => {
+      const off = NP.muted(s, q.id);
+      return it(E('div', 'mp-mu' + (off ? ' off' : ''), { vars: team(q.team), 'aria-pressed': off }, E('i'), E('b', '', q.name), E('span', '', off ? 'Muted' : 'On')), 'mu' + q.id, () => {
+        NP.mute(s, q.id);
+        K.draw();
+      });
+    };
+    return part(K, 'mp-mutes', 'mutes', E('h3', '', 'Who you hear'), others.map(row));
   }
 
   // ---------- the standings ----------
@@ -74,15 +119,97 @@
     const L = lay = { el: e('div'), feed: e('div', 'np-feed'), list: e('div', 'np-says'), bar: e('div', 'np-bar'), wait: e('div', 'np-wait'), quali: e('div', 'np-q'), grid: e('div', 'np-grid'), was: '', wasW: '', wasQ: '', wasG: '', atQ: 0 }, open = () => NP.onkey(ses, 'KeyB'); L.el.id = 'np-race'; L.el.dataset.ui = Skin.id || '';
     NP.SAY.forEach((t, k) => { const b = press(e('button'), () => NP.choose(ses, k)); b.append(e('i', '', k + 1), e('span', '', t)); L.list.appendChild(b); });
     for (const [t, c, ic] of [['Previous car', 'ArrowLeft', 'left'], ['Next car', 'ArrowRight', 'right'], ['Camera', 'KeyC', 'camera']]) { const b = press(e('button'), () => F1.Viewer.key(c)); b.innerHTML = Skin.icon(ic); b.setAttribute('aria-label', t); b.append(e('span', '', t)); L.bar.appendChild(b); }
-    L.bar.appendChild(press(e('button', 'np-bm', 'Message'), open)); L.btn = press(e('button', 'np-msg'), open); L.btn.setAttribute('aria-label', 'Message'); L.btn.append(e('span', '', 'Message'), e('span', 'sh', 'MSG')); L.feed.setAttribute('role', 'log'); L.el.append(L.quali, L.grid, L.wait, L.feed, L.list, L.bar, L.btn); document.body.appendChild(L.el); L.tick = setInterval(() => { dress(ses, L); aside(); }, 200); return L;
+    L.bar.appendChild(press(e('button', 'np-bm', 'Message'), open)); L.btn = press(e('button', 'np-msg'), open); L.btn.setAttribute('aria-label', 'Message'); L.btn.append(e('span', '', 'Message'), e('span', 'sh', 'MSG')); L.feed.setAttribute('role', 'log'); box(ses, L); L.el.append(L.quali, L.grid, L.wait, L.feed, L.lines, L.list, L.ask, L.bar, L.btn); document.body.appendChild(L.el); L.tick = setInterval(() => { dress(ses, L); aside(); }, 200); return L;
   }
+  // ---------- one's own words, over the race ----------
+  // Lines come in at the side (L.lines) and go by themselves. The box to write in (L.ask) has the keyboard while it is open
+  // and only then: the car keeps to the pedals held down before, to a wheel or a gamepad
+  const STAY = 9000, MOST = 4; // ms a line stands, and lines at once
+  function box(ses, L) {
+    L.asking = false;
+    L.lines = e('div', 'np-lines');
+    L.lines.setAttribute('role', 'log');
+    L.ask = e('div', 'np-ask');
+    if (!Chat) return;
+    const own = tap(e('button', 'np-own'), () => NP.write(ses));
+    own.append(e('i', '', F1.Game.usingPad || F1.Game.mobile && F1.Game.mobile() ? '' : F1.Game.keyName('chat')), e('span', '', 'Write'));
+    L.list.appendChild(own);
+    const input = L.input = e('input');
+    Object.assign(input, { type: 'text', maxLength: Chat.MAX, autocomplete: 'off', placeholder: 'Your message', enterKeyHint: 'send' });
+    input.setAttribute('aria-label', 'Your message');
+    input.addEventListener('keydown', ev => {
+      ev.stopPropagation(); // (the race's own keys; a key let go is still told, or a pedal would stay down)
+      if (ev.key === 'Enter' || ev.key === 'Escape') ev.preventDefault();
+      if (ev.key === 'Enter') send(ses, L);
+      if (ev.key === 'Escape') shut(ses, L);
+    });
+    input.addEventListener('input', () => { L.note.textContent = ''; });
+    input.addEventListener('blur', () => shut(ses, L));
+    L.note = e('p');
+    L.note.setAttribute('role', 'status');
+    L.ask.append(input, tap(e('button', '', 'Send'), () => send(ses, L)), L.note);
+  }
+  // (a phone opens its keyboard for a finished tap only, not for the touch that begins it)
+  function tap(b, f) {
+    b.type = 'button';
+    b.tabIndex = -1;
+    b.addEventListener('pointerdown', ev => {
+      ev.preventDefault(); // (the box keeps the keyboard)
+      ev.stopPropagation();
+    });
+    b.addEventListener('click', f);
+    return b;
+  }
+  function write(ses, byKey) {
+    const L = lay || make(ses), off = Chat ? Chat.shut(ses) : 'own';
+    if (off) {
+      if (Chat && F1.Game.spectate) feed(Chat.WHY[off]);
+      else if (Chat && F1.HUD) F1.HUD.message('CHAT IS OFF', '', { own: 'SETTINGS, DISPLAY', off: 'IN OPEN RACES, AT THE MOMENT', muted: 'IN OPEN RACES, AT THE MOMENT' }[off], 2);
+      return;
+    }
+    L.asking = true;
+    dress(ses, L);
+    // (the key that has opened it would be typed into it)
+    if (byKey) setTimeout(() => L.input.focus(), 0);
+    else L.input.focus();
+  }
+  function shut(ses, L) {
+    if (!L.asking) return;
+    L.asking = false;
+    L.note.textContent = '';
+    L.input.blur();
+    dress(ses, L);
+  }
+  function send(ses, L) {
+    const why = Chat.send(ses, L.input.value);
+    if (why && why !== 'empty') {
+      L.note.textContent = Chat.WHY[why];
+      return;
+    }
+    L.input.value = '';
+    shut(ses, L);
+  }
+  function stand(place, n, ms) {
+    place.appendChild(n);
+    while (place.children.length > MOST) place.firstChild.remove();
+    setTimeout(() => n.remove(), ms);
+  }
+  function chatter(name, words) {
+    const L = lay || Net.session && make(Net.session), n = e('div');
+    if (!L) return;
+    n.append(e('b', '', name), e('span', '', words));
+    stand(L.lines, n, STAY);
+  }
+  function feed(t) { if (lay) stand(lay.feed, e('div', '', t), 6000); }
+
   // which part of all this is on show. The game's state changes without any news of the room and without a picture of the
   // race (qualifying ends, the next race loads, the results come), so a slow clock of its own asks too
   function dress(ses, L) {
-    const g = F1.Game, q = NP.of(ses), load = g.state === 'loading', live = g.state === 'race' && !g.paused, s = [load, live, !!q.open, q.pick, !!g.spectate, !!(g.mobile && g.mobile()), !!L.grid.firstChild, live && Skin.hud || Skin.id].join(); if (s === L.was) return; L.was = s;
+    const g = F1.Game, q = NP.of(ses), load = g.state === 'loading', live = g.state === 'race' && !g.paused, s = [load, live, !!q.open, q.pick, !!g.spectate, !!(g.mobile && g.mobile()), !!L.grid.firstChild, live && Skin.hud || Skin.id, L.asking].join(); if (s === L.was) return; L.was = s;
+    if (!live && L.asking) { shut(ses, L); return; }
     // (over a race it looks like the race's display, which is chosen apart from the menus; over the loading page like the menus)
     L.el.dataset.ui = live && Skin.hud || Skin.id || '';
-    L.el.className = (load ? 'load' : live ? 'show' : '') + (q.open ? ' open' : '') + (g.spectate ? ' watch' : '') + (L.grid.firstChild ? ' gridded' : ''); document.body.classList.toggle('np-loads', load); document.body.classList.toggle('np-grids', !!L.grid.firstChild); document.body.classList.toggle('np-open', live && !!q.open); [...L.list.children].forEach((b, k) => b.classList.toggle('on', k === q.pick));
+    L.el.className = (load ? 'load' : live ? 'show' : '') + (q.open ? ' open' : '') + (L.asking ? ' asking' : '') + (g.spectate ? ' watch' : '') + (L.grid.firstChild ? ' gridded' : ''); document.body.classList.toggle('np-loads', load); document.body.classList.toggle('np-grids', !!L.grid.firstChild); document.body.classList.toggle('np-open', live && (!!q.open || L.asking)); [...L.list.children].forEach((b, k) => b.classList.toggle('on', k === q.pick)); if (Chat) L.list.lastChild.hidden = !!Chat.shut(ses);
   }
   // whom the race waits for, over the loading screen and the empty grid: one line for each player until all are there
   // (loaded: the host tells it. Where nobody has told, there is no list)
@@ -140,7 +267,7 @@
   }
   NP.show({
     paint, grid: gridded, unlay() { clearInterval(gridT); if (lay) { clearInterval(lay.tick); under(null); lay.el.remove(); const h = document.getElementById('hint'); if (h) h.style.visibility = ''; } lay = null; document.body.classList.remove('np-loads', 'np-grids', 'np-open'); },
-    feed(t) { if (!lay) return; const n = e('div', '', t); lay.feed.appendChild(n); while (lay.feed.children.length > 4) lay.feed.firstChild.remove(); setTimeout(() => n.remove(), 6000); },
+    feed, chatter, write,
     // a message over its driver's name: x the middle, y the tag's upper edge
     tag(ctx, t, x, y) { const w = Math.ceil(ctx.measureText(t).width) + 16; ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x - w / 2, y - 25); ctx.lineTo(x + w / 2, y - 25); ctx.lineTo(x + w / 2, y - 6); ctx.lineTo(x + 5, y - 6); ctx.lineTo(x, y - 1); ctx.lineTo(x - 5, y - 6); ctx.lineTo(x - w / 2, y - 6); ctx.fill(); ctx.fillStyle = '#14161b'; ctx.fillText(t, x, y - 15); },
   });

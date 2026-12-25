@@ -11,6 +11,7 @@ grid. There is no server: the browsers connect directly to each other, with the 
 | `js/netplayui.js`, `css/netplay.css` | The lobby's vote, messages, standings and last race; and what lies over the race: messages, the watcher's bar, who is still loading. |
 | `tools/netshot.py`, `tools/netshot_page.js` | Pictures of all these pages with stand-in rooms, without a connection or a graphics card. |
 | `js/netplay.js` | What a room does between and beside its races: the vote, the rematch, watching. |
+| `js/netchat.js`, `js/networds.js` | Messages in one's own words: sending and handing on, and the check of what may be said. |
 | `tools/playtest.js` | Tests of that in Node: whole sessions over a made up connection, in made up time. |
 | `tools/nettest.js` | Tests in Node: several machines over a made up network. |
 | `tools/lightstest.js` | The same for the lights that wait for slow computers. |
@@ -396,11 +397,36 @@ length stands; the host can end the championship early. All machines get the fin
 
 ## Quick messages and watching
 
-There is no free text anywhere: somebody in the room may be a stranger with the code, and nobody watches over what is
-said. A message is a number, 0 to 7, from the list `SAY` in js/netplay.js; the host checks it, limits each player to three
+A quick message is a number, 0 to 7, from the list `SAY` in js/netplay.js; the host checks it, limits each player to three
 at once and one more every 2.5 seconds, and hands it on with the number of the player who sent it. It stands at the
 player's name in the lobby and over the car's name tag in the race. A player can be muted, on one's own page only. Keys in
 the race: B, then 1 to 8 or the arrows and Enter; on a gamepad left and right on the D-pad, then down.
+
+### In one's own words
+
+A line of at most 80 characters, in the lobby on the page Messages, in the race with Enter (Controls has the key) or
+Message and then Write on a phone. The box has the keyboard only while it is open. Pedals held down before stay down until
+they are let go, a wheel and a gamepad go on working. js/netchat.js sends the line to the host, who hands it on; there is no
+server in between that could look at it. So the same check (js/networds.js) runs at the sender, who is told why a line was
+not sent, at the host and at every receiver, who drop it without a word: a changed game gets nothing past the others.
+
+- `tidy` takes out control, invisible and drawing characters and piled up accents, and shortens what is repeated. What it
+  returns is what is sent, shown and checked. A line that `tidy` would change does not come from an unchanged game.
+- `why` looks for swearing in English, Tagalog and some other languages. `PART` is bad anywhere in a word, `WORD` only as a
+  whole word, `PHRASE` as whole words in a row, `FINE` is harmless though something of the others is in it. Undone before:
+  gaps, dots and lines between the letters, repeated letters, digits and signs for letters, stars, accents. The lists are
+  turned by 13 letters.
+- It also refuses links, addresses, telephone numbers (seven digits in a row, or six written as words) and every script but
+  the Latin one, which the lists cannot judge.
+- Three lines at once, then one every four seconds; not the same twice within 20 seconds; after three tries with swearing
+  one minute without chat.
+- Muting a player covers it. Settings, Display, Chat switches it off for oneself: nothing is shown and nothing can be
+  written. The admins can switch it off for open races (docs/moderation.md); the host tells the guests.
+- Everything goes on the page as text (`textContent`), never as markup.
+
+**No list catches everything.** New words, words of other languages, insults made of harmless words and pictures made of
+letters get through. Muting, reports and the switch are there for that. A new word: into `WORD` or `PART`, and with a
+harmless neighbour into `tools/chattest.js`, which has lines that must be stopped and lines that must pass.
 
 Five seconds after one's own finish or retirement the page changes to the viewer (js/viewer.js) with all its cameras: left
 and right change the car, C the camera. When the race is done the page is the driver's own again, for the results.
@@ -552,7 +578,7 @@ them with the start, so they are the same on all machines and in every race of t
 
 ## What is not in it
 
-Rewinds, pausing, moving the host to another player, driving in a race that is running already, voice chat, messages in one's own words.
+Rewinds, pausing, moving the host to another player, driving in a race that is running already, voice chat.
 
 ## Open races
 
@@ -636,6 +662,7 @@ stays unseen; a faster clock, a jump and a battery that never empties do not.
     node tools/nettest.js race own drop beside hit steward strangers pits safety same alike lobby lapped wreck guard quit meet hit watch weak road place smooth
     TRACK=montaurele V=1 node tools/nettest.js race
     node tools/playtest.js         (the room: votes, championship, keys, messages)
+    node tools/chattest.js         (one's own words: the check, and a room with it)
     node tools/opentest.js         (open races, against the server's own code)
     node tools/cheattest.js         (js/netfair.js: 20 clean races, then changed games; about an hour)
     node tools/modetest.js         (js/netrules.js, over whole races)
