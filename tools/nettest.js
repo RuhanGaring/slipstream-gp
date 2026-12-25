@@ -991,6 +991,8 @@ T.finish = () => {
   const N = +(process.env.RUNS || 200), rng = U.rng(77 + +(process.env.FROM || 0)), bad = [], off = []; let ties = 0, same = 0, apart = 0, hostWins = 0, times = 0;
   // (somebody who comes to watch when the flag has fallen already: whoever is home there is home here, with the same times, before the results come)
   { const w = new World({ players: 3, field: 6, laps: 2, net: { D: 60, J: 20, loss: 0.02 } }), H = w.M[0].race; let W = null, wrong = 0, seen = 0, t0 = 0, most = 0;
+    // (one AI car is slow, so that it is sure to be on the road when the race is closed, however well the AI drives)
+    w.before = A => { if (A.m || !H.green) return; const c = H.cars[5]; if (c.speed > 40) { c.vx *= 0.99; c.vy *= 0.99; } };
     w.run(X => X.M.every(A => A.race.done), (X, A) => {
       if (!W && H.chequered) { if (!t0) t0 = H.time; if (H.time > t0 + 1.5) { most = H.cars.filter(c => c.finished).length; W = w.watcher(3); w.M[0].net.mail({ join: 3 }); } }
       if (!W || A !== W || W.race.done || !W.race.chequered) return; seen++;

@@ -3,6 +3,8 @@
 //  help: more engine power for a player who is behind the other players
 //  k 'attack': a fixed time (t, s) for the best lap, nobody can touch anybody
 //  k 'knockout': the last car of every lap is out
+//  len: a race by time, s: the flag falls when the leader ends the lap in which it is up
+//  aids 'some' or 'none': what a player may not use (strip below)
 //  k 'quali': qualifying before the race, on the players' cars alone. One lap (n 1) or a fixed time (t, s) for the best
 //     lap, out of a rolling start, nobody can touch anybody; the fuel, tyres and extra power of qualifying alone
 // The host decides, as everywhere: who is out, when the time is up, and the order at the end. Nothing of this file is
@@ -30,7 +32,7 @@
   class Rules {
     constructor(net, r) {
       this.net = net; this.race = net.race; this.help = !!r.help; this.k = 0; // (k: the help the own car has now)
-      this.kind = r.k === 'attack' || r.k === 'knockout' || r.k === 'quali' ? r.k : ''; this.one = this.kind === 'quali' && r.n === 1; this.free0 = this.kind === 'attack' || this.kind === 'quali'; this.when = new Map(); this.idle = 0; this.t = U.clamp(+r.t || 300, 30, 3600); this.outs = []; this.lap = 1; this.at = 0; this.held = new Map();
+      this.len = r.len > 0 ? r.len : 0; this.aids = r.aids === 'some' || r.aids === 'none' ? r.aids : ''; this.kind = r.k === 'attack' || r.k === 'knockout' || r.k === 'quali' ? r.k : ''; this.one = this.kind === 'quali' && r.n === 1; this.free0 = this.kind === 'attack' || this.kind === 'quali'; this.when = new Map(); this.idle = 0; this.t = U.clamp(+r.t || 300, 30, 3600); this.outs = []; this.lap = 1; this.at = 0; this.held = new Map();
       if (!this.kind) return; const { end, results, drop } = net;
       if (this.kind === 'quali') this.rolls();
       if (this.free0) {
@@ -51,8 +53,8 @@
     // and all of it again, for a machine that comes to watch
     past(machine) { for (const [id, t] of this.held) this.net.send(machine, ['kept', id, t || 0]); }
     keep(c) { this.held.set(c.id, c.bestLap); this.net.send(-1, ['kept', c.id, c.bestLap || 0]); }
-    pre() { if (this.help) this.aid(); if (this.kind === 'quali') this.run(); else if (this.kind === 'attack') this.free(); }
-    post() { if (this.kind === 'quali') this.laps(); if (this.free0) this.clock(); else if (this.kind && this.net.host) this.line(); }
+    pre() { if (this.len) this.race.laps = laps(this.race, this.len); if (this.aids) strip(this.race.player && this.race.player.assist, this.aids, this.net.auto); if (this.help) this.aid(); if (this.kind === 'quali') this.run(); else if (this.kind === 'attack') this.free(); }
+    post() { if (this.len) this.timed(); if (this.kind === 'quali') this.laps(); if (this.free0) this.clock(); else if (this.kind && this.net.host) this.line(); }
 
     // ----- catch-up help -----
     // Every machine works this out for its own player's car alone. For people only, and only behind other people: the
@@ -123,6 +125,15 @@
       if (this.net.host && race.green && !race.chequered && race.time - race.startTime >= this.t) { this.net.flag(race.time); if (this.one) this.net.end(); }
     }
 
+    // ----- a race by time -----
+    // On the host: the time is up, and the first of those with the most laps has crossed the line since. A moment is waited
+    // for what the other machines have to say of the line; the flag then falls at the time of the crossing
+    timed() {
+      const race = this.race, net = this.net; if (!net.host || !race.green || race.done || race.chequered) return; const end = race.startTime + this.len; if (race.time < end) return;
+      let c0 = null, n0 = 0, t0 = 0; for (const c of race.cars) { if (c.retired) continue; const L = net.lapAt[c.id], own = !net.body[c.id], n = own ? c.lapTimes.length : L.length ? L[L.length - 1][0] : 0, t = own ? c.lapStart : L.length ? L[L.length - 1][1] : 0; if (n > n0 || n === n0 && n && t < t0) { c0 = c; n0 = n; t0 = t; } }
+      if (!c0 || t0 < end) { this.at = 0; return; } if (!this.at) this.at = race.time; if (race.time - this.at < P.outWait) return; race.laps = n0; net.flag(t0);
+    }
+
     // ----- elimination -----
     // On the host: once all cars but one have finished lap n, the last of them is out. A moment is waited first, for what
     // the other machines have to say of the line, and then the times count, not the order in which the news came
@@ -155,6 +166,16 @@
       L.forEach((c, k) => { c.resultPos = c.pos = k + 1; c.points = this.kind !== 'quali' && c.finished && !c.retired ? F1.Data.POINTS[k] || 0 : 0; }); race.result = L; race.order = L.slice();
     }
   }
+  // The aids the room does not allow, off. Also during the race, where a player can change them (js/netplay.js as well).
+  // ai: the AI is at the wheel just now, and has gears of its own
+  const strip = (a, how, ai) => { if (!a || how !== 'some' && how !== 'none') return; if (a.brakeHelp) a.brakeHelp = 0; if (a.steerHelp) a.steerHelp = 0; if (how === 'none') { a.abs = false; a.tc = a.absL = a.tcL = a.steerAssist = 0; if (!ai) a.autoGear = false; } };
+  // Races by time. most: laps to make fuel, wear and stops for, the same on every machine (a very quick lap for the length of the
+  // circuit). laps: how many it is going to be, as far as one can tell now; never few enough to end it before the time is up
+  const most = (L, s) => Math.max(2, Math.ceil(s * 66 / L));
+  function laps(race, len) {
+    if (!race.green || race.chequered || race.done) return race.laps; const c = race.order && race.order[0]; if (!c) return race.laps; const n = c.lapTimes.length, left = race.startTime + len - (n ? c.lapStart : race.startTime), t = n ? c.lapTimes[n - 1].t || race.track.refLap : race.track.refLap;
+    return n + (race.time - race.startTime < len ? Math.max(2, Math.ceil(left / Math.max(20, t))) : 2);
+  }
   // (called by js/netsim.js for a race that has cfg.net.rules)
-  NS.games((net, r) => new Rules(net, r)); F1.NetRules = { P };
+  NS.games((net, r) => new Rules(net, r)); F1.NetRules = { P, strip, laps: most, expect: laps };
 })(typeof window !== 'undefined' ? window : globalThis);

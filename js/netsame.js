@@ -21,12 +21,12 @@
     const assists = sim ? { stability: 0, gripMul: 1, damage: s.damage === 'full' ? 'full' : s.damage !== 'off' } : { abs: true, tc: 2, autoGear: true, steerAssist: 1, stability: 1, gripMul: 1.12, damage: s.damage === 'full' ? 'full' : false };
     assists.crash = s.damage === 'full' ? s.crash : 'std'; for (const k of sim ? [...OWN_AIDS, ...OWN_HELP] : OWN_HELP) if (mine[k] != null) assists[k] = mine[k];
     const c = {
-      track: my.track, mode: s.mode, laps: s.laps, difficulty: s.difficulty, field: o.cars.length, team: o.cars[seat][0], driver: o.cars[seat][1], seed: o.seed,
+      track: my.track, mode: s.mode, laps: s.time && F1.NetSet.shows('time', s) && !o.q ? F1.NetRules.laps(F1.Race.getTrack(my.track).L, s.time * 60) : s.laps, difficulty: s.difficulty, field: o.cars.length, team: o.cars[seat][0], driver: o.cars[seat][1], seed: o.seed,
       weather: s.weather, cloud: s.weather === 'sunny' ? 0 : s.weather === 'cloudy' ? s.cloudLv : null, rainLv: s.weather === 'rain' ? s.rainLv : 0.6, tod: s.tod !== 'track' ? s.tod : hour == null ? 'track' : hour,
-      oneCar: s.same === 'on', safetyCar: s.safetyCar, collisions: s.mode === 'sim' && !o.q ? s.collisions : 'off', mandatory: s.mandatory === 'on' && F1.NetSet.shows('mandatory', s), phys: 'v2', assists, grid: 1, gridOrder: null, adaptive: false, spectate: false, noGhost: true, ttArcade: false,
+      oneCar: s.same === 'on', limits: s.limits === 'strict' ? 1 : s.limits === 'off' ? -1 : 0, wearK: s.wear || 1, safetyCar: s.safetyCar, collisions: s.mode === 'sim' && !o.q ? s.collisions : 'off', mandatory: s.mandatory === 'on' && F1.NetSet.shows('mandatory', s), phys: 'v2', assists, grid: 1, gridOrder: null, adaptive: false, spectate: false, noGhost: true, ttArcade: false,
       net: { rn: o.rn, me, cars: o.cars, who: o.who, names: o.names, codes: o.codes, grid: o.grid, hold: o.hold },
     };
-    for (const k of OWN) c[k] = my[k] == null || k === 'setup' && !sim ? null : my[k]; if (o.q && sim && (!c.compound || c.compound === 'auto')) c.compound = 'S';
+    for (const k of OWN) c[k] = my[k] == null || k === 'setup' && !sim ? null : my[k]; F1.NetRules.strip(assists, s.aids); if (o.q && sim && (!c.compound || c.compound === 'auto')) c.compound = 'S';
     return c;
   };
 
@@ -102,5 +102,6 @@
   S.kit = () => { const R = (F1.Game && F1.Game.raceDefaults) || {}; return (R.setupOn ? 1 : 0) | (R.absL > 0 ? 2 : 0) | (R.tcL > 0 ? 4 : 0) | (R.autoGear ? 8 : 0) | (R.steerAssist ? 16 : 0) | (R.brakeHelp ? 32 : 0) | (R.steerHelp ? 64 : 0); };
   const AIDS = ['ABS', 'Traction control', 'Automatic gearbox', 'Steering limiter', 'Brake help', 'Steering help'];
   // (in arcade the car has the same aids for everybody, and no setup)
-  S.kitOf = (n, mode) => { const sim = mode === 'sim'; return { setup: sim && n & 1 ? 1 : 0, aids: AIDS.filter((_, i) => (sim || i > 3) && n & 2 << i) }; };
+  // (how: the room's rule for aids; what it does not allow is not told)
+  S.kitOf = (n, mode, how) => { const sim = mode === 'sim'; return { setup: sim && n & 1 ? 1 : 0, aids: how === 'none' ? [] : AIDS.filter((_, i) => (sim || i > 3) && (how !== 'some' || i < 4) && n & 2 << i) }; };
 })(typeof window !== 'undefined' ? window : globalThis);

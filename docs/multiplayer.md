@@ -229,6 +229,9 @@ one of them, and compares prints and results. `node tools/playtest.js odd` plays
   that matter in this set, with the values that can be chosen now. `other`: a guest must see it before pressing Ready.
 * A new rule: a line in `RULES`, its place in `NetSame.cfg`, and if it changes the race in a way no part of the print
   shows, a part of its own there. `node tools/settest.js` then tests each of its values, `random` 300 sets.
+* Ready-made sets: `NetSet.READY` names only what differs from the usual values. `NetPlay.sets(ses)` lists them and the
+  host's own three (`slip_net_sets` in this browser, cleaned when read), `useSet(ses, id)` puts one in through `setup` like any
+  choice of the host's, so a championship under way keeps what it has fixed, and `keepSet(ses, n)` keeps the present rules.
 * From single player: weather with cloud cover and rain intensity, time of day, safety car (also
   always), mandatory pit stop (simulation, 5 laps or more), damage, crash physics (full damage). Not here: match my pace
   (it follows one player), flashbacks (they turn back the time of all).
@@ -360,6 +363,19 @@ was not in the last race or has no points row yet stands behind the others, and 
 (`same`, `cfg.oneCar`): the power, wing and weight of one team's car for all, js/race.js `teamSpec`; the AI drivers' times in
 qualifying follow. `field: 0`: the players alone, whatever places are free.
 
+- A race by time (`time`, minutes; `len` in seconds here): when it is up, the leader's lap is the last one. The host waits
+  0.7 s for news of the line, takes the first of those with the most laps that has crossed it since, and lets the flag fall
+  at the time of that crossing. Fuel, wear and stops are made for `F1.NetRules.laps(length, seconds)`, the same number on
+  every machine; `race.laps` then follows what is to be expected (`expect`) and never ends the race before its time.
+- Driving aids (`aids`: `all`, `some` without steering and brake help, `none`): js/netrules.js `strip` takes them off where
+  the race is made and in every step after it, as a player can change some of them during a race. Each machine holds its own
+  player to it; it cannot be proved by another machine that has been tampered with. In arcade, ABS, traction control and
+  automatic gears belong to the handling, so there is no `none`.
+- Track limits (`limits`, simulation): three warnings and then 5 s each time, one, or none and no penalties
+  (`cfg.limits` in js/race.js). A lap that left the road is no best lap in any case. Tyre wear (`wear`) 1, 2 or 4 times
+  (`cfg.wearK`, a factor on each car's `wearRate`; the stops the AI plans follow). Fuel use is not offered: in this model fuel
+  is only weight, and an empty tank stops nobody, so using more would only make the cars quicker.
+
 Two kinds need nothing of the race itself and live in js/netplay.js alone:
 
 - Team race (`kind: 'teams'`): two teams of two cars or more. A player asks for a seat (`side`), the host gives it while the
@@ -480,7 +496,8 @@ The players are strangers to each other. So:
 
 The race starts by itself: 60 seconds after there are two, 15 when two are ready, 5 when all are, and the vote for the next
 circuit comes first. Whoever has not loaded the circuit by then watches. So a host who has gone away holds nobody up. Races
-are short (10 laps or 12 minutes at most), so that a login lasts for them. An open race takes no new start after 2 hours 40.
+are short (10 laps or 12 minutes at most, and no race by time), so that a login lasts for them. An open race takes no new
+start after 2 hours 40.
 
 ### The ping
 

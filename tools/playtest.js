@@ -38,7 +38,7 @@ function machine(name) {
   const M = { name, ls: keep(), ss: keep(), runs: [], said: [], on: {}, F1: Object.create(F1) }, W = Object.create(G); W.F1 = M.F1; W.addEventListener = (k, f) => { M.on[k] = f; }; W.localStorage = M.ls; W.sessionStorage = M.ss;
   M.F1.SimWorker = { Link: {} }; M.F1.UI = { go() {} }; M.F1.HUD = { message: (...a) => M.said.push(a.join('|')) };
   M.Game = M.F1.Game = { state: 'menu', settings: {}, netBeat() {}, launchStop() {}, netPrep: async () => true, netPrepStop() {}, launchNet: o => { M.runs.push(o); M.Game.net = o.net; M.Game.state = 'race'; }, eyes: on => { M.Game.spectate = on; }, quitToMenu() { const R = M.Game.net; M.Game.net = null; M.Game.state = 'menu'; if (R) R.left(); } };
-  M.load = () => { M.F1.Net = M.F1.NetPlay = undefined; for (const f of ['netset.js', 'netprint.js', 'netsame.js', 'net.js', 'netplay.js']) vm.runInThisContext('(function (window, localStorage, sessionStorage) {' + src(f) + '\n})', { filename: f })(W, M.ls, M.ss); { const Q = M.F1.NetPrint, of = Q.of; Q.of = r => (r.cfg ? of(r) : M.odd || {}); } M.Net = M.F1.Net; M.NP = M.F1.NetPlay; M.Net.Check.of = async id => ({ state: 'ok', print: 'p-' + id }); };
+  M.load = () => { M.F1.Net = M.F1.NetPlay = undefined; for (const f of ['netrules.js', 'netset.js', 'netprint.js', 'netsame.js', 'net.js', 'netplay.js']) vm.runInThisContext('(function (window, localStorage, sessionStorage) {' + src(f) + '\n})', { filename: f })(W, M.ls, M.ss); { const Q = M.F1.NetPrint, of = Q.of; Q.of = r => (r.cfg ? of(r) : M.odd || {}); } M.Net = M.F1.Net; M.NP = M.F1.NetPlay; M.Net.Check.of = async id => ({ state: 'ok', print: 'p-' + id }); };
   M.in = f => f(); M.load(); return M;
 }
 // a connection between two machines: ms one way
@@ -155,6 +155,15 @@ test('quali', async ck => {
   H.in(() => H.NP.overrule(R.host, 'again')); await wait(300, null, beat(R)); ck(await ready(R, null), 'not ready again: ' + R.host.wait()); ck(await begin(R) && R.host.race.o.q === 1, 'no second qualifying'); for (const M of [a, b, d]) M.in(() => M.s.race.lobby()); await wait(300, null, steps(R));
   finish(R); await wait(6000, () => R.host.race && !R.host.race.o.q, steps(R)); ck(R.host.race && !R.host.race.o.q && Object.keys(R.host.race.o.who).length === 1 && all(R, s => s.host || s.state === 'lobby'), 'the host alone after a qualifying: ' + S(R.host.race && R.host.race.o.who)); H.in(() => R.host.leave());
   return 'one lap, then the race: ' + g.join(', ') + '; equal times by who was first; who left is out, who came late stands last; the same grid on all; it counts for no points, the race once';
+});
+// ready-made sets and one's own: whole sets go in, a championship under way keeps its kind and its races
+test('sets', async ck => {
+  const S = JSON.stringify, R = room(['Host', 'Ann']), [H, a] = R.M, NS2 = H.F1.NetSet, sees = () => S(a.s.set) === S(R.host.set), on = () => H.NP.sets(R.host).filter(x => x.on).map(x => x.id).join(); await wait(200, null, beat(R)); ck(on() === 'quick', 'the usual set is ' + on());
+  for (const r of NS2.READY) { const c = NS2.clean(r.set); for (const k in r.set) ck(c[k] === r.set[k], `${r.id}: ${k} does not fit, it is ${c[k]}`); H.in(() => H.NP.useSet(R.host, r.id)); await wait(300, null, beat(R)); ck(on() === r.id && sees(), `${r.id}: ${on()}, the guest ${sees()}`); }
+  H.in(() => { H.NP.useSet(R.host, 'clean'); R.host.setup({ laps: 10 }); H.NP.keepSet(R.host, 2); H.NP.useSet(R.host, 'quick'); }); const L = H.NP.sets(R.host); ck(L.length === 8 && L[6].own && !L[6].empty && L[5].empty && /10 laps/.test(L[6].say), 'own sets: ' + S(L.slice(5))); ck(!H.in(() => H.NP.useSet(R.host, 'own1')) && H.in(() => H.NP.useSet(R.host, 'own2')) && R.host.set.laps === 10 && R.host.set.same === 'on', 'own set 2: ' + S(R.host.set));
+  H.ls.setItem('slip_net_sets', '[{"laps":"x","kind":"<b>"},7]'); ck(S(H.NP.sets(R.host).slice(5).map(x => x.empty)) === '[false,true,true]' && H.in(() => H.NP.useSet(R.host, 'own1')) && R.host.set.laps === 3, 'a spoilt set'); ck(!a.in(() => a.NP.useSet(a.s, 'chaos')), 'a guest sets the rules');
+  H.in(() => R.host.setup({ champ: 3, field: 4 })); ck(await ready(R), 'not ready: ' + R.host.wait()); ck(await begin(R), 'no race'); finish(R); await wait(400, null, steps(R)); await lobby(R); H.in(() => H.NP.useSet(R.host, 'sprint')); ck(R.host.set.champ === 3 && R.host.set.quali === 1 && R.host.set.laps === 5, 'in a championship: ' + S(R.host.set)); H.in(() => R.host.leave());
+  return NS2.READY.map(r => r.name).join(', ') + ' fit as they are, reach the guests and can be changed; own sets are kept, a spoilt one does no harm; a championship keeps its length';
 });
 // the starting order by rule: the last race and the championship from the back, by lot; and nobody but the players
 test('order', async ck => {

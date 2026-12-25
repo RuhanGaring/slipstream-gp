@@ -15,7 +15,9 @@
     mode: { group: 'race', name: 'Handling', say: 'Arcade is forgiving. Simulation has tyre wear, pit stops and penalties', def: 'arcade', vals: ['arcade', 'sim'], text: { arcade: 'Arcade', sim: 'Simulation' } },
     // (its times make the grid; those without one stand behind them in the order they would have had)
     quali: { group: 'race', name: 'Qualifying', say: x => (x.set.quali ? (x.set.quali === 1 ? 'Everybody has one timed lap.' : 'Everybody has five minutes for a best lap.') + ' The times make the grid. The road is always dry' : 'Nobody drives for the grid. Players start decides where you stand'), def: 0, vals: [0, 1, 5], text: { 0: 'Off', 1: 'One lap', 5: '5 minutes' }, on: s => s.kind !== 'attack' },
-    laps: { group: 'race', name: 'Laps', say: 'The length of the race', def: 3, vals: [1, 2, 3, 5, 8, 10, 15, 20, 30, 50], on: plain },
+    laps: { group: 'race', name: 'Laps', say: 'The length of the race', def: 3, vals: [1, 2, 3, 5, 8, 10, 15, 20, 30, 50], on: s => plain(s) && !s.time },
+    // (js/netrules.js: when it is up, the leader's lap is the last)
+    time: { group: 'race', name: 'Race by time', say: x => (x.set.time ? 'When the time is up, the lap is finished' : 'The race is as long as its laps'), def: 0, vals: [0, 10, 20, 30, 60], text: v => (v ? v + ' minutes' : 'Off'), on: plain },
     mins: { group: 'race', name: 'Time', say: 'The best lap in this time wins', def: 5, vals: [3, 5, 8, 12, 20], on: s => s.kind === 'attack', text: v => v + ' minutes' },
     field: { group: 'race', name: 'Cars on the grid', say: x => (x.set.field ? 'AI drivers fill the places the players leave free' : 'No AI drivers, whatever places are free'), text: v => (v ? String(v) : 'Players only'), def: 10, vals: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20], can: s => (s.kind === 'knockout' ? v => v <= 10 : s.kind === 'teams' || s.kind === 'coop' ? v => v >= 4 : null), on: s => s.kind !== 'attack' },
     difficulty: { group: 'race', name: 'AI drivers', say: 'How quick the AI drivers are', def: 2, vals: D.ORDER, text: v => low(D.DIFFICULTY[v].name), on: s => s.kind !== 'attack' && s.field > 0 },
@@ -31,7 +33,12 @@
     rainLv: { group: 'weather', of: 'rainLv', def: 0.6, on: s => s.weather === 'rain' },
     tod: { group: 'weather', of: 'tod', def: 'track' },
     safetyCar: { group: 'rules', of: 'safetyCar', def: 'off', vals: ['off', 'on', 'always'], can: s => (plain(s) ? null : v => v === 'off'), on: plain },
-    mandatory: { group: 'rules', of: 'mandatory', def: 'off', vals: ['off', 'on'], text: { off: 'Off', on: 'On' }, on: s => s.mode === 'sim' && plain(s) && s.laps >= 5 },
+    mandatory: { group: 'rules', of: 'mandatory', def: 'off', vals: ['off', 'on'], text: { off: 'Off', on: 'On' }, on: s => s.mode === 'sim' && plain(s) && (s.time > 0 || s.laps >= 5) },
+    // (js/race.js limits. A lap that left the road never counts as a best lap, whatever is chosen)
+    limits: { group: 'rules', name: 'Track limits', say: x => ({ normal: 'Three warnings, then 5 seconds each time', strict: 'One warning, then 5 seconds each time', off: 'No warnings and no penalties for leaving the road' })[x.set.limits], def: 'normal', vals: ['normal', 'strict', 'off'], text: { normal: 'Normal', strict: 'Strict', off: 'Off' }, on: s => s.mode === 'sim' && s.kind !== 'attack' },
+    wear: { group: 'rules', name: 'Tyre wear', say: 'How fast the tyres wear', def: 1, vals: [1, 2, 4], text: { 1: 'Normal', 2: 'Twice as fast', 4: 'Four times as fast' }, on: s => s.mode === 'sim' && s.kind !== 'attack' },
+    // (js/netrules.js strip: every machine holds its own player to it)
+    aids: { group: 'rules', name: 'Driving aids', say: x => ({ all: 'Everybody may use the aids they like', some: 'No steering help and no brake help', none: 'No ABS, no traction control, gears by hand, no steering or brake help' })[x.set.aids], def: 'all', vals: ['all', 'some', 'none'], text: { all: 'All allowed', some: 'No steering or brake help', none: 'None' }, can: s => (s.mode === 'sim' ? null : v => v !== 'none') },
     // (arcade has no 'on', the front wing alone: js/race.js. Whoever goes from one to the other without having chosen finds the usual one there)
     collisions: { group: 'rules', of: 'collisions', say: x => ({ off: 'No time penalties for causing a collision', normal: 'Time penalties for clear mistakes that cost another driver something. AI drivers get them too', strict: 'Time penalties for light contact as well, and the first lap counts in full. AI drivers get them too' })[x.set.collisions], def: 'normal', on: s => s.mode === 'sim' && s.kind !== 'attack' },
     damage: { group: 'rules', of: 'damage', def: s => (s.mode === 'sim' ? 'on' : 'off'), vals: ['full', 'on', 'off'], can: s => (s.mode === 'sim' ? null : v => v !== 'on'), text: v => O.damage.text(DAMAGE[v]) },
@@ -46,6 +53,7 @@
     ['weather', 'cloudy', 'Rain needs simulation handling. The weather is now cloudy.'], ['damage', 'off', 'Damage to the front wing alone needs simulation handling. Damage is now off.'],
     ['field', s => (s.kind === 'knockout' ? 10 : 4), s => (s.kind === 'knockout' ? 'Elimination is for 10 cars at most. There are now 10.' : s.kind === 'coop' ? 'Two against the AI needs AI drivers. There are now 4 cars.' : 'A team race needs 4 cars at least. There are now 4.')],
     ['champ', 3, 'Two against the AI is a championship. It is now over 3 races.'], ['safetyCar', 'off', s => (s.kind === 'attack' ? 'There is no safety car in a time attack.' : 'There is no safety car in an elimination.')],
+    ['aids', 'some', 'Arcade handling always has ABS, traction control and automatic gears. Steering help and brake help stay off.'],
     ['order', 'usual', 'The championship makes the starting order only when there is one. The order is now the usual one.'],
   ];
   // A set as it can be raced, out of whatever is given. notes: takes a sentence for everything that had to be changed
@@ -72,5 +80,15 @@
     const r = RULES[k], V = vals(k, s), u = k === 'mode' || k === 'kind' ? r.def : usual(s)[k], x = { sim: s.mode === 'sim', tt: false, watch: false, kind: s.kind, set: s };
     return { key: k, group: r.group, name: r.name, say: of(r.say, x) || '', vals: V, words: V.map(v => word(k, v)), value: s[k], word: word(k, s[k]), usual: u, other: s[k] !== u };
   });
-  F1.NetSet = { RULES, KEYS, SETS, clean, change, usual, vals, word, shows, rows };
+  // Ready-made sets: the whole of one goes in at once, and anything can be changed after. (What is not named has its usual value)
+  const READY = [
+    { id: 'quick', name: 'Quick race', say: 'Three laps in arcade handling, ten cars. The game\'s usual race', set: {} },
+    { id: 'sprint', name: 'Sprint weekend', say: 'One lap of qualifying, then five laps in simulation. Two races count together', set: { mode: 'sim', quali: 1, laps: 5, champ: 2, safetyCar: 'on' } },
+    { id: 'long', name: 'Endurance', say: 'An hour in changeable weather, five minutes of qualifying, and a stop everybody has to make', set: { mode: 'sim', quali: 5, time: 60, field: 20, weather: 'mixed', safetyCar: 'on', mandatory: 'on' } },
+    { id: 'clean', name: 'Clean racing', say: 'Equal cars, a grid by qualifying, and strict penalties for contact and for leaving the road', set: { mode: 'sim', quali: 1, laps: 8, same: 'on', collisions: 'strict', limits: 'strict', damage: 'full' } },
+    { id: 'chaos', name: 'Chaos', say: 'Twenty cars on a random grid, changeable weather, quick tyre wear, and the safety car always comes', set: { mode: 'sim', laps: 5, field: 20, order: 'random', weather: 'mixed', wear: 4, damage: 'full', safetyCar: 'always', help: 'on' } },
+  ];
+  // how long a race of this set is, in words ('' where the kind of race says it)
+  const length = s => (s.kind === 'attack' ? s.mins + ' minutes' : s.kind === 'knockout' ? '' : s.time ? s.time + ' minutes' : s.laps + (s.laps === 1 ? ' lap' : ' laps'));
+  F1.NetSet = { READY, length, RULES, KEYS, SETS, clean, change, usual, vals, word, shows, rows };
 })(typeof window !== 'undefined' ? window : globalThis);

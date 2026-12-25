@@ -210,7 +210,7 @@
     let field = net ? net.list : mode === 'tt' ? [roster[pIdx]] : roster.slice(0, cfg.field || 20);
     if (mode !== 'tt' && !field.includes(roster[pIdx])) { field[field.length - 1] = roster[pIdx]; }
 
-    const wearRate = sim ? Math.max(1, 22 / Math.max(3, race.laps)) : 1;
+    const wearK = cfg.wearK || 1, wearRate = (sim ? Math.max(1, 22 / Math.max(3, race.laps)) : 1) * wearK; // (wearK: a room's tyre wear)
     for (const r of field) {
       const isPlayer = r === roster[pIdx];
       const spec = specFor(r.team);
@@ -226,7 +226,7 @@
       const stratBias = { S: (rng() - 0.5) * 1.2, M: (rng() - 0.5) * 0.8, H: (rng() - 0.5) * 1.2, k: (rng() - 0.5) * 1.6 }; // k: leans to an earlier or later stop
       let startComp = 'M', startPlan = null;
       if (sim && mode !== 'tt') {
-        const wr = Math.max(1, 22 / Math.max(3, race.laps));
+        const wr = Math.max(1, 22 / Math.max(3, race.laps)) * wearK;
         const wpl = { S: Strategy.wearEstimate(tr, 'S', wr), M: Strategy.wearEstimate(tr, 'M', wr), H: Strategy.wearEstimate(tr, 'H', wr) };
         const chosen = isPlayer && cfg.compound && cfg.compound !== 'auto' ? cfg.compound : null;
         startPlan = Strategy.plan({ base: tr.refLap, laps: race.laps, comp: chosen, wear: 0, wpl, loss: Strategy.pitLoss(tr), bias: isPlayer ? null : stratBias, need2: race.mandatory });
@@ -2013,11 +2013,14 @@
       const arcadeSession = race.mode === 'tt' && !race.sim && (race.quali != null || race.practice);
       if ((race.sim || race.mode === 'tt') && !arcadeSession) {
         c.lapValid = false;
+        // (a room's own number of warnings: cfg.limits, -1 for none and no penalties either)
+        const warns = race.cfg.limits || 3;
+        if (warns < 0) return;
         if (race.mode !== 'tt' && race.mode !== 'arcade') {
           c.warnings++;
-          if (c.warnings === 3 && c.isPlayer) event(race, 'warn', c, 'TRACK LIMITS  BLACK AND WHITE FLAG');
-          else if (c.warnings > 3) { c.penalty += 5; if (c.isPlayer) event(race, 'penalty', c, 'TRACK LIMITS  +5 SEC PENALTY'); }
-          else if (c.isPlayer) event(race, 'warn', c, 'TRACK LIMITS  WARNING ' + c.warnings + '/3');
+          if (c.warnings === warns && c.isPlayer) event(race, 'warn', c, 'TRACK LIMITS  BLACK AND WHITE FLAG');
+          else if (c.warnings > warns) { c.penalty += 5; if (c.isPlayer) event(race, 'penalty', c, 'TRACK LIMITS  +5 SEC PENALTY'); }
+          else if (c.isPlayer) event(race, 'warn', c, 'TRACK LIMITS  WARNING ' + c.warnings + '/' + warns);
         } else if (c.isPlayer) event(race, 'warn', c, 'TRACK LIMITS  LAP INVALIDATED');
       }
     }
