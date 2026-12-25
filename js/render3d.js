@@ -10067,8 +10067,13 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // one figure: legs and head (their own colours), the shirt (coloured per person)
     const torso = new THREE.BoxGeometry(0.44, 0.58, 0.26); torso.translate(0, 1.13, 0);
     const rest = (() => {
-      const b = new Batch(true), legs = new THREE.BoxGeometry(0.34, 0.84, 0.2), head = new THREE.SphereGeometry(0.5, 6, 4), arms = new THREE.BoxGeometry(0.56, 0.5, 0.16);
-      b.add(legs, mat(0, 0.42, 0), col('#2a2f3a')); b.add(head, mat(0, 1.57, 0, 0, 0.21, 0.25, 0.23), col('#c9a07c')); // (a round head: boxes read as robots at the fence) b.add(arms, mat(0, 1.1, 0.02), col('#c9a07c'));
+      const b = new Batch(true), skin = col('#c9a07c');
+      const legs = new THREE.BoxGeometry(0.34, 0.84, 0.2);
+      const head = new THREE.SphereGeometry(0.5, 6, 4); // (round: boxes read as robots at the fence)
+      const arms = new THREE.BoxGeometry(0.56, 0.5, 0.16);
+      b.add(legs, mat(0, 0.42, 0), col('#2a2f3a'));
+      b.add(head, mat(0, 1.57, 0, 0, 0.21, 0.25, 0.23), skin);
+      b.add(arms, mat(0, 1.1, 0.02), skin);
       return b.geo();
     })();
     const cap = new THREE.BoxGeometry(0.23, 0.07, 0.27); cap.translate(0, 1.7, 0.03);
