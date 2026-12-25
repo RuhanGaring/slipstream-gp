@@ -213,6 +213,41 @@
     ROOM.hi = hi;
   }
 
+  // keep a car's width plus margin to anyone alongside (P.sepLook: from that many seconds before
+  // the cars overlap, at the speed they close; P.sepMeet: a car coming across from further off counts by where it is
+  // that many seconds on; P.sepHard: that room is kept at once, not eased
+  // into by the lane's rate limit below, which left a moment wheel to wheel as a car arrived)
+  function roomBeside(race, car, v) {
+    const b = car.brain, tr = race.track, i = car.loc.i;
+    laneNew();
+    for (let k = 0; k < b.near.length; k++) {
+      const o = b.near[k], ds = b.nds[k]; if (Math.abs(ds) > 40) continue;
+      // (a car further on counts by its place beside the line, which crosses the road on the way there: one 10 m ahead in the same tracks
+      // looked as if it were beside him, and he braked from 175 to 103 km/h to leave it room. But only if he could still stop behind it
+      // with both on the brakes: from one he will be level with first he keeps clear, on the side he is on)
+      const far = U.clamp((Math.abs(ds) - car.spec.len - Math.max(0, (v * v - o.speed * o.speed) * Math.sign(ds)) / (2 * brakesOf(car, v)) - P.sepStop) / 2, 0, 1);
+      const at = o.loc.d - far * (tr.line.off[o.loc.i] - tr.line.off[i]), dd = at - car.loc.d;
+      // (nose to tail in the same tracks is following, not side by side: no room to give there. A car 10 m behind
+      // another used to be pushed off the line by it into every corner)
+      // (Two cars coming together from both sides of the road, each for the same free lane, had a third of a second from the 4.8 m at which
+      // they first made room to the touch. An AI car goes where it has decided to, a player's as it moves now)
+      let meet = 0; if (Math.abs(ds) < 20 && Math.abs(dd) > 1.6) {
+        const sg = Math.sign(dd), T = P.sepMeet, mine = latV(tr, car) * sg, to = o.isPlayer && !race.autoPlayer ? o.loc.d + latV(tr, o) * T * 0.6 : besideAt(tr, race.time, o, T, (o.loc.i + Math.round(o.speed * T / tr.ds)) % tr.N);
+        const comes = Math.max(0, (o.loc.d - to) * sg); if ((comes > 0.3 || mine > 0.5) && Math.abs(dd) - comes - Math.max(0, mine) * T <= 4.8) meet = comes + SEP;
+      }
+      if (Math.abs(dd) > 4.8 && !meet || Math.abs(ds) > car.spec.len + 0.4 && Math.abs(dd) < 1.6) continue;
+      // (more while the two are coming together, by what they cover until the steering bites, and for a car at an angle to this
+      // one, which is wider than it is straight)
+      let room = SEP + P.sepLead * Math.max(0, (latV(tr, car) - latV(tr, o)) * Math.sign(dd)) + P.sepYaw * Math.abs(Math.sin(car.h - o.h));
+      // (that extra stops the two coming together, it does not send him off: with a car's width between them already he stays where he is. One crossing
+      // the road ahead of him at 24 m/s asked for fourteen metres, and he turned for the far edge)
+      room = Math.min(room, Math.max(SEP, Math.abs(dd)));
+      // (what lies between the two is shared: each comes over as far as the other leaves room, and never further than its half)
+      if (meet) room = Math.max(room, Math.min(meet, Math.max(SEP, (Math.abs(dd) + SEP) / 2)));
+      laneCar(ds, at, dd > 0, ds > 0 ? closingOn(tr, car, o, ds) : closingOn(tr, o, car, -ds), car.spec.len, room);
+    }
+  }
+
   // The planner outputs a lateral corridor [lo, hi] (absolute offsets from the
   // centreline). The driver follows the racing line clamped into that corridor.
   function plan(race, car, dt) {
@@ -286,37 +321,7 @@
     roundHazard(race, car, lo, hi, v, sinceStart);
     lo = ROOM.lo;
     hi = ROOM.hi;
-    // keep a car's width plus margin to anyone alongside (P.sepLook: from that many seconds before
-    // the cars overlap, at the speed they close; P.sepMeet: a car coming across from further off counts by where it is
-    // that many seconds on; P.sepHard: that room is kept at once, not eased
-    // into by the lane's rate limit below, which left a moment wheel to wheel as a car arrived)
-    laneNew();
-    for (let k = 0; k < b.near.length; k++) {
-      const o = b.near[k], ds = b.nds[k]; if (Math.abs(ds) > 40) continue;
-      // (a car further on counts by its place beside the line, which crosses the road on the way there: one 10 m ahead in the same tracks
-      // looked as if it were beside him, and he braked from 175 to 103 km/h to leave it room. But only if he could still stop behind it
-      // with both on the brakes: from one he will be level with first he keeps clear, on the side he is on)
-      const far = U.clamp((Math.abs(ds) - car.spec.len - Math.max(0, (v * v - o.speed * o.speed) * Math.sign(ds)) / (2 * brakesOf(car, v)) - P.sepStop) / 2, 0, 1);
-      const at = o.loc.d - far * (tr.line.off[o.loc.i] - tr.line.off[i]), dd = at - car.loc.d;
-      // (nose to tail in the same tracks is following, not side by side: no room to give there. A car 10 m behind
-      // another used to be pushed off the line by it into every corner)
-      // (Two cars coming together from both sides of the road, each for the same free lane, had a third of a second from the 4.8 m at which
-      // they first made room to the touch. An AI car goes where it has decided to, a player's as it moves now)
-      let meet = 0; if (Math.abs(ds) < 20 && Math.abs(dd) > 1.6) {
-        const sg = Math.sign(dd), T = P.sepMeet, mine = latV(tr, car) * sg, to = o.isPlayer && !race.autoPlayer ? o.loc.d + latV(tr, o) * T * 0.6 : besideAt(tr, race.time, o, T, (o.loc.i + Math.round(o.speed * T / tr.ds)) % tr.N);
-        const comes = Math.max(0, (o.loc.d - to) * sg); if ((comes > 0.3 || mine > 0.5) && Math.abs(dd) - comes - Math.max(0, mine) * T <= 4.8) meet = comes + SEP;
-      }
-      if (Math.abs(dd) > 4.8 && !meet || Math.abs(ds) > car.spec.len + 0.4 && Math.abs(dd) < 1.6) continue;
-      // (more while the two are coming together, by what they cover until the steering bites, and for a car at an angle to this
-      // one, which is wider than it is straight)
-      let room = SEP + P.sepLead * Math.max(0, (latV(tr, car) - latV(tr, o)) * Math.sign(dd)) + P.sepYaw * Math.abs(Math.sin(car.h - o.h));
-      // (that extra stops the two coming together, it does not send him off: with a car's width between them already he stays where he is. One crossing
-      // the road ahead of him at 24 m/s asked for fourteen metres, and he turned for the far edge)
-      room = Math.min(room, Math.max(SEP, Math.abs(dd)));
-      // (what lies between the two is shared: each comes over as far as the other leaves room, and never further than its half)
-      if (meet) room = Math.max(room, Math.min(meet, Math.max(SEP, (Math.abs(dd) + SEP) / 2)));
-      laneCar(ds, at, dd > 0, ds > 0 ? closingOn(tr, car, o, ds) : closingOn(tr, o, car, -ds), car.spec.len, room);
-    }
+    roomBeside(race, car, v);
     laneSet(lo, hi); lo = LN.lo; hi = LN.hi; b.squeezed = LN.sq; const sepLo = LN.a, sepHi = LN.b;
     // never past the edge of the road here, whoever is alongside: a squeezed car lifts (below) rather than being pushed onto the
     // grass (and between a car and a wall the wall is the harder of the two: halfway between them is in it)
