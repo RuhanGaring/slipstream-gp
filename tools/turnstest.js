@@ -117,12 +117,11 @@ for (const [what, load] of Object.entries(LOADS)) for (const who of [0, 1]) {
   const longest = load.still ? load.still * 2.7 : 4.5, jump = load.jump || 8, s = ms => (ms / 1000).toFixed(1);
   const ok = most('takes') <= 4 && most('longest') <= longest * 1000 && least('shortest') >= 10000 && most('jump') < jump;
   if (!ok) failed = true;
-  say(ok, 'turns', `${what}, the ${who ? 'guest' : 'host'}: the AI took the wheel ${all.map(p => p.takes).join(
-    ', '
-  )} times (4), had it ${all.map(p => s(p.away)).join(
-    ', '
-  )} s, at most ${s(most('longest'))} s at a time (${longest.toFixed(1)}), the player had it ${least('shortest') === Infinity
-    ? 'all the time after it'
-    : `at least ${s(least('shortest'))} s between (10)`}; with the player at the wheel the picture ran at ${least('slowest').toFixed(2)} to ${most('fastest').toFixed(2)} of its speed; owed at most ${most('owed').toFixed(1)} s, level ${s(most('level'))} s after the lights; the guest's clock ${most('jump').toFixed(1)} steps at once (${jump})`);
+  const between = least('shortest') === Infinity ? 'all the time after it' : `at least ${s(least('shortest'))} s between (10)`;
+  say(ok, 'turns', `${what}, the ${who ? 'guest' : 'host'}: the AI took the wheel ${all.map(p => p.takes).join(', ')} times (4), `
+    + `had it ${all.map(p => s(p.away)).join(', ')} s, at most ${s(most('longest'))} s at a time (${longest.toFixed(1)}), `
+    + `the player had it ${between}; with the player at the wheel the picture ran at ${least('slowest').toFixed(2)} to `
+    + `${most('fastest').toFixed(2)} of its speed; owed at most ${most('owed').toFixed(1)} s, level ${s(most('level'))} s after `
+    + `the lights; the guest's clock ${most('jump').toFixed(1)} steps at once (${jump})`);
 }
 process.exit(failed ? 1 : 0);

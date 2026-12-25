@@ -30,10 +30,12 @@ float shoreEnd(ivec2 entry, float along) {
 float shoreDistance(vec2 from, vec2 direction, float least) {
   vec2 p = from - uShoreFrame.xy;
   float beside = dot(p, vec2(-direction.y, direction.x)), along = dot(p, direction);
-  vec2 place = vec2(atan(direction.y, direction.x) * 0.1591549 + 0.5, beside * uShoreFrame.z + 0.5) * vec2(${DIRECTIONS}.0, ${LINES}.0) - 0.5;
+  vec2 place = vec2(atan(direction.y, direction.x) * 0.1591549 + 0.5, beside * uShoreFrame.z + 0.5)
+    * vec2(${DIRECTIONS}.0, ${LINES}.0) - 0.5;
   ivec2 entry = ivec2(floor(place));
   vec2 part = place - floor(place);
-  vec4 ends = vec4(shoreEnd(entry, along), shoreEnd(entry + ivec2(1, 0), along), shoreEnd(entry + ivec2(0, 1), along), shoreEnd(entry + ivec2(1, 1), along));
+  vec4 ends = vec4(shoreEnd(entry, along), shoreEnd(entry + ivec2(1, 0), along),
+    shoreEnd(entry + ivec2(0, 1), along), shoreEnd(entry + ivec2(1, 1), along));
   float away = mix(mix(ends.x, ends.y, part.x), mix(ends.z, ends.w, part.x), part.y) - along;
   return away < 0.0 ? ${FARTHEST.toFixed(1)} : clamp(away, least, ${FARTHEST.toFixed(1)});
 }
