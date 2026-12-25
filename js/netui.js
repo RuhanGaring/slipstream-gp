@@ -481,7 +481,7 @@
     Object.assign(P, { reportView, kept, shut, notice, openView, carView, circuitsView, modesView, leaveReport });
   }
 
-  const screen = X => { page = X; return (opts = {}) => {
+  const screen = X => { page = X; if (NP) NP.usePage(X); return (opts = {}) => {
     const over = opts && opts.back === 'pause'; // (out of the race's menu, to report somebody)
     const { UI } = X, el = X.h('div', 'wk'), root = E('div', 'mp'); el.appendChild(root); let feet = X.foot([['ESC', 'back']]), footSig = ''; el.appendChild(feet);
     let scr = null, view = null, late = 0, ready = null, was = null;
