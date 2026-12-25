@@ -126,7 +126,7 @@
 
   // ---------- the meshes ----------
   C.buildG = function* (o) {
-    const { tr, W2, root, add, M, GFX, Acc, geoOf, col, std, pbr, T, offLine, ribbon, stoneKerb } = o;
+    const { tr, W2, add, M, GFX, Acc, geoOf, col, std, pbr, T, offLine, ribbon, stoneKerb } = o;
     const N = tr.N, big = tr.gen2.big, F = big.field, RANK = big.RANK, dry = big.kind === 'boulevard', wall = wallOf(tr), nu = F.us.length - 1, nv = F.vs.length - 1, r = U.rng(8111 + (tr.def.seed || 1));
     const t0 = performance.now(), land = (x, z) => big.land(x, z);
     W2.townGates = tr.townGates = { side: [new Uint8Array(N), new Uint8Array(N)], list: [] };
@@ -187,7 +187,7 @@
     // ---- carriageways ----
     const road = new Acc(), pave = new Acc(), lot = new Acc(), green = new Acc(), med = new Acc(), clipW = wet ? [dryLand(0.2)] : [];
     acc = road; uvS.v = 9; lift.v = 0;
-    const U0 = F.us[0], U1 = F.us[nu], V0 = F.vs[0], V1 = F.vs[nv];
+    const U0 = F.us[0], V0 = F.vs[0], V1 = F.vs[nv];
     for (let i = 0; i <= nu; i++) { const h = RANK[F.colR[i]].hw + 0.25; yield* tile(F.us[i] - h, V0, F.us[i] + h, V1, clipW); }
     for (let j = 0; j <= nv; j++) { const h = RANK[F.rowR[j]].hw + 0.25; for (let i = 0; i < nu; i++) yield* tile(F.us[i] + RANK[F.colR[i]].hw + 0.25, F.vs[j] - h, F.us[i + 1] - RANK[F.colR[i + 1]].hw - 0.25, F.vs[j] + h, clipW); }
     // ---- blocks: a ring of pavement, inside it paving, asphalt (a car park) or grass ----
@@ -536,7 +536,7 @@
     return t;
   }
   function* suites(o, q) {
-    const { tr, root, std, GFX } = o, { land, dry, big } = q, L = big.suites || [], S3 = F1.R3S.U; if (!L.length || !S3 || !root.add) return; const lite = !!(GFX && GFX.lite), lights = big.suiteLights = [];
+    const { tr, root, std, GFX } = o, { land, big } = q, L = big.suites || [], S3 = F1.R3S.U; if (!L.length || !S3 || !root.add) return; const lite = !!(GFX && GFX.lite), lights = big.suiteLights = [];
     if (!suiteM || suiteLite !== lite) {
       suiteLite = lite; const m = suiteM = std({ map: suiteTex(lite), alphaTest: 0.4, vertexColors: true, roughness: 0.5, metalness: 0 }); m.userData = { patchKey: 'citySuite', patchExtra: sh => {
         sh.uniforms.uSelfK = S3.uSelfK; sh.vertexShader = 'attribute float aE; varying float vE;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vE = aE;');

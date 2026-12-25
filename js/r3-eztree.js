@@ -531,7 +531,7 @@
       m.userData.pre = mk(v[geo], E.material('pre_' + kind, std), 0, m); m.userData.pre.renderOrder = -1;
       return m;
     });
-    const S = { grid: new Map(), near: ring('near', 'full'), mid: ring('mid', 'mid'), mid0: [], last: null, dens: 1 };
+    const S = { grid: new Map(), near: ring('near', 'full'), mid: ring('mid', 'mid'), last: null, dens: 1 };
     S.cast = variants.map(v => { const m = mk(v.cast, E.material('pre_mid', std), CAP.cast); m.castShadow = true; m.customDepthMaterial = E.depth(); m.layers.set(F1.R3Shadow ? F1.R3Shadow.SHADOW_ONLY : 0); m.userData.shadowProxy = m.userData.noSplit = true; return m; });
     root.userData.ezRings = S;
     return S;

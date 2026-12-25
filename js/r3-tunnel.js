@@ -15,11 +15,10 @@
 //   F1.R3Tunnel.buildG(ctx)    its meshes, in steps
 (function (G) {
   'use strict';
-  const F1 = G.F1 = G.F1 || {}, U = F1.U, K = {};
+  const F1 = G.F1 = G.F1 || {}, K = {};
   // The cross-section, metres: the wall stands WALL behind the barrier's face, the base's outer face OUT behind it; the
-  // slab at CEIL, the base's top at TOP (js/render.js stands the hotel on it). NW: the half width that the shader's
-  // sideways coordinate calls the wall (js/r3-shaders.js r3TunE has the lamps' place in it).
-  const WALL = K.WALL = 1.5, OUT = K.OUT = 3.4, CEIL = K.CEIL = 5.6, TOP = K.TOP = 10.6, NW = K.NW = 7.2, BAND = 4.75, PLINTH = 0.95;
+  // slab at CEIL, the base's top at TOP (js/render.js stands the hotel on it).
+  const WALL = K.WALL = 1.5, OUT = K.OUT = 3.4, CEIL = K.CEIL = 5.6, TOP = K.TOP = 10.6, BAND = 4.75, PLINTH = 0.95;
   const md = (i, n) => ((i % n) + n) % n;
 
   // ---- the variations. wall: a finish in WALLS; lamp: the light's colour; every, long: a fitting's spacing and length,

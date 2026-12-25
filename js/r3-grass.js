@@ -16,7 +16,7 @@
 (function (G) {
   'use strict';
   const F1 = G.F1, THREE = G.THREE;
-  const U = F1.U, Tracks = F1.Tracks, SURF = F1.SURF;
+  const U = F1.U;
 
   // Three rings of tufts, each fading out over the last part of its radius while the next grows in: cell the
   // clumps' spacing (m) at full density, size how much wider the cards are, from/to the radii as shares of
@@ -290,7 +290,7 @@
     for (let i = 0; i < N; i++) { const b = Math.max(tr.barr[0][i], tr.barr[1][i], 10); x0 = Math.min(x0, tr.x[i] - b); x1 = Math.max(x1, tr.x[i] + b); z0 = Math.min(z0, tr.y[i] - b); z1 = Math.max(z1, tr.y[i] + b); }
     x0 = Math.floor(x0 - 40); z0 = Math.floor(z0 - 40);
     const W = Math.ceil((x1 + 40 - x0) / DC), H = Math.ceil((z1 + 40 - z0) / DC), T = new Float32Array(W * H), D = new Float32Array(W * H).fill(99), S = new Float32Array(W * H), log = [];
-    const GR = F1.SURF.GRASS, tread = (k, a) => { T[k] = 1 - (1 - T[k]) * (1 - Math.max(0, Math.min(1, a))); };
+    const tread = (k, a) => { T[k] = 1 - (1 - T[k]) * (1 - Math.max(0, Math.min(1, a))); };
     const cells = (ax, az, bx, bz, m, fn) => {
       const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - m - x0) / DC)), i1 = Math.min(W - 1, Math.ceil((Math.max(ax, bx) + m - x0) / DC)), j0 = Math.max(0, Math.floor((Math.min(az, bz) - m - z0) / DC)), j1 = Math.min(H - 1, Math.ceil((Math.max(az, bz) + m - z0) / DC));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) fn(j * W + i, x0 + (i + 0.5) * DC, z0 + (j + 0.5) * DC);

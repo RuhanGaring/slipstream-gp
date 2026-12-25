@@ -440,7 +440,6 @@
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
     if (Array.isArray(rep)) t.repeat.set(rep[0], rep[1]); else t.repeat.set(rep, rep);
     if (ktx && F1.AssetsK[key]) {
-      const k = F1.AssetsK[key];
       (ktxOf[key] || (ktxOf[key] = loadK(ktx, key))).then(ct => takeKtx(t, ct), e => console.warn('Slipstream: texture', key, e));
       return (photoCache[ck] = t);
     }

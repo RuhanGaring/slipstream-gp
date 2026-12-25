@@ -863,7 +863,6 @@
       // slows to a stop instead of starting at full speed the moment the plan changes (a first-order
       // ease did that, and read as a snap from one pose to the next). A person moves no faster than a
       // sprint, 4.5 m/s, nor speeds up or slows faster than 7 m/s^2; turns no faster than 7 rad/s.
-      const k = dt > 0 ? 1 - Math.exp(-dt / 0.11) : 1;
       C.sv = C.sv || {};
       const n = dt > 0 ? Math.max(1, Math.ceil(dt / 0.02)) : 0, h = n ? dt / n : 0;
       for (let j = 0; j < SPRING_KEYS.length; j++) { const key = SPRING_KEYS[j]; springK(C, key, 10, P[key] || 0, n, h); }

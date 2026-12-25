@@ -490,7 +490,7 @@ void main() {
     // (the lite presets keep only the cities round street circuits and parks in a city)
     const mode = CY.mode, far = mode === 'far', park = mode === 'park';
     if (gfx.lite && (far || park)) return null;
-    const U = F1.U, Tracks = F1.Tracks, P = REG[reg], t0 = performance.now(), lite = !!gfx.lite;
+    const U = F1.U, P = REG[reg], t0 = performance.now(), lite = !!gfx.lite;
     const seed0 = ((tr.def && tr.def.seed) || 7) * 7919 + tr.id.length * 131 + (tr.gen2 && tr.gen2.seed ? tr.gen2.seed * 17 : 0);
     const rn = U.rng(seed0 | 0), noise = vnoise(seed0 | 0), noise2 = vnoise((seed0 * 3 + 11) | 0), pick = a => a[Math.floor(rn() * a.length)];
     const dTr = trackField(tr, 700), L = landOf(tr, bd, W2, dTr), cx = bd.cx, cz = bd.cz, Ri = bd.Ri;
@@ -602,7 +602,7 @@ void main() {
     };
     const cn = { blocks: 0, towers: 0, villas: 0, churches: 0, cranes: 0, boats: 0, sheds: 0, viaduct: 0 };
     const C = {}; const rgb = h => C[h] || (C[h] = rgbOf(h));
-    const plain = rgb('#cfcac0'), concrete = rgb('#b8b4ac'), dark = rgb('#55585c'), stone = rgb('#d9cfbd');
+    const concrete = rgb('#b8b4ac'), dark = rgb('#55585c'), stone = rgb('#d9cfbd');
 
     // ---- a motorway across the hill on viaducts (the A8 above Monaco), where the land rises behind a town ----
     if (town && !lite) {
@@ -710,7 +710,7 @@ void main() {
       if (rho > Rmax + DS) continue;
       if ((far || park) && area(dx, dz) <= 0 && area(dx + DS * 0.5, dz) <= 0 && area(dx - DS * 0.5, dz) <= 0 && area(dx, dz + DS * 0.5) <= 0 && area(dx, dz - DS * 0.5) <= 0) continue;
       // turned to the slope: along the contour where the land climbs, else the region's grid (or its own)
-      const y0 = L.top(dx, dz), gx = (L.top(dx + 25, dz) - L.top(dx - 25, dz)) / 50, gz = (L.top(dx, dz + 25) - L.top(dx, dz - 25)) / 50, sl = Math.hypot(gx, gz);
+      const gx = (L.top(dx + 25, dz) - L.top(dx - 25, dz)) / 50, gz = (L.top(dx, dz + 25) - L.top(dx, dz - 25)) / 50, sl = Math.hypot(gx, gz);
       const ang = sl > 0.08 ? Math.atan2(gx, -gz) : P.grid ? gAng + (dr - 0.5) * 0.15 : dr * Math.PI;
       const ca = Math.cos(ang), sa = Math.sin(ang), steep = sl > 0.18;
       // block and street sizes: hillsides in long narrow terraces

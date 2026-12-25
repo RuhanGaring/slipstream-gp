@@ -32,7 +32,7 @@
   // what coated glass mirrors, head on: clear, silver blue, green, bronze, smoke, gold, deep blue, pale
   const TINT = [V3(0.07, 0.075, 0.08), V3(0.17, 0.2, 0.235), V3(0.1, 0.155, 0.14), V3(0.19, 0.145, 0.1), V3(0.095, 0.1, 0.11), V3(0.33, 0.245, 0.125), V3(0.075, 0.125, 0.21), V3(0.14, 0.155, 0.165)];
   const ACC = ['#7d8488', '#a99c88', '#2f3a40', '#8a6f4e', '#c4c2bb', '#5d3a34', '#3b4f4a', '#96793f'].map(h => { const c = new THREE.Color(h); return V3(c.r, c.g, c.b); });
-  const CU = C.U = { cyC: { value: null }, cyD: { value: null }, cyL: { value: null }, cyEnv: { value: null }, cyCube: { value: V3(1 / 768, 1 / 512, 7) }, bcTint: { value: TINT }, bcAcc: { value: ACC }, bcG: { value: 0 }, bcGlow: { value: V3(0.2, 0.15, 0.1) }, bcTown: { value: V3(0.04, 0.04, 0.04) }, bcTail: { value: 0 }, bcT: { value: 0 } };
+  const CU = C.U = { cyC: { value: null }, cyD: { value: null }, cyL: { value: null }, cyEnv: { value: null }, cyCube: { value: V3(1 / 768, 1 / 512, 7) }, bcTint: { value: TINT }, bcAcc: { value: ACC }, bcG: { value: 0 }, bcGlow: { value: V3(0.2, 0.15, 0.1) }, bcTown: { value: V3(0.04, 0.04, 0.04) }, bcTail: { value: 0 } };
   let lev = null, loadP = null;
   const level = gfx => { gfx = gfx || {}; return gfx.lite || gfx.potato || gfx.rock ? 'l' : gfx.ssao ? 'f' : 'm'; };
   C.load = gfx => { const lv = level(gfx); if (lev === lv) return loadP; lev = lv; return (loadP = (async () => {
@@ -492,7 +492,7 @@ vec3 ledPic(vec2 p, float t) {
     const roofAt = (x, z) => { const i = Math.floor((x - x0) / CE), j = Math.floor((z - z0) / CE); return i < 0 || j < 0 || i >= nx || j >= nz ? 0 : RT[j * nx + i]; };
     yield 'big city raster';
 
-    let cur = null, sg = null, it = null, r = null, rr = null, roofC = WHITE, ca = 1, sa = 0, seed = 0, lod = 2, wash = null, H0 = 1, sky = null;
+    let cur = null, sg = null, it = null, r = null, rr = null, roofC = WHITE, ca = 1, sa = 0, seed = 0, lod = 2, wash = null, sky = null;
     const nrm = v => Math.round(v * 127) & 255, by = v => v > 0 ? v < 255 ? v + 0.5 | 0 : 255 : 0, sq = v => v > 0 ? by(Math.sqrt(v) * 255) : 0, w4 = (a, b, c, d) => a | b << 8 | c << 16 | d << 24;
     const Wd = (x, y, z) => [it.x + x * ca - z * sa, (it.base || 0) + y, it.z + x * sa + z * ca], Nw = (a, b, c) => [a * ca - c * sa, b, a * sa + c * ca];
     // corners p from the lower left going round as seen from in front; a0, a1 the sky at foot and head; w the lamps that light it
@@ -879,7 +879,7 @@ vec3 ledPic(vec2 p, float t) {
     for (it of rows) {
       if ((++nb & 3) === 0) yield 'big city buildings';
       const w = it.w, d = it.d, h = it.h, use = it.use, era = it.era | 0, road = it.road || [1, 1, 1, 1]; if (w < 5 || d < 5) continue;
-      r = U.rng((it.seed | 0) * 13 + 7); ca = Math.cos(it.a || 0); sa = Math.sin(it.a || 0); seed = Math.floor(r() * 250); lod = it.near < NEAR ? 0 : it.near < MID ? 1 : 2; H0 = h; wash = null; stats.b++; rr = U.rng((it.seed | 0) * 31 + 5); roofC = ROOF[city][Math.floor(rr() * ROOF[city].length)]; { const k = 0.85 + rr() * 0.25; roofC = roofC.map(v => v * k); }
+      r = U.rng((it.seed | 0) * 13 + 7); ca = Math.cos(it.a || 0); sa = Math.sin(it.a || 0); seed = Math.floor(r() * 250); lod = it.near < NEAR ? 0 : it.near < MID ? 1 : 2; wash = null; stats.b++; rr = U.rng((it.seed | 0) * 31 + 5); roofC = ROOF[city][Math.floor(rr() * ROOF[city].length)]; { const k = 0.85 + rr() * 0.25; roofC = roofC.map(v => v * k); }
       const CS = (lod < 2 ? 280 : 700) * (lite ? 1.7 : 1), key = (lod < 2 ? 'n' : 'f') + Math.floor(it.x / CS) + ',' + Math.floor(it.z / CS); cur = chunks.get(key); if (!cur) chunks.set(key, cur = new Buf());
       const SC = lite ? 1000 : 600, sk = Math.floor(it.x / SC) + ',' + Math.floor(it.z / SC); sg = signs.get(sk); if (!sg) signs.set(sk, sg = { p: [], n: [], u: [], s: [], i: [] });
       let bd = 1e12; face2 = null; for (let i = 0; i < LP.length; i += 2) { const q = (LP[i] - it.x) ** 2 + (LP[i + 1] - it.z) ** 2; if (q < bd) { bd = q; face2 = [LP[i], LP[i + 1]]; } }
