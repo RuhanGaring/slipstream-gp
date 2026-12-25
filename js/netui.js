@@ -15,6 +15,8 @@
   // 'modes', 'open' (the open races), 'report'. tab: the lobby's; open: the player whose line is opened; look: the circuit looked at; asked: came by a room's link
   const V = { at: '', tab: 'grid', err: '', code: '', offer: null, link: '', copied: '', room: '', asked: 0, open: -1, look: '', keep: '', keepT: 0, seen: '', rep: null, repDone: null, pub: false, words: '' };
   const O = () => F1.NetOpen, M = () => F1.NetMod;
+  // the room code a guest came in by; '' when they came by a link (then s.code is the session's own function for the letters on the board)
+  const cameBy = s => (typeof s.code === 'string' ? s.code : '');
   // Which page looks at the list of open races. The same page is built anew when a downloaded theme arrives, and the old one
   // finds out a moment later that it is gone: it must not end the look then, only the page that looked last may.
   // since: when the wait for the list began (0: it is here); bad: it did not come, and stays so until it does or one asks again
@@ -273,7 +275,7 @@
         person(), privacy()];
     }
     function joining(s) {
-      if (s.code) return [hero(), head('Joining'), E('section', 'mp-in', { key: 'jng' }, cells(s.code, 'show wait'), p('mp-lead mp-wait', 'Asking the host to let you in. This takes a few seconds.'), E('div', 'mp-row', btn('stop', 'Cancel', () => { quit(); go('join'); })))];
+      if (cameBy(s)) return [hero(), head('Joining'), E('section', 'mp-in', { key: 'jng' }, cells(cameBy(s), 'show wait'), p('mp-lead mp-wait', 'Asking the host to let you in. This takes a few seconds.'), E('div', 'mp-row', btn('stop', 'Cancel', () => { quit(); go('join'); })))];
       return [hero(), head('Send this back'), E('section', 'mp-in', { key: 'ans' }, error(), !V.code ? p('mp-lead mp-wait', 'Making your answer. This takes a few seconds.') : [p('mp-lead', 'Send this code to the host, the way they sent you the link. You are in as soon as they paste it.'), E('div', 'mp-long', V.code), E('div', 'mp-row', it(E('div', 'mp-go', E('b', '', V.copied === 'code' ? 'Copied' : 'Copy the code')), 'copy', () => copy(V.code, 'code'), { first: 1 }), btn('stop', 'Cancel', quit)), p('mp-small mp-wait', 'Waiting for the host. Keep this page open.')], !V.code && E('div', 'mp-row', btn('stop', 'Cancel', quit)))];
     }
     // an invitation without the room server: a link there, a code back
@@ -312,7 +314,7 @@
         open && E('div', 'mp-acts', { key: 'acts' }, kit(s, q) && E('small', 'mp-kit', kit(s, q)), btn('mute', NP && NP.muted(s, q.id) ? 'Unmute' : 'Mute', () => { NP.mute(s, q.id); V.open = -1; P.draw(); }), canReport(s, q.id) && btn('rep', 'Report', () => { V.open = -1; V.rep = { id: q.id, name: q.name }; go('report'); }), s.host && btn('kick', one ? 'Press again' : 'Remove', () => { if (one) { V.open = -1; s.kick(q.id); return; } V.sureKick = q.id; V.sureT = now(); P.draw(); setTimeout(P.draw, 3050); }), btn('shut', 'Close', () => { V.open = -1; P.draw(); P.focusOn('p' + q.id); })));
       return it(e, 'p' + q.id, () => { if (my) go('car'); else { V.open = open ? -1 : q.id; P.draw(); if (!open) P.focusOn('mute'); } }, open ? { right: () => P.focusOn('mute') } : undefined);
     }
-    const code = s => (s.host ? (s.cloud && s.cloud.state === 'open' ? s.cloud.code : '') : s.code || '');
+    const code = s => (s.host ? (s.cloud && s.cloud.state === 'open' ? s.cloud.code : '') : cameBy(s));
     function grid(s) {
       const pub = !!s.pub;
       const L = s.list(), c = s.pub ? '' : code(s), mayAsk = !s.pub && (c || s.host), MAX = Net.CFG.MAX, R = NP && NP.room(s), kind = R ? R.mode : 'race', H = [], call = () => (c ? copy(Net.roomLink(c), 'slot') : s.host ? invite() : 0);
