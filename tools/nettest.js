@@ -643,6 +643,12 @@ T.weak = async () => {
 };
 // One state after a silence of 3 to 12 s, from every place of a circuit to where a car at 60 m/s is by then: is it put on the right
 // stretch of road? (IDS=a,b names circuits, GEN2=1 for the generated ones)
+// A session of a test is done: its beat stops too, or it goes on in the parts that follow. (not leave(): that calls the page's stop)
+function close(session) {
+  session.over = true;
+  session.shut();
+}
+
 T.clock = () => {
   // How a guest's race follows the host's clock, on a made up one, a minute each. Up to the lights it is simply set. After
   // them a difference of less than half a second goes at 2 to 5 % at most, never past the true place and never at once; where the host's race
@@ -672,7 +678,8 @@ T.clock = () => {
         const d = at - host(t); if (t > GREEN) { if (Math.abs(d) > 24) far += t - was; if (Math.abs(d) < 120) jump = Math.max(jump, at - from0 - (t - was) * 0.24); } was = t; from0 = at; if (t > from * 1000) worst = Math.max(worst, Math.abs(d)); if (t > GREEN + 1000) past = Math.max(past, -d);
         if (t > GREEN + 200) { win.push([t, at]); while (win[0][0] < t - 1000) win.shift(); if (t - win[0][0] > 900) { const p = ((at - win[0][1]) / (t - win[0][0]) / 0.24 - 1) * 100; slow = Math.min(slow, p); fast = Math.max(fast, p); } }
       }
-      s.over = true; const ok = worst < off && slow > lo - 0.1 && fast < hi + 0.1 && past < over && jump < 6 && !(far > longest * 1000); if (!ok) bad++;
+      close(s);
+      const ok = worst < off && slow > lo - 0.1 && fast < hi + 0.1 && past < over && jump < 6 && !(far > longest * 1000); if (!ok) bad++;
       say(ok, 'clock', `${link}, ${what}: ${worst.toFixed(1)} steps off at most from ${from} s on (limit ${off}), at most ${Math.max(0, past).toFixed(1)} behind while racing (${over}), pace ${slow.toFixed(1)} to ${fast.toFixed(1)} % (${lo} to ${hi}), ${(far / 1000).toFixed(1)} s more than 0.1 s off${longest ? ` (${longest})` : ''}, put on by ${jump.toFixed(1)} steps at once (6)`);
     }
   } finally { Object.defineProperty(performance, 'now', { value: real, configurable: true, writable: true }); F1.HUD = H0; F1.Game = G0; F1.SimWorker = L0; }
@@ -725,11 +732,13 @@ T.halt = () => {
         // for the way back to full speed. In return no guest may stand at all)
         const missed = 1 - 1000 / 240 / 7, give = missed * Math.min(slowly[1], 30) + 2;
         const lost = (base + t * 0.24 - (who ? G : H).R.pos()) / 240, lv = Math.max(0, level - last) / 1000, long = slowly[1] >= (who ? 3 : 2), end = Math.abs(G.R.pos() - H.R.pos()) / 240, lim = long ? 12 : 2;
-        const ok = (long && !who ? end < 0.05 && lost < give : Math.abs(lost) < 0.05 && lv < lim && off < (long ? 1e9 : apart)) && !G.waits && jump < 8 && M[who].takes < 4; for (const A of M) A.s.over = true;
+        const ok = (long && !who ? end < 0.05 && lost < give : Math.abs(lost) < 0.05 && lv < lim && off < (long ? 1e9 : apart)) && !G.waits && jump < 8 && M[who].takes < 4;
+        for (const A of M) close(A.s);
         verdict(ok, `${link}, the ${who ? 'guest' : 'host'}'s thread, ${what}: ${lost.toFixed(2)} s lost for good (${long && !who ? give.toFixed(1) : '0.05'}), level ${lv.toFixed(2)} s after it${long && !who ? '' : ` (${lim})`}; the two more than 0.1 s apart for ${(off / 1000).toFixed(2)} s${long ? '' : ` (${(apart / 1000).toFixed(2)})`}, at most ${(most / 240).toFixed(2)} s, at the end ${end.toFixed(2)} s${long && !who ? ' (0.05)' : ''}; the guest's clock ${jump.toFixed(1)} steps at once (8), stood waiting ${(G.waits / 1000).toFixed(2)} s (0); the AI took the wheel ${M[who].takes} times (3) and had it ${(M[who].ai / 1000).toFixed(2)} s`); continue;
       }
       const lost = halts.length ? base + t * 0.24 - (who ? G : H).R.pos() : 0, sum = halts.reduce((s, h) => s + h[1], 0), lv = Math.max(0, level - last) / 1000, lim = 0.5 + sum / 1000 * 2, pace = i => ((M[i].R.pos() - w1[i + 1]) / (t - w1[0]) / 0.24 - 1) * 100;
-      const ok = halts.length ? Math.abs(lost) < 6 && lv < lim && off < apart && !G.waits && jump < 8 : pace(0) > (4.1667 / cost(0) - 1) * 100 - 7 && pace(0) < (4.1667 / cost(0) - 1) * 100 + 1 && Math.abs(pace(0) - pace(1)) < 1.5 && !G.waits && jump < 8 && fast - slow < 8; for (const A of M) A.s.over = true;
+      const ok = halts.length ? Math.abs(lost) < 6 && lv < lim && off < apart && !G.waits && jump < 8 : pace(0) > (4.1667 / cost(0) - 1) * 100 - 7 && pace(0) < (4.1667 / cost(0) - 1) * 100 + 1 && Math.abs(pace(0) - pace(1)) < 1.5 && !G.waits && jump < 8 && fast - slow < 8;
+      for (const A of M) close(A.s);
       verdict(ok, `${link}, the ${who ? 'guest' : 'host'}'s thread, ${what}: ` + (halts.length ? `${(lost / 240).toFixed(2)} s lost for good (0.02), level ${lv.toFixed(2)} s after it (${lim.toFixed(2)})` : `pace ${pace(0).toFixed(1)} % (${((4.1667 / cost(0) - 1) * 100).toFixed(1)} by the steps alone, down to 7 less by waiting for the next frame), the guest's ${pace(1).toFixed(1)} %, second by second ${slow.toFixed(1)} to ${fast.toFixed(1)} (8 apart), at most ${drop.toFixed(0)} steps given up at once`) + `; the two more than 0.1 s apart for ${(off / 1000).toFixed(2)} s${halts.length ? ` (${(apart / 1000).toFixed(2)})` : ''}, at most ${(most / 240).toFixed(2)} s; the guest's clock ${jump.toFixed(1)} steps at once (8), stood waiting ${(G.waits / 1000).toFixed(2)} s (0)${G.before ? `, and ${(G.before / 1000).toFixed(2)} s before that` : ''}; the AI had the wheel ${(M[who].ai / 1000).toFixed(2)} s`);
     }
   } finally { at0(real); F1.HUD = H0; F1.Game = G0; F1.SimWorker = L0; F1.Net = n0; }
