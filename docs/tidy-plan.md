@@ -73,6 +73,5 @@ has to be searched for all over the file. No check sees real pads and wheels, or
   was just made 20 % cheaper. It reads well from top to bottom, has headings, and the race hash runs 97 % of it to the last bit.
 - The generators' long functions (`townRoadsG` 634, `build0` in tracks 554, `build` in realtracks 578 and others): long but
   straight, each with one caller, and any change of order gives other circuits.
-- `drive` (360) and `plan` (253) in `ai.js`: long for the same reason as `step`.
 - The copies in the frozen generators, the 19 lines two themes share, a bundler, TypeScript, modules: the numbers give no reason.
   Load order and missing names, the usual argument for them, codecheck finds in 6 seconds.
