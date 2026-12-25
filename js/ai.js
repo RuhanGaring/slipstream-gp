@@ -66,6 +66,37 @@
     }
   }
 
+  // What takes from his pace in the corners: a mistake, the fuel on board, worn or hot tyres, and saving them.
+  function wearAndFuel(race, car, leadIdx, vt, kl) {
+    const b = car.brain, tr = race.track;
+    // in too hot, this one corner
+    if (b.hot) { if (Tracks.fwd(tr, b.hotS, car.loc.s) < 40) b.hot = 0; else vt *= b.hot; }
+    // fuel load: a heavier car brakes later and corners slower than the reference
+    // (limits are learned at 20 kg); the AI adjusts its marks as the fuel burns off
+    const mass = car.spec.mass + car.fuel;
+    if (mass > 822 && (tr.brk[leadIdx] || kl > 1 / 500)) vt *= Math.pow(820 / mass, 0.45);
+    // worn tyres past the cliff: nurse them, there is far less grip than the numbers say
+    {
+      const wr = Math.max(car.wheels[0].wear, car.wheels[1].wear, car.wheels[2].wear, car.wheels[3].wear);
+      if (wr > 0.5 && (tr.brk[leadIdx] || kl > 1 / 500)) vt *= 1 - Math.min(0.15, (wr - 0.5) * 0.3);
+    }
+    // overheated rears: the car gets loose on the exits, so a driver eases off until they cool
+    // (a rear 50 degrees over its window has a fifth less grip, and the plan knows nothing of it;
+    // at Legend pace in a simulation race this was a field spinning at the same exit on lap 4).
+    // Only where it bites: corners it brakes for, and curves the plan takes near the grip limit.
+    // Soft rears run this hot all race, and easing in every curve cost the AI throttle through
+    // flat-out kinks, where the tyres have grip to spare. (The rear lets go with no warning in
+    // the tyre itself, so this has to come from the plan: easing on rear slip came too late.)
+    {
+      const over = Math.max(car.wheels[2].temp, car.wheels[3].temp) - F1.Car.toptOf(car, tr);
+      b.hotRear = over > 15 ? Math.min(1, (over - 15) / 25) : 0;
+      if (b.hotRear && (tr.brk[leadIdx] || (kl > 1 / 500 && loadAt(b.prof, leadIdx) > HOT_LOAD))) vt *= 1 - 0.06 * b.hotRear;
+    }
+    // tyre saving: a slightly earlier lift and gentler corner speed when told to manage
+    if (b.manage && b.manage < 1 && (tr.brk[leadIdx] || kl > 1 / 500)) vt *= b.manage;
+    return vt;
+  }
+
   function drive(race, car, dt) {
     const b = car.brain, tr = race.track;
     car.ctl.steer = 0;
@@ -125,31 +156,7 @@
     // the first lap is all elbows: everyone leaves a little more
     const lap1 = b.style && race.time - race.startTime < P.lap1T;
     if (lap1 && (tr.brk[leadIdx] || kl > 1 / 500)) vt *= P.lap1K;
-    // in too hot, this one corner
-    if (b.hot) { if (Tracks.fwd(tr, b.hotS, car.loc.s) < 40) b.hot = 0; else vt *= b.hot; }
-    // fuel load: a heavier car brakes later and corners slower than the reference
-    // (limits are learned at 20 kg); the AI adjusts its marks as the fuel burns off
-    const mass = car.spec.mass + car.fuel;
-    if (mass > 822 && (tr.brk[leadIdx] || kl > 1 / 500)) vt *= Math.pow(820 / mass, 0.45);
-    // worn tyres past the cliff: nurse them, there is far less grip than the numbers say
-    {
-      const wr = Math.max(car.wheels[0].wear, car.wheels[1].wear, car.wheels[2].wear, car.wheels[3].wear);
-      if (wr > 0.5 && (tr.brk[leadIdx] || kl > 1 / 500)) vt *= 1 - Math.min(0.15, (wr - 0.5) * 0.3);
-    }
-    // overheated rears: the car gets loose on the exits, so a driver eases off until they cool
-    // (a rear 50 degrees over its window has a fifth less grip, and the plan knows nothing of it;
-    // at Legend pace in a simulation race this was a field spinning at the same exit on lap 4).
-    // Only where it bites: corners it brakes for, and curves the plan takes near the grip limit.
-    // Soft rears run this hot all race, and easing in every curve cost the AI throttle through
-    // flat-out kinks, where the tyres have grip to spare. (The rear lets go with no warning in
-    // the tyre itself, so this has to come from the plan: easing on rear slip came too late.)
-    {
-      const over = Math.max(car.wheels[2].temp, car.wheels[3].temp) - F1.Car.toptOf(car, tr);
-      b.hotRear = over > 15 ? Math.min(1, (over - 15) / 25) : 0;
-      if (b.hotRear && (tr.brk[leadIdx] || (kl > 1 / 500 && loadAt(b.prof, leadIdx) > HOT_LOAD))) vt *= 1 - 0.06 * b.hotRear;
-    }
-    // tyre saving: a slightly earlier lift and gentler corner speed when told to manage
-    if (b.manage && b.manage < 1 && (tr.brk[leadIdx] || kl > 1 / 500)) vt *= b.manage;
+    vt = wearAndFuel(race, car, leadIdx, vt, kl);
     // drive to the conditions: tyre temperature / wear and dirty air cost grip (beyond what the
     // plan already allows for, see above)
     if (tr.brk[leadIdx] || kl > 1 / 500) {
