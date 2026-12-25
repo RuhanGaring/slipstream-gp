@@ -259,6 +259,15 @@
     return vt;
   }
 
+  // a broken front wing cannot wait for the strategy call: box at the next entry
+  function boxForWing(race, car) {
+    const b = car.brain;
+    if (race.sim && !car.isPlayer && car.wingDmg > 0.3 && !b.pit && !car.finished) {
+      b.pit = { phase: 'approach', service: 2.4 + b.rng() * 0.6, served: false };
+      car.pitPlan = { compound: race.mandatory && new Set(car.tyreHist).size < 2 && !car.compound.wet ? (car.compound.id === 'S' ? 'M' : 'S') : car.compound.id };
+    }
+  }
+
   function drive(race, car, dt) {
     const b = car.brain, tr = race.track;
     car.ctl.steer = 0;
@@ -340,11 +349,7 @@
       vt = whoseCorner(race, car, vt, vtP);
     }
     const vtT = vt;
-    // a broken front wing cannot wait for the strategy call: box at the next entry
-    if (race.sim && !car.isPlayer && car.wingDmg > 0.3 && !b.pit && !car.finished) {
-      b.pit = { phase: 'approach', service: 2.4 + b.rng() * 0.6, served: false };
-      car.pitPlan = { compound: race.mandatory && new Set(car.tyreHist).size < 2 && !car.compound.wet ? (car.compound.id === 'S' ? 'M' : 'S') : car.compound.id };
-    }
+    boxForWing(race, car);
     // pit approach: get over to the pit side before the entry
     const lo = b.lo == null ? -halfOf(tr, 0, i) : b.lo, hi = b.hi == null ? halfOf(tr, 1, i) : b.hi;
     const LL = edgeOf(tr);
