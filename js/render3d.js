@@ -2518,13 +2518,26 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (FBt) { S3.uTowerTex.value = FBt.tex; S3.uTowerGrid.value.copy(FBt.grid); S3.uTowerI.value.copy(FLOOD_C).multiplyScalar(ambI * (1 - bo) * tk); }
       else { S3.uTowerI.value.setRGB(0, 0, 0); S3.uTowerGrid.value.w = 0; } }
   }
+  // whether the floodlights give any light at hour h: their share there (applyTod's fl) is above zero
+  function lampsLitAt(h) {
+    const sunHeight = todBase().emax * Math.sin(Math.PI * (h - 6) / 12);
+    return sunHeight + 1 < Math.max(0.5, SV('sunFloodFrom', 4) + 1);
+  }
+  // Their code in the shaders and the towers' lights in the scene. A race at that hour has them from its loading on (precompile);
+  // an hour moved into the evening while it is shown (the F7 panel's Sun) brings them here
+  function keepLampsLit() {
+    F1.R3S.setFlood(true);
+    if (state.towers0) return;
+    state.towers0 = true;
+    towerLights(true, !!state.nightCfg);
+  }
   function applyTod(race) {
     const h = todHour(race);
     { const nw = nightWant(race); if (nw != null) nightShaders(nw); }
     if (h == null) { if (state.todOn) todRestore(); return; }
     const T0 = todBase(), S3 = F1.R3S.U, L = state.look || {};
     state.todOn = true;
-    F1.R3S.setFlood(true);
+    if (lampsLitAt(h)) keepLampsLit();
     // (the painted sky stands in front of the photograph, which arrives later: kept in view each frame)
     skyMat.uniforms.alpha.value = state.skyReady ? T0.alpha || 0 : 1;
     skyMesh.visible = skyMat.uniforms.alpha.value > 0.002;
@@ -12561,7 +12574,10 @@ void main() {
     const tIn = performance.now(), my = ++pcRun, over = () => my !== pcRun || (!race && !!(G.__game && G.__game.Game && G.__game.Game.state === 'loading'));
     // (a race with its own time of day compiles with the floodlights in: js/r3-shaders.js setFlood)
     if (race !== undefined) {
-      const cfg = race && race.cfg, nf = !!(cfg && cfg.tod != null && cfg.tod !== 'track');
+      const cfg = race && race.cfg, ownHour = !!(cfg && cfg.tod != null && cfg.tod !== 'track'), hour = todHour(race);
+      // (only where the lamps are lit at that hour: a race at two in the afternoon had their code in every shader, and the
+      // towers' lights in the scene, worked out for every point of the picture with no light in any of them)
+      const nf = ownHour && (hour == null || lampsLitAt(hour));
       // (a race at a night hour: no sun's shadow maps compiled in, the towers' shadows instead; both
       // would need more texture units than a shader has)
       const h = cfg && cfg.tod != null && cfg.tod !== 'track' ? +cfg.tod : NaN, night = nf && (h >= 20 || h < 5);
