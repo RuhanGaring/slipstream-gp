@@ -426,9 +426,10 @@
   }
   // the cache was emptied: encode again from the WebP
   async function again(file) {
-    const b = G.F1.CarModels && G.F1.CarModels.texBlob && await G.F1.CarModels.texBlob(file);
+    // (a car's picture from the cars' folder; the trees' two are named with their whole path. A map of normals is not a colour)
+    const b = /^assets\//.test(file) ? new Blob([await G.F1.Offline.get(file)], { type: 'image/webp' }) : G.F1.CarModels && G.F1.CarModels.texBlob && await G.F1.CarModels.texBlob(file);
     if (!b) return null;
-    const val = await encode(b, true); api2.reencoded++;
+    const val = await encode(b, !/^assets\/.*_n\.webp$/.test(file)); api2.reencoded++;
     store(file, { w: val.w, h: val.h, levels: val.levels });
     return val;
   }
