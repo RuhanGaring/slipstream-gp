@@ -451,7 +451,7 @@
     message(o) {
       const e = H.el, d = document.createElement('div');
       d.className = 'msg ' + o.kind;
-      d.innerHTML = o.own(o.text) + (o.sub ? `<small>${o.own(o.sub)}</small>` : '');
+      d.textContent = o.own(o.text); if (o.sub) { const s = document.createElement('small'); s.textContent = o.own(o.sub); d.appendChild(s); }
       e.msgs.appendChild(d);
       while (e.msgs.children.length > 3) e.msgs.removeChild(e.msgs.firstChild);
       setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 400); }, o.dur * 1000);
@@ -543,7 +543,7 @@
   const HUD = F1.HUD = {
     init, setup, update, map, use, aside, model: M,
     get view() { return view; },
-    // who: a player's name in the text or below it, or a list of them. A style that turns the capitals into a sentence puts them back as the players wrote them: o.own(sentence)
+    // who: a player's name in the text or below it, or a list of them. A style that turns the capitals into a sentence puts them back as the players wrote them: o.own(sentence). All of it is text: a style that puts it into markup escapes it
     message: (text, kind = '', sub = '', dur = 2.6, who = '') => { const W = [].concat(who).filter(Boolean); call('message', { text, kind, sub, dur, who: W[0] || '', own: s => W.reduce(putBack, s) }); },
     big: (text, color) => call('big', text, color),
     toggleTower: () => { M.tower.full = !M.tower.full; T.open = 0; T.tower = 0; },

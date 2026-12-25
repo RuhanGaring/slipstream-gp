@@ -33,6 +33,10 @@
   const E = { ok: false, R1: 32, B1: 8, R2: 125, B2: 20 };
   // (new file names with new contents: the BC7 copies are kept in the browser by name)
   const FILES = ['assets/trees3.bin', 'assets/trees3_c.webp', 'assets/trees3_n.webp'];
+  // (the leaf detail map also comes ready packed: its four channels have nothing to do with each other, which took a
+  // browser some six minutes to pack. Only one of the two copies is downloaded)
+  const PACKN = 'assets/trees3_n.bc7z', ships = () => !!(F1.BC7 && F1.BC7.ships());
+  if (F1.Offline && F1.Offline.unused) F1.Offline.unused(p => (p === PACKN || p === FILES[2]) && p !== (ships() ? PACKN : FILES[2]));
   let data = null, atlas = null, loadP = null;
   const U = { uEzR: { value: new THREE.Vector4(E.R1, E.B1, E.R2, E.B2) }, uEzT: { value: 0 }, uEzF: { value: 0 }, uEzCam: { value: new THREE.Vector4(0, 0, 0, 56) }, uEzTrans: { value: 0.15 }, uEzFog: { value: new THREE.Vector2(3000, 0.5) } };
   // (uEzFog: the woods' own extra fade toward the haze, over the scene's fog: distance scale and most of
@@ -79,20 +83,25 @@
   E.load = () => loadP || (loadP = (async () => {
     try {
       if (!/^https?:$/.test(location.protocol) || typeof DecompressionStream !== 'function' || !(F1.Offline && F1.Offline.get)) return;
-      const [bin, img, imn] = await Promise.all([F1.Offline.get(FILES[0]).then(unpack), F1.Offline.get(FILES[1]), F1.Offline.get(FILES[2])]);
+      const plainN = () => F1.Offline.get(FILES[2]).then(async b => { const t = await texOf(b, false); if (F1.BC7) F1.BC7.upgrade(t, FILES[2], b, false); return t; });
+      const [bin, img, leafN] = await Promise.all([F1.Offline.get(FILES[0]).then(unpack), F1.Offline.get(FILES[1]),
+        ships() ? F1.BC7.shipped(dressed(new THREE.Texture(), false), FILES[2], PACKN).catch(e => { console.warn('leaf map', e); return plainN(); }) : plainN()]);
       data = parse(bin);
-      atlas = await texOf(img, true); LF.uLeafN.value = await texOf(imn, false);
+      atlas = await texOf(img, true); LF.uLeafN.value = leafN;
       // (a quarter of the video memory: BC7, js/bc7.js, made in the background the first time and kept in the browser)
-      if (F1.BC7) { F1.BC7.upgrade(atlas, FILES[1], img, true); F1.BC7.upgrade(LF.uLeafN.value, FILES[2], imn, false); }
+      if (F1.BC7) F1.BC7.upgrade(atlas, FILES[1], img, true);
       E.ok = !!(data.broad.length && data.fir.length);
     } catch (e) { console.warn('Slipstream: EZ trees unavailable, using the modelled ones', e); E.ok = false; }
   })());
   // (rows as they are in the file, v down: a compressed copy cannot be flipped. The alpha is averaged down the mips as
   // it is: a small leaf's true share of the pixel, which ezCover turns into samples)
   async function texOf(blob, srgb) {
-    const bm = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), t = new THREE.Texture(bm);
-    t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = srgb ? 4 : 2; t.generateMipmaps = true;
-    t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+    const bm = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), t = dressed(new THREE.Texture(bm), srgb);
+    t.generateMipmaps = true; t.needsUpdate = true; return t;
+  }
+  function dressed(t, srgb) {
+    t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = srgb ? 4 : 2;
+    t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; return t;
   }
   // (the studio's tree lab, E:/f1/env/studio/treelab.py: a new bake swapped into the running game,
   // the same geometry objects given the new attributes and indices, so every ring and tile mesh

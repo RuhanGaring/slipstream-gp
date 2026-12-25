@@ -363,7 +363,7 @@
   // ================= pieces =================
   const MARK = '<svg viewBox="0 0 44 36" aria-hidden="true" fill="none" stroke-width="6"><path class="a" d="M1 34L15 21L22 1"/><path class="b" d="M10 34L23.5 21L30.5 1"/><path class="c" d="M17.5 34L30.2 21L37.2 1" stroke-width="2.6"/></svg>';
   const wordmark = sub => h('div', 'mark', `${MARK}<span>SLIPSTREAM</span>${sub ? `<small>${sub}</small>` : ''}`);
-  const flag = d => { const c = typeof d === 'string' ? d : d.flag; return `<span class="flg">${F1.UI.FLAGS[c] || `<em>${c}</em>`}</span>`; };
+  const flag = d => { const c = typeof d === 'string' ? d : d.flag; return `<span class="flg">${F1.UI.FLAGS[c] || `<em>${esc(c)}</em>`}</span>`; };
   const short = n => n.replace(/^(Autodromo (di|Nazionale)|Circuito di|Aut\u00f3dromo|Circuit de|Circuit) /, '').replace(/( International| Corniche| City| Street| Motor)? (Circuit|Course)$/, '');
   const peek = id => (F1.Premade && F1.Premade[id]) || F1.Race.getTrack(id);
   const best = id => { const m = F1.Game.flow && F1.Game.flow.mode === 'sim' ? 'sim' : 'arcade', a = F1.Game.bestLap(id, m) || F1.Game.bestLap(id, m === 'sim' ? 'arcade' : 'sim'); return a ? F1.U.fmtTime(a) : ''; };
@@ -1037,7 +1037,7 @@
     const km = q('.ld-km'); if (!st.lap && o.def) { const mo = new MutationObserver(() => { mo.disconnect(); try { st.lap = F1.Race.getTrack(o.def.id); draw(); } catch (e) { /* the numbers alone */ } }); mo.observe(km, { childList: true, characterData: true, subtree: true }); }
     q('.ld-track').textContent = short(o.def.name);
     const ses = $$('.ld-session span', el).map(e => words(e.textContent).split(' / ').map(x => low(x).replace(/\bq(\d)\b/, 'Q$1').replace('prix', 'Prix')).join(', ')), ct = q('.ld-country');
-    q('.ld-session').remove(); ct.innerHTML = `${flag(o.def)}<span>${ses.join(', ')}</span>`;
+    q('.ld-session').remove(); ct.innerHTML = `${flag(o.def)}<span>${esc(ses.join(', '))}</span>`;
     const card = q('.ld-left'), stats = q('.ld-stats'); card.classList.add('sheet');
     $$('span', stats).forEach(e => { e.textContent = e.textContent === 'KM' ? 'Kilometres' : low(e.textContent); });
     $$('b', stats).forEach(e => { if (e.textContent.trim().startsWith('--')) e.textContent = 'None yet'; });
@@ -1118,7 +1118,7 @@
   };
   S.pause = (scr, c) => {
     const el = scr.el, wrap = $('.menu-wrap', el), info = $('.pause-info', el), race = c.opts.race, tabs = h('div', 'tabs ptabs'), top = h('div', 'top');
-    scr.items.forEach(it => { const e = it.el; e.className = 'mi tab'; e.innerHTML = `<span data-label>${low(e.textContent)}</span>`; tabs.appendChild(e); });
+    scr.items.forEach(it => { const e = it.el; e.className = 'mi tab'; e.innerHTML = `<span data-label>${esc(low(e.textContent))}</span>`; tabs.appendChild(e); });
     top.appendChild(tabs); wrap.replaceWith(top);
     const R1 = $$('.sm-r', info).map(e => [$('span', e).textContent, words($('b', e).textContent)]), who = $('.sm-t', info).textContent, P = R1.find(r => r[0] === 'Position'), dash = v => (/^-/.test(v) ? 'No time' : v);
     const card = h('div', 'sheet p-card', `<div class="p-h"><h2>${esc(short(race.track.name))}</h2><p>${/^WATCHING/.test(who) ? 'Watching ' + esc(low(words(who).slice(9))) : 'Paused'}</p></div><canvas data-lap="${race.track.id}" data-w=".7"></canvas>${P ? `<div class="p-p"><b>${P[1]}</b><span>Position</span></div>` : ''}<dl>${R1.filter(r => r !== P).map(r => `<div><dt>${r[0]}</dt><dd>${esc(dash(r[1]).replace(/^([A-Z]+) /, (m, a) => low(a) + ', '))}${r[0] === 'Tyres' && r[1].endsWith('%') ? ' worn' : ''}</dd></div>`).join('')}</dl>`);

@@ -209,7 +209,7 @@
   // the steps of the way to a race at the top right, the prompts at the bottom right. All three on graphite, all cut.
   const NOTES = new WeakMap(); // an option row -> { label, sub }
   function mast(el, tag, title, extra) {
-    const m = h('header', 'mast', `<div class="mast-tag"><span>${tag || ''}</span></div><div class="mast-t"></div>`);
+    const m = h('header', 'mast', `<div class="mast-tag"><span>${esc(tag || '')}</span></div><div class="mast-t"></div>`);
     const s = $(m, '.mast-t');
     if (typeof title === 'string') s.innerHTML = `<h1>${title}</h1>`; else { s.appendChild(title); }
     if (extra) m.appendChild(extra);
@@ -225,7 +225,7 @@
     every(scr, it => {
       const d = NOTES.get(it.el), t = d ? d.label : it.el.classList.contains('btn') ? $(it.el, 'span').textContent : (($(it.el, '.on') || it.el).firstChild || {}).textContent || '';
       const b = it.el.classList.contains('btn'); n.classList.toggle('mute', b && !first);
-      H.textContent = t; P.innerHTML = d ? d.sub || '' : ($(it.el, '.on small') || {}).textContent || (first && it.el.classList.contains('btn') ? first[t.trim().toUpperCase()] || '' : '');
+      H.textContent = t; P.innerHTML = d ? d.sub || '' : ($(it.el, '.on small') || {}).innerHTML || (first && it.el.classList.contains('btn') ? first[t.trim().toUpperCase()] || '' : '');
     });
     return n;
   }
@@ -546,10 +546,10 @@
   const short = e => { e.textContent = e.textContent.replace(/^(Autodromo di|Circuito di|Aut\u00f3dromo|Circuit de|Circuit) /, ''); };
   const teamByName = n => F1.Data.TEAMS.findIndex(t => t.name === n);
   // the winner's car before the panel, beside a table
-  const TOP = L => `<ol>${L.map((q, i) => `<li class="${q.me ? 'me' : ''}"><b>${i + 1}</b><span>${q.name}</span><i>${q.v}</i></li>`).join('')}</ol>`;
+  const TOP = L => `<ol>${L.map((q, i) => `<li class="${q.me ? 'me' : ''}"><b>${i + 1}</b><span>${esc(q.name)}</span><i>${esc(q.v)}</i></li>`).join('')}</ol>`;
   // the player is the hero: the place as large as the panel carries, their own car, and small under it who won
-  const hero = (k, big, em, name, sub, top) => { const w = winner(k, '', ''); w.classList.add('hero'); $(w, 'figcaption').innerHTML = `${em ? `<em>${em}</em>` : ''}<b class="big">${big}</b><strong>${name}</strong><span>${sub}</span>${top || ''}`; return w; };
-  const winner = (k, name, sub) => h('figure', 'winner', `<img src="${car(k, 'front34')}" alt=""><figcaption><b>${name}</b><span>${sub}</span></figcaption>`);
+  const hero = (k, big, em, name, sub, top) => { const w = winner(k, '', ''); w.classList.add('hero'); $(w, 'figcaption').innerHTML = `${em ? `<em>${em}</em>` : ''}<b class="big">${big}</b><strong>${esc(name)}</strong><span>${sub}</span>${top || ''}`; return w; };
+  const winner = (k, name, sub) => h('figure', 'winner', `<img src="${car(k, 'front34')}" alt=""><figcaption><b>${esc(name)}</b><span>${esc(sub)}</span></figcaption>`);
 
   const screens = {
     '*': frame,
@@ -751,8 +751,8 @@
       const long = Math.max(...d.name.split(/[ -]/).map(w => w.length));
       $(el, '.ld-left').innerHTML = `<div class="ld-track" style="--fs:${Math.min(9.6, 42 / (long * 0.64)).toFixed(2)}rem">${esc(d.name)}</div><div class="ld-country">${F1.UI.FLAGS[d.flag] ? `<span class="flg">${F1.UI.FLAGS[d.flag]}</span>` : ''}<span>${esc(d.country)}</span></div>
         <dl class="facts">${$$(el, '.ld-stats > div').map((x, i) => `<div><dt>${st[i][1].toLowerCase().replace(/^./, s => s.toUpperCase())}</dt><dd>${val(st[i][0], i)}</dd></div>`).join('')}</dl>
-        <p class="ld-blurb">${d.blurb}</p><div class="ld-learn"></div><div class="ld-key">${[['s1', 'Sector 1'], ['s2', 'Sector 2'], ['s3', 'Sector 3'], ['ot', 'Overtake zone'], ['pt', 'Pit lane']].map(([k, w]) => `<span class="${k}">${w}</span>`).join('')}</div>`;
-      $(el, '.ld-foot').insertAdjacentHTML('afterbegin', `<div class="ld-you"><img src="${car(Math.max(0, k), 'side')}" alt=""><b>${o.driver[3]}</b><span>${o.driver[0]} <strong>${o.driver[1]}</strong><small>${o.team.name}</small></span></div>`);
+        <p class="ld-blurb">${esc(d.blurb)}</p><div class="ld-learn"></div><div class="ld-key">${[['s1', 'Sector 1'], ['s2', 'Sector 2'], ['s3', 'Sector 3'], ['ot', 'Overtake zone'], ['pt', 'Pit lane']].map(([k, w]) => `<span class="${k}">${w}</span>`).join('')}</div>`;
+      $(el, '.ld-foot').insertAdjacentHTML('afterbegin', `<div class="ld-you"><img src="${car(Math.max(0, k), 'side')}" alt=""><b>${o.driver[3]}</b><span>${esc(o.driver[0])} <strong>${esc(o.driver[1])}</strong><small>${o.team.name}</small></span></div>`);
     },
 
     pause(scr, c) {
@@ -760,8 +760,8 @@
       const head = h('div', 'pz-head', `<h1>Paused</h1><span>${esc(c.opts.race.track.name)}</span>`);
       const f = $$(inf, '.sm-r').map(r => [$(r, 'b').innerHTML, $(r, 'span').textContent]), who = $(inf, '.sm-t').textContent;
       const band = h('div', 'pz');
-      band.append(head, h('div', 'pz-facts', (who === 'SESSION' ? '' : `<em>${who}</em>`) + facts(f)), menu);
-      menu.className = 'words row'; $$(menu, '.mi').forEach(e => { e.className = 'word'; e.innerHTML = `<span data-label>${e.textContent}</span>`; });
+      band.append(head, h('div', 'pz-facts', (who === 'SESSION' ? '' : `<em>${esc(who)}</em>`) + facts(f)), menu);
+      menu.className = 'words row'; $$(menu, '.mi').forEach(e => { e.className = 'word'; e.innerHTML = `<span data-label>${esc(e.textContent)}</span>`; });
       wrap.remove(); inf.remove(); el.appendChild(band);
       if (!phone()) scr.nav = 'h';
       el.appendChild(footer([[LR, 'select'], ['ENTER', 'confirm'], ['ESC', 'resume']]));
@@ -777,7 +777,7 @@
       const p = c.opts.race.player && !F1.Game.spectate ? c.opts.race.player : null, moved = p ? p.gridPos - res.indexOf(p) - 1 : 0, nm = q => `${q.driver.first} ${q.driver.last}`;
       const w = p ? hero(Math.max(0, F1.Data.TEAMS.indexOf(p.team)), p.finished ? 'P' + (res.indexOf(p) + 1) : 'DNF', '', nm(p), `Started P${p.gridPos}${!p.finished ? ', did not finish' : moved > 0 ? `, ${moved} gained` : moved < 0 ? `, ${-moved} lost` : ', no change'}`, TOP(res.slice(0, 3).map(q => ({ me: q === p, name: nm(q), v: q.team.name.split(' ')[0] }))))
         : winner(Math.max(0, F1.Data.TEAMS.indexOf(res[0].team)), '', '');
-      if (!p) $(w, 'figcaption').innerHTML = `<ol>${res.slice(0, 3).map((q, i) => `<li class="${q.isPlayer ? 'me' : ''}"><b>${i + 1}</b><span>${q.driver.first} <strong>${q.driver.last}</strong><small>${q.team.name}</small></span></li>`).join('')}</ol>`;
+      if (!p) $(w, 'figcaption').innerHTML = `<ol>${res.slice(0, 3).map((q, i) => `<li class="${q.isPlayer ? 'me' : ''}"><b>${i + 1}</b><span>${esc(q.driver.first)} <strong>${esc(q.driver.last)}</strong><small>${q.team.name}</small></span></li>`).join('')}</ol>`;
       el.insertBefore(w, wrap); pod.remove();
       const db = $(wrap, '.debrief'); if (db) w.after(db);
       acts(scr);
@@ -786,7 +786,7 @@
       const el = scr.el, wrap = $(el, '.menu-wrap'), L = Object.values(F1.Game.champ.table).sort((a, b) => b.pts - a.pts || b.wins - a.wins), f = L[0];
       const champ = $(wrap, '.champ'), i = L.findIndex(q => q.player), me = L[i], two = i ? L[0] : L[1];
       if (champ) champ.remove();
-      const w = me ? hero(Math.max(0, teamByName(me.team)), 'P' + (i + 1), champ && !i ? 'World champion' : '', me.name, `${me.pts} points${two ? (i ? `<i>, ${two.pts - me.pts} behind ${two.name}</i>` : `<i>, ${me.pts - two.pts} ahead of ${two.name}</i>`) : ''}`, TOP(L.slice(0, 3).map((q, n) => ({ me: q === me, name: q.name, v: champ && !n ? 'Champion' : q.pts }))))
+      const w = me ? hero(Math.max(0, teamByName(me.team)), 'P' + (i + 1), champ && !i ? 'World champion' : '', me.name, `${me.pts} points${two ? (i ? `<i>, ${two.pts - me.pts} behind ${esc(two.name)}</i>` : `<i>, ${me.pts - two.pts} ahead of ${esc(two.name)}</i>`) : ''}`, TOP(L.slice(0, 3).map((q, n) => ({ me: q === me, name: q.name, v: champ && !n ? 'Champion' : q.pts }))))
         : winner(Math.max(0, teamByName(f.team)), f.name, `${f.team}, ${f.pts} points`);
       el.insertBefore(w, wrap);
       const box = h('div', 'debriefs'); $$(wrap, '.debrief').forEach(d => box.appendChild(d)); if (box.children.length) w.after(box);

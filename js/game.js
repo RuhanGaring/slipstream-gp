@@ -1253,10 +1253,12 @@
   // the same, built a few milliseconds at a time (js/render3d.js setTrackAsync), so a loading
   // screen keeps moving while it is built: built in one go it held the page for seconds
   function buildWorldAsync(tr) {
-    if (Game.world && Game.world.tr === tr) return Promise.resolve();
+    // (the same circuit again, but the graphics have crossed the line between Low and the presets above since it was built: built again)
+    const again = !!(R3ok && R3.trackStale && R3.trackStale(tr));
+    if (Game.world && Game.world.tr === tr && !again) return Promise.resolve();
     if (!R3ok || !R3.setTrackAsync) { buildWorld(tr); return Promise.resolve(); }
     return Promise.resolve(Render.buildG && R3.stepG ? R3.stepG(Render.buildG(tr, ctx)) : Render.build(tr, ctx))
-      .then(W2 => R3.setTrackAsync(tr, W2).then(() => { if (!(Game.world && Game.world.tr === tr)) Game.world = W2; }));
+      .then(W2 => R3.setTrackAsync(tr, W2).then(() => { if (again || !(Game.world && Game.world.tr === tr)) Game.world = W2; }));
   }
 
   // Team and driver select: that team's car (that driver's) in the showroom, js/r3-showroom.js
@@ -2763,7 +2765,10 @@
       // reverbs); it waits, paused, for the first click or key, which then only starts it. Built on
       // that click it was a 0.3 s freeze, in the race when the race was the first thing touched
       [0.905, 'Preparing the sound', () => { try { Audio.init(); } catch (e) { console.warn('audio init:', e); } }],
-      [0.91, 'Building the circuit', () => prebuild.build()],
+      // (the player's graphics level is set before: until 2026-12-25 it came a step later, so this circuit was built for the
+      // presets above Low for everybody, and the first race on Low, Potato or Rock ran with High's scenery. With no circuit
+      // standing yet it only sets the values; no shaders are built)
+      [0.91, 'Building the circuit', () => { if (R3ok) R3.setQuality(autoGfx()); return prebuild.build(); }],
       [0.93, 'Preparing the scene', () => { document.getElementById('shade').className = 'on'; UIm.go('title'); Game.applySettings(); }],
       // the team select showroom's cars and the likely circuit's whole scene, their shaders compiled
       // by the GPU in the background while this screen keeps moving

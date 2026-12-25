@@ -14,7 +14,7 @@ const any = r => { const s = {}; for (const k of NS.KEYS) if (r() < 0.7) s[k] = 
 const T = {};
 T.clean = () => {
   const bad = [], r = U.rng(5); let n = 0, told = 0;
-  const base = NS.clean({}), want = { kind: 'race', mode: 'arcade', laps: 3, field: 10, difficulty: 2, front: 'middle', weather: 'dry', safetyCar: 'off', damage: 'off', collisions: 'normal', tod: 'track', champ: 0, help: 'off', mins: 5 }; for (const k in want) if (base[k] !== want[k]) bad.push(`the default of ${k} is ${base[k]}`);
+  const base = NS.clean({}), want = { kind: 'race', mode: 'arcade', laps: 3, field: 10, difficulty: 2, front: 'middle', weather: 'dry', safetyCar: 'off', damage: 'off', collisions: 'normal', tod: 'track', champ: 0, help: 'off', mins: 5, quali: 0, order: 'usual', same: 'off', time: 0, limits: 'normal', wear: 1, aids: 'all' }; for (const k in want) if (base[k] !== want[k]) bad.push(`the default of ${k} is ${base[k]}`);
   if (NS.clean({ mode: 'sim' }).damage !== 'on') bad.push('the default damage in simulation');
   for (const [a, b] of [[18, 18.5], [20, 19.5], [22, 21]]) if (NS.clean({ tod: a }).tod !== b) bad.push('an hour saved as ' + a);
   for (const v of [null, 1, 'x', [], { laps: '3' }, { laps: 4 }, { mode: 'toString' }, JSON.parse('{"__proto__":{"laps":50},"kind":"constructor"}'), { tod: 'constructor' }, { field: NaN }, { todRate: 60 }]) if (S(NS.clean(v)) !== S(base)) bad.push('nonsense gives another set: ' + S(v));
@@ -36,8 +36,8 @@ function race(set, players, seed) {
   const s = NS.clean(set), n = Math.max(players, Math.min(s.field, s.kind === 'attack' ? players : 20)), all = []; F1.Data.TEAMS.forEach((t, i) => all.push([i, 0], [i, 1])); const cars = all.slice(0, n), who = {}, names = {}, codes = {};
   for (let i = 0; i < players; i++) { who[i] = i; names[i] = 'P' + i; codes[i] = 'PL' + 'ABCDEFGH'[i]; } if (s.kind === 'knockout') s.laps = Math.min(2, n - 1) || 1; else if (s.kind === 'attack') s.laps = 50; else if (s.laps > 2 && !(s.mandatory === 'on' && s.laps === 5)) s.laps = s.safetyCar === 'always' ? 3 : 2;
   const o = { rn: 1, cars, who, names, codes, grid: cars.map((_, i) => (i * 7 + seed) % n).filter((v, i, L) => L.indexOf(v) === i), hold: 1, seed: 1 + seed, track: TRACK, set: s }; for (let i = 0; i < n; i++) if (!o.grid.includes(i)) o.grid.push(i);
-  const ru = raceRules(s); if (ru && ru.t) ru.t = 40;
-  const w = new World({ players, field: n, net: { D: 40, J: 12, loss: 0.02 }, netSeed: seed + 2, fps: Array(8).fill(60), off: Array(8).fill(0), cfg: (m, c) => { for (const k of Object.keys(c)) delete c[k]; Object.assign(c, F1.NetSame.cfg(o, m, { track: TRACK, assists: { abs: true, tc: 1, autoGear: true, steerAssist: 1 } })); if (ru) c.net.rules = ru; if (s.kind === 'attack') c.net.ghost = true; } });
+  const ru = raceRules(s); if (ru && ru.t) ru.t = 40; if (ru && ru.len) ru.len = 50;
+  const w = new World({ players, field: n, net: { D: 40, J: 12, loss: 0.02 }, netSeed: seed + 2, fps: Array(8).fill(60), off: Array(8).fill(0), cfg: (m, c) => { for (const k of Object.keys(c)) delete c[k]; Object.assign(c, F1.NetSame.cfg(o, m, { track: TRACK, assists: { abs: true, tc: 1, absL: 7, tcL: 5, autoGear: true, steerAssist: 1, brakeHelp: 1, steerHelp: 1 } })); if (ru) c.net.rules = ru; if (s.kind === 'attack') c.net.ghost = true; } });
   const p = w.M.map(A => P.of(A.race)), d = p.map(q => P.differs(p[0], q)).filter(Boolean), bad = []; if (d.length) bad.push('prints differ: ' + d);
   w.run(W => W.M.every(A => A.race.done)); const tb = w.M.map(A => table(A.race)); if (w.timeout) bad.push('it does not end'); if (tb.some(t => t !== tb[0])) bad.push('results differ: ' + tb.join(' | ').slice(0, 400)); const no = w.M.reduce((k, A) => k + A.net.bad, 0); if (no) bad.push(no + ' messages refused');
   return { bad, w, s };
@@ -45,7 +45,8 @@ function race(set, players, seed) {
 // what a rule must do in the race, seen on a guest's machine
 const DOES = {
   safetyCar: (v, r) => (v === 'off' ? !r.sc || !r.sc.at : v === 'always' ? r.sc && r.sc.at > 0 : true), mandatory: (v, r) => r.mandatory === (v === 'on'), collisions: (v, r) => r.cfg.collisions === v, cloudLv: (v, r) => r.cfg.cloud === v, rainLv: (v, r) => Math.abs(r.wx.key[0][1] - v) < 1e-9,
-  tod: (v, r) => (v === 'track' ? true : r.cfg.tod === v), damage: (v, r) => r.cfg.assists.damage === (v === 'full' ? 'full' : v === 'on'), crash: (v, r) => r.cfg.assists.crash === v, difficulty: (v, r) => r.diff.id === F1.Data.DIFFICULTY[v].id, mode: (v, r) => r.sim === (v === 'sim'),
+  tod: (v, r) => (v === 'track' ? true : r.cfg.tod === v), damage: (v, r) => r.cfg.assists.damage === (v === 'full' ? 'full' : v === 'on'), crash: (v, r) => r.cfg.assists.crash === v, difficulty: (v, r) => r.diff.id === F1.Data.DIFFICULTY[v].id, mode: (v, r) => r.sim === (v === 'sim'), same: (v, r) => (new Set(r.cars.map(c => c.spec.mass)).size === 1) === (v === 'on'), limits: (v, r) => (r.cfg.limits || 3) === { normal: 3, strict: 1, off: -1 }[v], wear: (v, r) => r.cars.every(c => c.wearRate === v * 22 / 3),
+  time: (v, r) => (v ? r.cars.every(c => c.lapTimes.length === 1) && r.cars[0].fuel > 20 : r.cars[0].lapTimes.length === 2), aids: (v, r) => { const a = r.player.assist; return !!a.brakeHelp === (v === 'all') && !!a.steerHelp === (v === 'all') && !!a.abs === (v !== 'none') && !!a.tc === (v !== 'none') && !!a.autoGear === (v !== 'none') && !!a.steerAssist === (v !== 'none'); },
 };
 T.each = () => {
   const L = []; for (const k of NS.KEYS) for (const v of NS.SETS[k]) { if (k === 'champ' || k === 'laps' && v > 3 || k === 'mins' && v > 3) continue; const s = Object.assign({ mode: 'sim', laps: 2, field: 4, weather: 'dry' }, k === 'cloudLv' ? { weather: 'cloudy' } : k === 'rainLv' ? { weather: 'rain' } : k === 'mandatory' ? { laps: 5 } : k === 'crash' ? { damage: 'full' } : k === 'safetyCar' ? { laps: 3 } : k === 'mins' ? { kind: 'attack' } : {}, { [k]: v }); L.push([k, v, s]); }

@@ -3,7 +3,7 @@
 //   node tools/modetest.js [name ...]     (no name: all of them)
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const { World, F1, table } = require('./nettest'), refused = w => w.M.reduce((n, A) => n + A.net.bad, 0);
-vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'netrules.js'), 'utf8'), { filename: 'netrules.js' });
+for (const f of ['netrules.js', 'netset.js', 'netprint.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), { filename: f });
 let failed = 0; const say = (ok, name, text) => { if (!ok) failed++; console.log((ok ? 'ok   ' : 'FAIL ') + name.padEnd(12) + text); };
 // a world whose machines all have these rules
 const world = (o, rules) => { const make = F1.Race.create; F1.Race.create = c => { if (c.net) c.net.rules = rules; return make(c); }; try { return new World(o); } finally { F1.Race.create = make; } };
@@ -35,6 +35,21 @@ T.gain = () => {
   };
   const a = run(0), b = run(F1.NetRules.P.helpMax), won = b[0] - b[1] - (a[0] - a[1]);
   say(won > 0.5 && won < 1.3 && b[3] > 1, 'gain', `gap at the line without help ${a.map(v => v.toFixed(2)).join(', ')} s, with it ${b.map(v => v.toFixed(2)).join(', ')} s`);
+};
+
+// A race by time: the leader's lap in which it is up is the last one, whoever's machine the leader is on, and everybody else
+// is home at the next crossing of the line. How many laps it will be is never told too low
+T.timed = () => {
+  const secs = 130, w = world({ players: 3, field: 6, laps: 9, at: [0, 2, 5], net: { D: 60, J: 25, loss: 0.03 } }, { len: secs, aids: 'some' }), bad = new Set(); let said = 0;
+  for (const A of w.M) A.race.player.assist.brakeHelp = 1;
+  w.run(W => W.M.every(A => A.race.done), (W, A) => {
+    const r = A.race; if (!r.green) return; if (r.player.assist.brakeHelp) bad.add('brake help is on on machine ' + A.m); if (!r.chequered && r.cars.some(c => c.lapTimes.length >= r.laps)) bad.add(`${r.laps} laps told, and one has them`); if (r.time - r.startTime < secs && (r.chequered || r.cars.some(c => c.finished))) bad.add('over before its time'); if (A.m === 0 && !said && r.chequered) said = r.chequerT - r.startTime;
+  });
+  // (each car's crossings of the line on its own machine)
+  const at = w.M[0].race.cars.map(c => { const A = w.M.find(A => !A.net.body[c.id]) || w.M[0], o = A.race.cars[c.id]; let t = 0; return o.lapTimes.map(l => (t += l.t)); }), n = Math.max(...at.map(L => L.filter(t => t < secs).length)) + 1, first = Math.min(...at.map(L => L[n - 1] || 1e9));
+  const tb = w.M.map(A => table(A.race)), same = tb.every(t => t === tb[0]), R = w.M[0].race.result;
+  if (Math.abs(said - first) > 0.02) bad.add(`the flag fell at ${said.toFixed(2)} s, the leader crossed at ${first.toFixed(2)}`); if (R.some(c => c.finished && c.finishTime < first - 0.02)) bad.add('somebody is home before the winner');
+  say(!bad.size && same && !w.timeout && !refused(w), 'timed', `130 s: the flag at ${said.toFixed(1)} s after ${n} laps, laps by place ${R.map(c => c.lapTimes.length).join(' ')}; results ${same ? 'the same on all' : 'DIFFER ' + tb.join(' | ')}${bad.size ? '; WRONG: ' + [...bad].join('; ') : ''}`);
 };
 
 // one lap after the other the last car goes; the host says who, by the time at the line, however late the news of it comes

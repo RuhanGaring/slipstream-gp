@@ -125,7 +125,7 @@
       run(0, Math.min(lit, red), '#fff', 0.085); run(red, lit, '#ff4b55', 0.085);
     },
     message(o) {
-      const d = h('div', 'ms ' + (o.kind || 'plain'), `<b>${o.own(o.text)}</b>${o.sub ? `<span>${o.own(o.sub)}</span>` : ''}`);
+      const d = h('div', 'ms ' + (o.kind || 'plain'), `<b>${Skin.esc(o.own(o.text))}</b>${o.sub ? `<span>${Skin.esc(o.own(o.sub))}</span>` : ''}`);
       E.msgs.appendChild(d); while (E.msgs.children.length > 3) E.msgs.firstChild.remove();
       later(() => { d.classList.add('gone'); later(() => d.remove(), 180); }, o.dur * 1000);
     },

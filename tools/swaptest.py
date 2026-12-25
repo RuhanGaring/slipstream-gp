@@ -27,7 +27,7 @@ print('js/bc7.js', hashlib.sha1((ROOT / 'js/bc7.js').read_bytes()).hexdigest()[:
 with sync_playwright() as p:
     for lose in (False, True):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as D:
-            C = p.chromium.launch_persistent_context(D, channel='chromium', headless=True, args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader']); g = C.pages[0]; errs = []; g.on('pageerror', lambda e: errs.append(str(e)[:200]))
+            C = p.chromium.launch_persistent_context(D, channel='chromium', headless=True, timeout=3600000, args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader']); C.set_default_timeout(3600000); C.set_default_navigation_timeout(3600000); g = C.pages[0]; errs = []; g.on('pageerror', lambda e: errs.append(str(e)[:200]))
             g.goto(f'http://127.0.0.1:{srv.server_address[1]}/swaptest'); r = g.evaluate(RUN, [FILES, lose])
             if lose: check(r['packed'] == len(FILES) and not r['failed'] and not errs, f'a context lost while packing breaks nothing: {r} {errs}')
             else: check(r['packed'] == len(FILES) and r['after'] == r['before'] and not r['error'] and r['off'] <= 12 and not errs, f'{len(FILES)} textures packed, the plain ones let go, the picture stays: {r} {errs}')
