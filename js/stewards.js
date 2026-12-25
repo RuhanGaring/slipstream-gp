@@ -82,7 +82,7 @@
     const t = race.time;
     while (w.k && w.t[(w.k - 1) % N] > t) { w.k--; w.t[w.k % N] = -1; }
     w.hits = w.hits.filter(h => h.t <= t); w.cases = w.cases.filter(x => x.t <= t);
-    for (const x of w.cases) { if (x.askedAt > t) x.askedAt = Infinity; if (x.done && x.doneAt > t) { x.done = false; x.doneAt = Infinity; x.sec = 0; } }
+    for (const x of w.cases) { if (x.askedAt > t) x.askedAt = Infinity; if (x.done && x.doneAt > t) { x.done = false; x.doneAt = Infinity; x.sec = 0; } for (const f of [x.spun, x.off, x.out]) if (f) f.forEach((v, k) => { if (v > t) f[k] = false; }); }
   }
   const row = (w, n, j) => { const o = ((w.k - 1 - j) % N) * NF; return w.rec[n].subarray(o, o + NF); };
   // a car's last samples, the newest first (as it was before the contact: at most a twentieth of a second old), with what the
@@ -133,7 +133,7 @@
     x.pack = race.cars.filter(c => !c.retired && Math.abs(wrap(race.track, c.loc.s - a.loc.s)) < 30).length;
     const r = F1.Stewards.judge(race.track, A, Z, { p, far, pushedA: pushed(a), pushedB: pushed(b), phys: a.spec.phys, grip: Math.max(a.wetness || 0, b.wetness || 0) > 0.05 ? 0.7 : 1, sight: first ? inSight(race, w, ia, ib) : inSight(race, w, ib, ia) });
     x.why = r.why; x.fault = r.fault === 0 ? a : r.fault === 1 ? b : null; x.meant = !!r.meant;
-    x.was = { a: A[0] || null, b: Z[0] || null };
+    x.was = { a: A[0] || null, b: Z[0] || null }; x.out = [false, false];
     mark(); if (w.cases.length > 200) w.cases = w.cases.filter(q => !q.done || q.fault);
     w.cases.push(x); return x;
   }
@@ -215,8 +215,10 @@
       const off = q => F[q][D] - F[q][LD], own = (q, w) => (F[q][D] - F[w][D]) * g > 1 && (off(q) - off(w)) * g > 0.7; // (a move of his own from w to q, not the racing line's)
       let on = -1; for (let q = v; q < n && F[q][BRK] > 0.3; q++) on = q; // (where he began to brake)
       if (!wide && on > v && own(v, on)) return { fault: lead, why: 'moved over while braking' };
-      let turn = v; for (let q = v; q < n; q++) if (F[q][D] * g < F[turn][D] * g) turn = q; // (where the last move began)
-      if (!wide) for (let q = turn; q < n; q++) if (own(q, turn) && behind(turn) < 45 && own(v, turn)) return { fault: lead, why: 'moved a second time to defend' };
+      // (moves count on the way to the braking point only: to go wide before a corner and to turn in is one line through it)
+      let m = v; for (let q = 0, l = 0; q < n && q - l <= HZ; q++) if (F[q][BRK] > 0.3 || F[q][LV] < 80 && Math.abs(tr.kap[Math.floor(wrapUp(tr, F[q][S]) / tr.ds) % tr.N]) > 1 / 350) { l = q; m = Math.max(m, q); }
+      let turn = m; for (let q = m; q < n; q++) if (F[q][D] * g < F[turn][D] * g) turn = q; // (where the last move began)
+      if (!wide) for (let q = turn; q < n; q++) if (own(q, turn) && behind(turn) < 45 && own(m, turn)) return { fault: lead, why: 'moved a second time to defend' };
       if (fair) return hit;
       // (in a corner the one in front may take his line. Whoever was behind him when he braked for it, and had the time, must be able to follow)
       if (bend && !own(v, u) && from >= 0 && behind(from) > LEN && spared(from, EASY) > 0.5) return { fault: rear, why: 'came too late and ran into the car in front in the corner' };
@@ -253,15 +255,21 @@
   // ---------- the ruling ----------
   const names = (race, x) => [x.a, x.b].map(c => (race.net && race.net.label ? race.net.label(c) : c.driver.code)).join(' AND ');
   const say = (race, type, car, text, extra) => race.events.push(Object.assign({ t: race.time, type, car, text }, extra));
-  // what it did to one of the two (0 or 1), from just before the contact to now
-  function harm(x, k) {
-    const c = k ? x.b : x.a, was = k ? x.was.b : x.was.a; if (!was) return { places: 0, dmg: 0 };
-    return { places: Math.max(0, c.pos - was[POS]), dmg: hurt(c) - was[HURT], spun: x.spun[k], off: x.off[k], out: !!(c.retired || c.incident) };
+  // what it did to one of the two (0 or 1), from just before the contact to now, or to the moment a third car hits him: what
+  // comes of that is a matter of its own. (By the record at the moment of that touch, however late it is told)
+  function harm(race, x, k) {
+    const c = k ? x.b : x.a, o = k ? x.a : x.b, was = k ? x.was.b : x.was.a; if (!was) return { places: 0, dmg: 0 };
+    const w = of(race), from = x.at == null ? x.t : x.at; let end = Infinity, j = 0; // (from: when they touched, js/netsim.js may tell it later)
+    for (const h of w.hits) if (h.t > from && h.power >= 2.5 && (h.a === c && h.b !== o || h.b === c && h.a !== o)) end = Math.min(end, h.t);
+    while (j < N - 1 && j < w.k - 1 && w.t[(w.k - 1 - j) % N] > end) j++;
+    const q = end < Infinity ? row(w, race.cars.indexOf(c), j) : null, by = t => !!t && t <= end;
+    return { places: Math.max(0, (q ? q[POS] : c.pos) - was[POS]), dmg: (q ? q[HURT] : hurt(c)) - was[HURT], spun: by(x.spun[k]), off: by(x.off[k]), out: !!(c.retired || c.incident) && by(x.out[k]) };
   }
   function ask(race, x, p) {
     const age = race.time - x.t, tr = race.track;
-    [x.a, x.b].forEach((c, k) => { if (Math.cos(c.h) * tr.tx[c.loc.i] + Math.sin(c.h) * tr.ty[c.loc.i] < 0.2) x.spun[k] = true; if (c.wheels.every(w => w.outside)) x.off[k] = true; });
-    const worth = () => x.power >= p.light || [0, 1].some(k => { const h = harm(x, k); return h.spun || h.out || h.dmg > 0.05 || h.places >= 2; });
+    const mark = (f, k, is) => { if (is && !f[k]) f[k] = race.time; }; // (when it was first so)
+    [x.a, x.b].forEach((c, k) => { mark(x.spun, k, Math.cos(c.h) * tr.tx[c.loc.i] + Math.sin(c.h) * tr.ty[c.loc.i] < 0.2); mark(x.off, k, c.wheels.every(w => w.outside)); mark(x.out, k, c.retired || c.incident); });
+    const worth = () => x.power >= p.light || [0, 1].some(k => { const h = harm(race, x, k); return h.spun || h.out || h.dmg > 0.05 || h.places >= 2; });
     if (age >= ASK && x.askedAt === Infinity && !unsure(x) && worth()) { x.askedAt = race.time; say(race, 'steward', x.a, 'UNDER INVESTIGATION', { other: x.b, names: names(race, x) }); }
     if (age >= RULE) rule(race, x, p);
   }
@@ -276,7 +284,7 @@
   function rule(race, x, p) {
     x.done = true; x.doneAt = race.time;
     if (x.askedAt === Infinity) return; // (a light touch: nobody heard of it)
-    const w = of(race), H = [harm(x, 0), harm(x, 1)], h = H[x.fault === x.a ? 1 : 0];
+    const w = of(race), H = [harm(race, x, 0), harm(race, x, 1)], h = H[x.fault === x.a ? 1 : 0];
     let sec = 0;
     if (x.fault && !unsure(x)) {
       const again = w.cases.some(q => q !== x && q.done && q.fault === x.fault && q.sec >= 10);

@@ -2434,7 +2434,7 @@
       const W = simLink && simLink.race === race && simLink.usable ? simLink : null;
       if (W) {
         W.run();
-        const want = Math.min(maxSteps, Math.floor(acc / DT)), ctls = [];
+        const want = Math.min(N ? N.most() : maxSteps, Math.floor(acc / DT)), ctls = [];
         if (W.canSend) for (let s = 0; s < want; s++) { if (!Game.spectate) applyInput(race.player, DT, pad, wh); ctls.push(F1.SimWorker.input(race.player)); }
         const r = W.frame(W.canSend ? want : 0, ctls);
         if (r.sent > 0) { acc -= r.sent * DT; n = r.sent; if (PF) for (let s = 0; s < n; s++) PF.step(); }

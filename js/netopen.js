@@ -22,6 +22,7 @@
     tries: 4,                  // races quick join tries before it opens one
     good: 150, most: 250,      // ms of ping to the host (there and back): up to where quick join looks first; beyond which nobody races
     slow: 20, fine: 5,         // s in the lobby beyond P.most after which somebody only watches; s below it until they race again
+    hold: 10,                  // s the others wait at most for somebody whose ping is over P.most when the race would start; then that one watches
     relay: 20,                 // ms the way over the relay is taken to add to the list's figure, which is from the distance alone. In the lobby the ping is measured, over the relay as it is
     hidden: 300,               // s after which a hidden page lets go of the list
   };
@@ -202,10 +203,17 @@
     if (q.renewNo && ses.state === 'lobby' && !q.renewing && life(q) < P.least) { finish(ses, 'spent'); return; }
     tellList(ses); if (q.quick) elsewhere(ses, q, t);
   }
-  // Who is too far away to race: told to all, and only in the lobby. Whoever is in a race stays in it whatever the ping does
+  // Who is too far away to race: told to all, and only in the lobby. Whoever is in a race stays in it whatever the ping does.
+  // (a page that builds a circuit answers late, however near it is: what is measured while either of the two does so does not count)
+  const loads = p => !p || p.trk === 'busy' || p.trk === 'ok' && (p.prep | 0) < 100;
+  // Over the limit: the middle one of the last pings (one a second), so that a short spike is none. Not known yet counts as over
+  const over = p => { const L = (p.pings || []).slice().sort((a, b) => a - b); return !L.length || L[L.length >> 1] > P.most; }, held = L => L.filter(p => p.d && !p.far && over(p));
+  // (what a guest tells is smoothed, a fifth of the way to each new ping: the ping itself is worked out from the step)
+  function sample(p, t) { const o = p.pingO; if (o != null && p.rtt === o && t - p.pingT < 1600) return; const L = p.pings || (p.pings = []); L.push(o == null ? p.rtt : Math.max(0, o + (p.rtt - o) * 5)); if (L.length > 7) L.shift(); p.pingO = p.rtt; p.pingT = t; }
   function pings(ses, q, t) {
+    const own = loads(ses.players.get(0));
     for (const p of ses.players.values()) {
-      if (!p.d || ses.state !== 'lobby') { p.slowAt = p.fineAt = 0; continue; } const slow = p.rtt > P.most;
+      if (!p.d || ses.state !== 'lobby') { p.slowAt = p.fineAt = 0; continue; } sample(p, t); if (own || loads(p)) { p.slowAt = 0; p.pings = []; continue; } const slow = over(p);
       p.slowAt = slow ? p.slowAt || t : 0; p.fineAt = slow ? 0 : p.fineAt || t; if (!p.far && slow && t - p.slowAt > P.slow * 1000) p.far = true; else if (p.far && !slow && t - p.fineAt > P.fine * 1000) p.far = false;
     }
     const L = ses.list().filter(p => p.far).map(p => p.id), s = L.join(); if (s !== (q.farS || '')) { q.farS = s; q.far = L; ses.tellAll('open', ['far', L]); changed(); }
@@ -218,7 +226,10 @@
     if (!q.two) q.two = t; if (q.trackN !== ses.track.n) { q.trackN = ses.track.n; q.two = Math.max(q.two, t - (P.idle - 20) * 1000); } const F = fit(ses), ready = here.filter(p => p.d && p.ready).length;
     let at = q.two + P.idle * 1000, w = 'time'; if (ready) { const k = ready === here.length - 1 && F.length === here.length ? 'all' : 'two'; if (q.sure !== k) { q.sureAt = Math.min(k === 'all' && q.sure === 'two' ? q.sureAt : Infinity, t + P[k] * 1000); q.sure = k; } if (q.sureAt < at) { at = q.sureAt; w = 'ready'; } } else q.sure = '';
     // (it waits for a second one whose circuit has loaded, and for logins that last)
-    const can = F.length >= 2 && F.some(p => p.id === 0) && lasts(q) && !q.renewing; if (at <= t) { if (can) ses.start(); else set(0, ''); return; } set(at, w);
+    const can = F.length >= 2 && F.some(p => p.id === 0) && lasts(q) && !q.renewing, late = held(F); if (at > t) { q.heldAt = 0; set(at, w); return; }
+    // (nobody starts with somebody who is too far away at that moment, and nobody waits for that one for long)
+    if (can && late.length) { q.heldAt = q.heldAt || t; if (t - q.heldAt >= P.hold * 1000) { q.heldAt = 0; for (const p of late) { p.far = true; p.fineAt = 0; } } set(0, ''); return; }
+    q.heldAt = 0; if (can) ses.start(); else set(0, '');
   }
   function hostWrap(ses) {
     const O0 = Object.getPrototypeOf(ses), q = ses.pub;
@@ -238,7 +249,7 @@
       }
       return O0.asked.call(ses, m, W);
     });
-    own(ses, 'wait', () => { if (!ses.track || !ses.track.print) return 'track'; const h = near(ses), F = fit(ses); if (!h.some(p => p.id === 0)) return 'away'; if (h.length < 2 && inside(ses).length > 1) return 'far'; if (h.length < 2) return ses.players.size > 1 ? 'away' : 'alone'; return F.length < 2 || !F.some(p => p.id === 0) || !lasts(q) ? 'loading' : ''; });
+    own(ses, 'wait', () => { if (!ses.track || !ses.track.print) return 'track'; const h = near(ses), F = fit(ses); if (!h.some(p => p.id === 0)) return 'away'; if (h.length < 2 && inside(ses).length > 1) return 'far'; if (h.length < 2) return ses.players.size > 1 ? 'away' : 'alone'; return F.length < 2 || !F.some(p => p.id === 0) || !lasts(q) || held(F).length ? 'loading' : ''; });
     // (only whoever is there and has the circuit; the others watch as soon as they can. Whoever has not said "ready" by then drives all the same)
     own(ses, 'start', () => {
       if (ses.state !== 'lobby') return false; if (ses.wait()) return false; const F = new Set(fit(ses).map(p => p.id)); ses.list = () => O0.list.call(ses).filter(p => F.has(p.id)); let ok = false; for (const p of ses.players.values()) if (!F.has(p.id)) p.racing = p.ready = false;

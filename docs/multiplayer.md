@@ -45,7 +45,15 @@ computer both come later (`node tools/nettest.js weak`, on a made up clock).
 Where a car stands along the road is looked for on from its last place, downhill to the nearest point. After a silence of more
 than 0.6 s, or when it is put somewhere else, the whole circuit is looked at instead, or it could end on a road that runs
 beside its own, thousands of metres out in the order (`GEN2=1 IDS=a,b node tools/nettest.js road` for the circuits named,
-`place` in a race with silences of 3 to 12 s).
+`place` in a race with silences of 3 to 12 s). While a car is drawn more than 25 m from its place, the whole circuit is
+looked at with every state that comes in.
+
+How far a car has come, and with that the order, is its owner's word carried on; where it is drawn counts within 5 m of that.
+After a long silence a car is drawn far from its place and comes back in a straight line, and its place in the order must not
+follow it across the infield. The finish goes by the owners' line times and never by the place. A penalty for passing under
+the safety car needs both cars to have been heard of for the last second: when a car is heard of again it may be put before
+or behind another one that nobody has passed. Whoever really passes during a silence is therefore not punished
+(`node tools/lasting.js sc` and `end`: what a silence can leave behind).
 
 Cars within 60 m of a player's own are sent to that player 60 times a second, others 30 times, and those far round the
 lap 10 times. A machine that stood still for a moment takes in each state at the step it belongs to. Name tags, lights and
@@ -64,8 +72,14 @@ are in a hard shove. The hit is then felt a little late or softer, and sometimes
 
 ## The clock
 
-The guest asks the host for the time and takes the quickest answers. The difference is taken out slowly, by running at
-most 2 % faster or slower, never by a jump. Answers that had to wait in a page that stood still are left out.
+The guest asks the host for the time and takes the quickest answers of the last three seconds, or of the last 1.3 while the
+host is seen to lose time. Up to the lights nobody can
+move, so there the guest's clock is simply set: it stands still for a moment or is put on. After them the difference is
+taken out slowly, by running at most 2 % faster or slower up to a tenth of a second, growing evenly to 5 % at half a second.
+Only from half a second on the clock is set during a race too:
+who is behind makes up for it, who is ahead waits once. Answers that had to wait in a page that stood still are left out.
+When the host's race itself runs slower than time, for two seconds and for the three before them alike, the guest's runs
+that much slower as well. (`node tools/nettest.js clock`, 39 cases on a made up clock.)
 
 ## When somebody's game stands still
 
@@ -77,8 +91,18 @@ for it, and nobody else sees a slower race (`RaceNet.due`):
 - From half a second on the AI drives that player's car until the race has run at its own pace for 0.4 s, and the screen
   says that the race is catching up. Then the player has the wheel, and the AI still helps for 1.5 s, less and less, so
   that nobody lands in a corner at 250 km/h with the wheel straight (`blend`).
-- A computer that has not made it after 12 s of trying gives up, and everybody waits for it once, with a message.
+- The race's own thread can stand still alone, or be slow for a moment, while the page's frames go on. The steps owed then
+  pile up, and all of them stay owed, up to 4 s. They are made up as fast as the thread goes, about 60 ms of work at a time, so
+  that the picture goes on. Until 25 December three slow requests in a row (more than 3.9 ms a step, 4.17 is all there is) made
+  it give up what it owed, and a third of a second was lost for good right after the lights.
+- The AI takes the wheel for that only while the thread is quick, that is while the race really rushes. Within 20 s after it last had the
+  wheel it takes it again only when more than 1.5 s are to be made up. Below that the player drives through it: a computer that
+  is slow every few seconds had the AI take the wheel 15 times a minute. (`node tools/nettest.js halt`)
+- Where the race runs in the page itself, a computer that has not made it after 12 s of trying gives up, and everybody waits for
+  it once, with a message.
 - A computer that is always too slow for the race slows the race for all, evenly. The host's is the one that counts.
+  Known, for later: when its 4 s are used up, the guests stand once, for up to 1.1 s; after 10 s of slowness at the lights for
+  up to 2.4 s. And such a host stays up to 4 s behind the place he tells, so the others see his car and the AI cars by guesswork.
 
 After 15 seconds without a word from the host the race is over for a guest, and a guest not heard for so long loses the
 car to the AI. From 3 seconds on the guest reads that the connection is weak.
@@ -126,8 +150,9 @@ direct connections; those players need a relay (TURN), which does not exist yet.
 With a room server (`CFG.cloud`) the host's lobby shows a code of six letters and digits, and a link with `?room=CODE`.
 The guest types the code or opens the link and presses Join; the offer and the answer then travel through the room
 (`Session.openRoom` for the host, `Session.enterRoom` for a guest) and the guest leaves the server as soon as the direct
-connection stands. Opening the link connects nothing. If the server does not answer within three seconds the lobby says
-so in one sentence and the links and answer codes remain. If the host's line to the server breaks, the room is opened
+connection stands. Opening the link connects nothing. If the server does not answer a host within three seconds, or a
+guest within eight seconds and then once more, the screen says so in one sentence; the links and answer codes remain. (A
+computer that is just building a circuit answers late.) If the host's line to the server breaks, the room is opened
 again by itself with the same code. During a race people come in only to watch (below). Showing somebody out changes the code. What the
 server says is checked by the table `FROM_ROOM`, like everything else from outside.
 
@@ -372,6 +397,13 @@ The drift is mostly lengthwise. Under braking at 60 Hz and a ping of 80 it is 3.
 it, in the worst 1 of 100 frames.
 
 Not in this test: contact (`hit` measures that), and a real screen.
+
+When the host loses 0.4 or 1 s just after the start (25 December, seven races on each of four lines, against version
+4c91364): bound not kept, 11 of 12, exception by the coordinator. The bound, set before the races of seeds 6 to 9: the
+median of the races' largest single jerks at most 3 cm above the old version's, no race above its worst, and the usual
+jerk under braking at most 0.5 cm above. One race at a ping of 80 had 12.5 cm in one frame, the old version's worst 11.6.
+The other cars are much nearer to their true places than before. What is left of it is a double step: after a frame in which
+the race's thread had not answered yet, the picture moves on by two frames at once.
 
 ## Telling people from AI drivers
 

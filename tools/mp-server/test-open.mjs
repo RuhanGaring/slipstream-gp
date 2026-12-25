@@ -25,7 +25,7 @@ const turn = http.createServer((q, r) => {
 // ----- the server -----
 let dev = null, dir = '';
 async function start(vars) {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slip-open-')); const V = Object.assign({ ORIGINS: 'http://localhost:8961', TURN_URL: 'http://127.0.0.1:' + RELAY, STAND_IN: 'for tests only' }, vars);
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slip-open-')); const V = Object.assign({ ORIGINS: 'http://localhost:8961', TURN_URL: 'http://127.0.0.1:' + RELAY, STAND_IN: 'for tests only', OPEN_RACES: 'on' }, vars); // (whatever wrangler.jsonc has for it at the moment)
   dev = spawn(process.execPath, [WR, 'dev', '--local', '--port', PORT, '--ip', '127.0.0.1', '--persist-to', dir, '--show-interactive-dev-session=false', ...Object.entries(V).flatMap(([k, v]) => ['--var', `${k}:${v}`])], { cwd: here, env: Object.assign({}, process.env, { WRANGLER_SEND_METRICS: 'false', CI: '1' }), stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; dev.stdout.on('data', d => { log += d; }); dev.stderr.on('data', d => { log += d; }); dev.log = () => log;
   for (let k = 0; k < 1200; k++) { await wait(500); if (await fetch(`http://127.0.0.1:${PORT}/`).then(r => r.ok, () => false)) return; } console.log(log); throw new Error('the server did not start');
@@ -61,7 +61,13 @@ const T = {
     const fine = ['Nigel', 'Niger', 'Nigeria', 'Spicy', 'Nazir', 'Sophie', 'Max 33', 'Fagundes', 'Pakistan', 'Coon', 'José', 'Алексей', '日本 太郎', 'Dick', 'Lewis44', 'Chinkapin', "O'Ward"]; for (const n of fine) if (badName(n)) ck(false, 'blocked: ' + n); ck(fine.every(n => openName(n) && !/^Driver/.test(openName(n))), 'ordinary names stay');
     ck(tidyName('A\u202Eb\u200Bc\u0000<b>') === 'Abcb' && tidyName('\u3164\u115f') === '' && tidyName('M\u0430x') === 'Max' && tidyName('x'.repeat(50)).length === 16 && openName('\u3164') !== '' && openName(undefined).startsWith('Driver'), 'control, invisible and look-alike letters go');
   },
-  async off() { await start({}); const a = await visit('1.0.0.1'); ck(a.no === 'off' && relay.given.length === 0, 'without the two secrets there are no open races, and the page is told so'); await leave(); await stop(); },
+  async off() { await start({}); const a = await visit('1.0.0.1'); ck(a.no === 'off' && relay.given.length === 0, 'without the two secrets there are no open races, and the page is told so'); await leave(); await stop();
+    // both secrets are there, and the switch in wrangler.jsonc says no: as on the day of the release
+    await start({ TURN_KEY_ID: 'testkey', TURN_KEY_API_TOKEN: 'testsecret', OPEN_RACES: 'off', ADMIN_HOST: '127.0.0.1:' + PORT }); const b = await visit('1.0.0.1'); ck(b.no === 'off' && relay.given.length === 0, 'with them and OPEN_RACES "off" neither, and no login is made');
+    const room = (q, f) => new Promise(done => { const ws = new WebSocket(`ws://127.0.0.1:${PORT}/room/PRV234${q}`, { headers: { Origin: 'http://localhost:8961' } }), got = []; ws.got = got; ws.onmessage = e => { got.push(JSON.parse(e.data)); if (got.length === 1) done(ws); }; ws.onclose = () => done(ws); });
+    const h = await room('?host=' + 'k'.repeat(24)), g = await room(''); g.send(JSON.stringify({ t: 'join', from: 'abcdefghijkl' })); for (let k = 0; k < 100 && h.got.length < 2; k++) await wait(20); h.send(JSON.stringify({ t: 'offer', to: 'abcdefghijkl', code: SDP })); for (let k = 0; k < 100 && g.got.length < 2; k++) await wait(20);
+    ck((h.got[0] || {}).t === 'ok' && (h.got[1] || {}).t === 'join' && (g.got[1] || {}).code === SDP, 'a private room works all the same'); h.close(); g.close();
+    const A = await fetch(`http://127.0.0.1:${PORT}/admin`); ck(A.status === 403 && /signing in/.test(await A.text()), 'and the admin site answers: closed until somebody signs in'); ck(await idOf('1.0.0.1') !== '', 'and a game still gets its id'); await leave(); await stop(); },
   async list() {
     await start({ TURN_KEY_ID: 'testkey', TURN_KEY_API_TOKEN: 'testsecret' });
     ck(!(await visit('1.0.0.9', { origin: 'https://elsewhere.example' })).up, 'another page is refused');

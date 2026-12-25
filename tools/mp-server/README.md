@@ -29,6 +29,11 @@ the two secrets below is missing.
 Never put either of them into the repository or into a chat. To switch the open races off again, delete one of the two, or
 add a variable `OPEN_RACES` with the value `off`.
 
+`OPEN_RACES` also stands in `wrangler.jsonc`. While it says `off` there, no open race can be made whatever the switch on
+the admin site says; private rooms and the admin site work. With `on` the admin site's switch decides (on, until somebody
+turns it off). The file wins at every deploy: a value typed into the dashboard holds only until the next push to `main`,
+while the secrets and all values that the file does not name stay (`keep_vars`). For good, change it in the file.
+
 ### What the relay costs
 
 It is free up to 1,000 GB a month for the whole account. Past that:
@@ -114,7 +119,8 @@ Cloudflare does not let a Worker go back to a version from before a migration, n
 with `wrangler rollback`. Never take `v2` or `v3` out of `wrangler.jsonc`, and never revert this folder as a whole. From
 the smallest step to the largest:
 
-1. Only the open races are the trouble: switch them off on the admin site, or set `OPEN_RACES` to `off` in the dashboard.
+1. Only the open races are the trouble: switch them off on the admin site, or set `OPEN_RACES` to `off` in the dashboard
+   (and in `wrangler.jsonc`, or the next deploy undoes it).
    Private rooms go on.
 2. The game is the trouble: revert the game and leave `tools/mp-server` as it is. Older pages work with this server, their
    rooms are the same as before.
