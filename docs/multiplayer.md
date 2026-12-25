@@ -92,8 +92,13 @@ machine's word. Better a penalty too few than one that is unjust:
 - Each owner's machine judges the hit by its own picture and sends the car it holds at fault with its account. There is a
   penalty only when both owners' machines and the host's own judgement blame the same car.
 - A machine that cannot tell blames nobody, and then there is no penalty: the AI had the wheel of its player's car in the
-  2 s before (a menu, a hidden page, time to make up), the other car was drawn more than 1 m off its place, or its owner
+  2 s before because the computer had time to make up, the other car was drawn more than 1 m off its place, or its owner
   had been silent in the second before. A car on its way back to its place is not hit at all.
+- Opening the menu or leaving the window does not excuse at once, or anybody could get out of a penalty that way. For the
+  first 2 s of the AI's driving the hit is still the player's, however often the menu is opened and shut meanwhile. It is
+  not when the AI has brought the car more than 0.5 m sideways or 2 m along the road nearer to the other one than its speed
+  at that moment would have (`LetGo` in js/netsim.js). After those 2 s the AI answers for nobody, as above, until 2 s after
+  its last help.
 - Whoever a third car had hit in the 2 s before is not to blame, also when the word of that comes late: the ruling waits
   5.5 s from the touch, also when both cars run on the host's machine and only the third is a guest's. What happens to the two after a third car hits them is not counted either.
 - A player who leaves before both have told of the hit is not punished. After that the penalty stays with the car.

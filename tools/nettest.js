@@ -264,6 +264,21 @@ T.steward = () => {
   // whose word does not count, though both cars were hit and both machines say so
   one('the AI had the wheel of the one who leans over', L80, 0, { touch: true, duel: { each: (A, t) => { if (A.m === 1 && t > 12 && t < 13.5) A.net.autoN = A.net.n; } } });
   one('the AI had the wheel of the one who is hit', L80, 0, { touch: true, duel: { each: (A, t) => { if (A.m === 0 && t > 12 && t < 13.5) A.net.autoN = A.net.n; } } });
+  // (his own doing, the menu or another window: that excuses nobody at once. on, off: s at which he gives the wheel away and takes it back.
+  // The AI steers clear as soon as it has the wheel: the hits have to be hard ones, or there is nothing left to punish)
+  const gives = (m, own, on, off) => ({
+    each: (A, t) => {
+      const N = A.net;
+      if (A.m !== m) return;
+      if (!N.auto && t > on && t < on + 0.05) N.mail({ auto: true, own });
+      else if (N.auto && off && t > off) N.mail({ auto: false });
+    },
+  });
+  one('he opens the menu just before the hit', L80, 1, { touch: true, duel: gives(1, true, 14.25) });
+  one('his computer falls behind just before the hit', L80, 0, { touch: true, duel: gives(1, false, 14.25) });
+  one('the host opens the menu just before he runs into the back of the other', L80, 2, { touch: true, side: line, duel: { back: back(0), v: 42, ...gives(0, true, 16.2) } });
+  one('he opens the menu and shuts it again, then leans over', L80, 1, { touch: true, lean: 4.5, level: 'strict', duel: gives(1, true, 13.3, 13.4) });
+  one('the one who is hit has just opened the menu', L80, 1, { touch: true, lean: 3.4, level: 'strict', duel: gives(0, true, 14.1) });
   one('nothing is heard for a second just before', L80, 0, { touch: true, duel: { dark: t => t > 12.8 && t < 13.8 } });
   one('the guest saw nobody at fault', L80, 0, { touch: true, tell: guest(m => [[0, as(m, { 7: -1 })]]) });
   one('the guest blames the host', L80, 0, { touch: true, tell: guest(m => [[0, as(m, { 7: 0 })]]) });

@@ -1105,7 +1105,15 @@
     behind(ids) { const o = this.o, g = [...o.grid.filter(c => !ids.includes(c)), ...o.grid.filter(c => ids.includes(c))]; if (this.t0 || g.every((c, k) => c === o.grid[k])) return false; this.grid0 = o.grid; this.back = ids; o.grid = g; if (this.race && this.race.net.grid) this.race.net.grid(g); this.post({ grid: g }); return true; }
     // the AI drives while a menu is open or another window is in front
     // (that the player has it back is only news where it was said that the AI had it, and not before the lights)
-    wheel() { const a = this.menuOn || this.isAway || this.catching; if (a === this.auto) return; this.auto = a; if (this.race) this.race.net.auto = a; if (this.link) this.mail({ auto: a }); else if (this.race) { this.race.net.auto = !a; this.race.net.wheel(a); } if (F1.HUD && !this.menuOn && !this.catching && this.t0 && !this.race.player.finished && (a || this.race.green && !this.untold)) F1.HUD.message(a ? 'AI AT THE WHEEL' : 'YOU HAVE THE WHEEL', 'blue', a ? 'CLICK THIS WINDOW TO DRIVE' : '', a ? 4 : 1.5); }
+    wheel() {
+      const a = this.menuOn || this.isAway || this.catching;
+      if (a === this.auto) return;
+      const own = a && !this.catching; // (the player's own doing, not a computer that fell behind: js/netsim.js LetGo)
+      this.auto = a;
+      if (this.race) this.race.net.auto = a;
+      if (this.link) this.mail({ auto: a, own });
+      else if (this.race) { this.race.net.auto = !a; this.race.net.wheel(a, own); }
+      if (F1.HUD && !this.menuOn && !this.catching && this.t0 && !this.race.player.finished && (a || this.race.green && !this.untold)) F1.HUD.message(a ? 'AI AT THE WHEEL' : 'YOU HAVE THE WHEEL', 'blue', a ? 'CLICK THIS WINDOW TO DRIVE' : '', a ? 4 : 1.5); }
     away(on) { this.isAway = !!on; this.wheel(); }
     menu(on) { this.menuOn = !!on; this.wheel(); }
     // (another race of the session takes over, on the same circuit)

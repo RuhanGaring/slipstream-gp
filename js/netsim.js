@@ -36,6 +36,8 @@
     hitV: 8, evenV: 6, evenN: 18, // m/s: the most one bump gives a car here (forgotten over partN steps, so that several in a row count as one), and the most it is put right by afterwards, over so many steps
     joinN: 48, restN: 12, partN: 120, // steps: hits this close are one bump; a bump is over after so many without a touch; a long rub is told in parts
     dimN: 480,               // steps after the AI had the wheel in which its hits are held against nobody
+    ownN: 480,               // steps of the AI's driving a player still answers for who gave the wheel away himself (LetGo)
+    offD: 0.5, offS: 2,      // m: unless the AI has brought the car so much nearer to the other one, sideways or along the road
     sameN: 72, caseN: 930, // steps: so far apart may the two owners' first touch of one hit be for the stewards, and so long can more be said of it (just under their four seconds)
     accN: 6,                 // steps the measured acceleration and course rate are taken over
   };
@@ -245,11 +247,31 @@
     return { list, mine: list[mine] };
   }
 
+  // How a car was going when its player gave the wheel away himself (the menu, another window). Whoever does that just before a hit
+  // must not get out of it that way: the car is still on the way he gave it, and for P.ownN steps of the AI's driving it stays his
+  class LetGo {
+    // m/s along and across the road, m/s2 along it, m from the middle
+    constructor(along, across, gain, d) {
+      this.v = Math.max(0, along); this.w = across; this.a = U.clamp(gain, -60, 20); this.d = d;
+      this.steps = 0; this.driven = 0; // steps the AI has had it, and m driven since
+      this.ahead = 0; this.aside = 0; // m from where the car would have come by itself
+    }
+    get over() { return this.steps > P.ownN; }
+    step(v, d) {
+      this.steps++;
+      this.driven += v * DT;
+      const t = this.steps * DT, moves = this.a < 0 ? Math.min(t, -this.v / this.a) : t; // (a braking car stands at last)
+      this.ahead = this.driven - (this.v * moves + this.a * moves * moves / 2);
+      this.aside = d - (this.d + this.w * t);
+    }
+    // has the AI brought it nearer to a car so many m along and across the road from it?
+    led(along, across) { return this.aside * Math.sign(across) > P.offD || this.ahead * Math.sign(along) > P.offS; }
+  }
   class Net {
     constructor(race, cfg) {
       const N = race.cars.length;
       this.race = race; this.me = cfg.me | 0; this.host = this.me === 0; this.n = 0;
-      this.hold = num(cfg.hold, 0.2, 5) ? cfg.hold : 1.5; this.lit = cfg.wait ? null : 0; this.auto = false; this.backT = 0; this.autoN = -1e9; // (autoN: the last step the AI had the wheel at)
+      this.hold = num(cfg.hold, 0.2, 5) ? cfg.hold : 1.5; this.lit = cfg.wait ? null : 0; this.auto = false; this.backT = 0; this.autoN = -1e9; this.letGo = null; this.gain = 0; this.lastV = 0; // (autoN: the last step the AI had the wheel at)
       this.who = new Int8Array(N); // which machine owns each car
       this.humans = [];
       for (const k in cfg.who || {}) { const i = +k; if (race.cars[i]) { this.who[i] = cfg.who[k]; this.humans.push(race.cars[i]); race.cars[i].isPlayer = true; } }
@@ -297,7 +319,7 @@
     // ----- in the race's step -----
     // (states that waited are taken in before the step is counted, as if they had come between two steps: every car is moved on in
     // this step too, and counted first, it was a step too far on: 28 cm at 250 km/h)
-    pre() { if (this.early.length) this.due(); this.n++; if (this.books.size) this.even(); this.race.physLod = false; for (const b of this.body) if (b) { if (!b.over && !b.apart) b.apart = true; b.over = false; } if (this.rules) this.rules.pre(); }
+    pre() { if (this.early.length) this.due(); this.n++; this.hands(); if (this.books.size) this.even(); this.race.physLod = false; for (const b of this.body) if (b) { if (!b.over && !b.apart) b.apart = true; b.over = false; } if (this.rules) this.rules.pre(); }
     // a car owned elsewhere: moved, and true; one of this machine's own: false
     move(c, dt) {
       const b = this.body[c.id]; if (!b) return false;
@@ -402,7 +424,7 @@
       }
       if (dv > 1e-6 || rem.r !== r) {
         q.kick(this.n, rem.vx - vx, rem.vy - vy, U.clamp(rem.r - r, -4, 4)); this.contacts++;
-        const m = own.spec.mass + own.fuel, O = B1.open || (B1.open = { k0: this.n, k1: this.n, x: 0, y: 0, dim: this.dim(own) || !this.known(rem) || q.ex * q.ex + q.ey * q.ey > P.wayMax * P.wayMax });
+        const m = own.spec.mass + own.fuel, O = B1.open || (B1.open = { k0: this.n, k1: this.n, x: 0, y: 0, dim: this.dim(own, rem) || !this.known(rem) || q.ex * q.ex + q.ey * q.ey > P.wayMax * P.wayMax });
         let ax = own.vx - ox, ay = own.vy - oy; const f0 = Math.exp((B1.ut - this.n) / P.partN); B1.ux *= f0; B1.uy *= f0; B1.ut = this.n; const all = Math.hypot(B1.ux + ax, B1.uy + ay);
         if (all > P.hitV) { const f = Math.max(0, 1 - (all - P.hitV) / Math.max(1e-6, Math.hypot(ax, ay))); ax *= f; ay *= f; own.vx = ox + ax; own.vy = oy + ay; own.r = or + (own.r - or) * f; }
         O.k1 = this.n; O.x += ax * m; O.y += ay * m; B1.ux += ax; B1.uy += ay;
@@ -418,7 +440,6 @@
     // times on the race's clock, which come out the same on both sides in whatever order they are heard of.
     book(own, rem) { const k = own.id * 32 + rem.id; let b = this.books.get(k); if (!b) this.books.set(k, b = { own, rem, open: null, list: [], near: [], push: [], ux: 0, uy: 0, ut: this.n }); return b; }
     even() {
-      if (this.auto || this.backT > 0) this.autoN = this.n;
       for (const b of this.books.values()) {
         const O = b.open;
         if (O && (this.n - O.k1 > P.restN || this.n - O.k0 >= P.partN)) { b.open = null; const m = ['imp', b.own.id, b.rem.id, O.k0, O.k1, Math.round(O.x), Math.round(O.y), this.blame(b, O)]; this.send(-1, m); if (this.host) this.account(b.own, b.rem, ...m.slice(3)); this.settle(b, true, O.k0, O.k1, O.x, O.y); }
@@ -441,8 +462,38 @@
       const own = this.race.cars[m[2]], b = own && !this.body[own.id] && this.books.get(own.id * 32 + m[1]); if (!b) return;
       if (b.near.some(w => w[0] <= m[4] + P.joinN && w[1] >= m[3] - P.joinN)) this.settle(b, false, m[3], m[4], m[5], m[6]);
     }
-    // did the AI have the wheel of this machine's own car just now (a menu, a page nobody looks at, time to make up)?
-    dim(c) { return c === this.race.player && this.who[c.id] === this.me && this.n - this.autoN < P.dimN; }
+    // Did the AI have the wheel of this machine's own car just now (a menu, a page nobody looks at, time to make up)? Then its
+    // hits are held against nobody. o: the car it hit, for a player who opened the menu just before (LetGo)
+    dim(c, o) {
+      if (c !== this.race.player || this.who[c.id] !== this.me) return false;
+      if (this.n - this.autoN < P.dimN) return true;
+      if (!this.letGo) return false;
+      return !o || this.letGo.led(this.gap(c, o), o.loc.d - c.loc.d);
+    }
+    // m along the road from c to o
+    gap(c, o) { const L = this.race.track.L; return ((o.loc.s - c.loc.s) % L + L * 1.5) % L - L / 2; }
+    along(c) { const T = this.race.track, i = c.loc.i; return c.vx * T.tx[i] + c.vy * T.ty[i]; } // m/s
+    across(c) { const T = this.race.track, i = c.loc.i; return c.vx * T.nx[i] + c.vy * T.ny[i]; }
+    release(own) {
+      const c = this.race.player;
+      if (!own) this.letGo = null;
+      // (again while the AI still helps from the last time: that goes on, or a second click would make a new start of it)
+      else if (!(this.backT > 0 && this.letGo)) this.letGo = new LetGo(this.along(c), this.across(c), this.gain, c.loc.d);
+    }
+    // every step: who drives this machine's car
+    hands() {
+      const c = this.race.player;
+      if (!c) return;
+      const v = this.along(c), G = this.letGo;
+      if (!this.auto && !(this.backT > 0)) {
+        this.letGo = null;
+        this.gain += ((v - this.lastV) / DT - this.gain) * 0.1;
+        this.lastV = v;
+        return;
+      }
+      if (G && this.auto && !G.over) G.step(v, c.loc.d);
+      if (!G || G.over) this.autoN = this.n;
+    }
     // Whose fault a hit was, as this machine saw it (js/stewards.js view): the car's number, or -1. -1 as well when nobody can
     // tell from here: the AI had the wheel, or the other car was not where its owner has it
     blame(b, O) {
@@ -557,7 +608,7 @@
     mail(m) {
       // (whatever goes wrong with what another player sent stays with that message: the race goes on)
       try { if (m.s) this.states(m.from, m.s); if (m.e) this.hear(m.from, m.e); } catch (e) { this.bad++; if (++this.threw < 6) console.warn('net: a message could not be used', e); }
-      if (m.auto != null) this.wheel(m.auto);
+      if (m.auto != null) this.wheel(m.auto, m.own);
       if (m.drop != null) this.drop(m.drop);
       if (m.join != null) this.join(m.join);
       if (m.lit && this.host && this.lit == null) {
@@ -574,8 +625,10 @@
       if (this.n >= step && !this.race.green) F1.Race.lightsLate(this.race, this.n - step + 1, DT);
     }
     // the AI takes this machine's car (a menu is open, the window is not in front), or gives it back
-    wheel(auto) {
+    // (own: the player gave it away himself, by the menu or by leaving the window)
+    wheel(auto, own) {
       if (this.auto === !!auto) return;
+      if (auto) this.release(own);
       this.auto = !!auto;
       const c = this.race.player, B = c && c.brain; if (!B || this.body[c.id]) return;
       this.gears = auto ? c.assist.autoGear : this.gears;
