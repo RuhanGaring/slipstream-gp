@@ -6617,7 +6617,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       };
       const at = (i0, j0, i1, j1) => { const a = u[j0 * (nx + 1) + i0], c = u[j1 * (nx + 1) + i1], t = a / (a - c); return [X0 + (i0 + (i1 - i0) * t) * C, Z0 + (j0 + (j1 - j0) * t) * C]; };
       const st = HB && !GFX.lite ? new Acc(true) : null;
-      if (st) { yield* HB.quay(tr, { u, nx, nz, S: C, X0, Z0, b, gy, wall: st, plain: q, pave: cope }); if (st.k) add((yield* geoOf(st)), M.quayStone || (M.quayStone = std({ map: ashlar(), vertexColors: true, roughness: 0.86, normalMap: T.has('concrete_n') ? T.photo('concrete_n', 1, false) : null })), { cast: false }); }
+      if (HB) { yield* HB.quay(tr, { u, nx, nz, S: C, X0, Z0, b, gy, wall: st, plain: q, pave: cope, lite: !st }); if (st && st.k) add((yield* geoOf(st)), M.quayStone || (M.quayStone = std({ map: ashlar(), vertexColors: true, roughness: 0.86, normalMap: T.has('concrete_n') ? T.photo('concrete_n', 1, false) : null })), { cast: false }); }
       else for (let j = 0; j < nz; j++) for (let i = 0, _yj = (j & 7) === 7 ? yield 'quay' : 0; i < nx; i++) {
         const e = [], L0 = u[j * (nx + 1) + i] > 0, L1 = u[j * (nx + 1) + i + 1] > 0, L2 = u[(j + 1) * (nx + 1) + i + 1] > 0, L3 = u[(j + 1) * (nx + 1) + i] > 0;
         if (L0 !== L1) e.push(at(i, j, i + 1, j));
@@ -6656,7 +6656,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const c = rgb(it.col), far = HB && tr.hash && (() => { let d = 1e9; tr.hash.near(it.x, it.y, 130, i => { d = Math.min(d, (it.x - tr.x[i]) ** 2 + (it.y - tr.y[i]) ** 2); }); return d > 120 * 120; })(); L.push({ x: it.x, z: it.y, h: -it.h, len: it.l, far, tall: it.tall || 1, kind: it.kind ? it.kind : (mast ? 'sail' : it.l > 38 ? 'mega' : it.l > 16 || (it.l > 12 && br() < 0.6) ? 'yacht' : 'launch') + W, col: [c[0] / 0.85, c[1] / 0.85, c[2] / 0.85], lit: br() < 0.35 ? 0.1 : 0.3 + br() * 0.7 });
       }
       // (the quay's edge stands four metres outside the line the berths were measured from: what lies stern to it is let out to keep clear)
-      if (HB && !GFX.lite) for (const q of L) { const ux = Math.cos(q.h), uz = -Math.sin(q.h), a = site.inland(q.x + ux * q.len / 2, q.z + uz * q.len / 2), c = site.inland(q.x - ux * q.len / 2, q.z - uz * q.len / 2), m = Math.max(a, c) + 6.4, s = a > c ? -1 : 1; if (m > 0 && m < 7 && Math.abs(a - c) > q.len * 0.4) { q.x += ux * s * m; q.z += uz * s * m; } }
+      if (HB) for (const q of L) { const ux = Math.cos(q.h), uz = -Math.sin(q.h), a = site.inland(q.x + ux * q.len / 2, q.z + uz * q.len / 2), c = site.inland(q.x - ux * q.len / 2, q.z - uz * q.len / 2), m = Math.max(a, c) + 6.4, s = a > c ? -1 : 1; if (m > 0 && m < 7 && Math.abs(a - c) > q.len * 0.4) { q.x += ux * s * m; q.z += uz * s * m; } }
       if (L.length && F1.Boats) yield* F1.Boats.build({ root, std, lite: !!GFX.lite }, L, 0.15);
     }
     // the tunnel under the seafront hotel (js/r3-tunnel.js)
