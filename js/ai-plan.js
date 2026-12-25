@@ -177,6 +177,42 @@
     ROOM.hi = hi;
   }
 
+  // A car stopped or crawling on the road ahead: pick the side with more road and take it, at the
+  // distance a car needs to do that at this speed. Nothing else above may veto this: no run is
+  // needed to go round a parked car, and waiting behind it is how a whole field stops.
+  function roundHazard(race, car, lo, hi, v, sinceStart) {
+    const b = car.brain, tr = race.track;
+    b.hazard = null;
+    const reach = v * v / 40 + 30;
+    let hz = null, hzd = 1e9;
+    // (P.crawlK: a car far under the speed the road allows there, a damaged one limping round, is
+    // a hazard too, and stays one while this car waits behind it: judged against the road, not
+    // against this car's own speed, which drops to the crawler's once it has caught it)
+    for (let k = 0; k < b.near.length; k++) {
+      const o = b.near[k], ds = b.nds[k];
+      if (!(ds > 0 && ds < reach && ds < hzd) || o.inPit) continue;
+      // (not off the grid, where every car is still slow against the road)
+      const crawl = P.crawlK > 0 && race.time - race.startTime > 8 && o.speed < P.crawlK * b.prof[o.loc.i] && ds < 80;
+      // (slow for the place it is in, that is. It used to be any car under 72 km/h, or 65 km/h slower than this one:
+      // every car ahead in a slow corner or already on its brakes, and the field swerved round cars driving normally,
+      // at Monaco's harbour chicane into the end of a wall)
+      const slow = hazard(b, o) || sinceStart > 8 && !(race.sc && race.sc.state !== 'none') && o.speed < 0.45 * b.prof[o.loc.i] && !(o.ax > 1.5)
+        && !(o.brain && o.brain.ahead && o.brain.gapAhead < 14 && !hazard(b, o.brain.ahead)); // (nor a car waiting in a queue)
+      if (crawl || slow && v > o.speed + 4) { hz = o; hzd = ds; }
+    }
+    if (hz) {
+      const E = edgeOf(tr), j = hz.loc.i, rR = E.R[j] - hz.loc.d, rL = hz.loc.d + E.L[j], sg = rR >= rL ? 1 : -1, room = Math.max(rR, rL);
+      if (room > 2.4) {
+        b.hazard = hz;
+        if (b.mode === 'tow' || b.mode === 'pass') { b.mode = 'race'; b.target = null; b.way = 0; }
+        const lat = hz.loc.d + sg * Math.min(room - 0.2, 3);
+        if (sg > 0) { lo = Math.max(lo, Math.min(lat, hi)); hi = Math.max(hi, lat); } else { hi = Math.min(hi, Math.max(lat, lo)); lo = Math.min(lo, lat); }
+      }
+    }
+    ROOM.lo = lo;
+    ROOM.hi = hi;
+  }
+
   // The planner outputs a lateral corridor [lo, hi] (absolute offsets from the
   // centreline). The driver follows the racing line clamped into that corridor.
   function plan(race, car, dt) {
@@ -247,38 +283,9 @@
         return;
       }
     }
-    // A car stopped or crawling on the road ahead: pick the side with more road and take it, at the
-    // distance a car needs to do that at this speed. Nothing else above may veto this: no run is
-    // needed to go round a parked car, and waiting behind it is how a whole field stops.
-    b.hazard = null;
-    {
-      const reach = v * v / 40 + 30;
-      let hz = null, hzd = 1e9;
-      // (P.crawlK: a car far under the speed the road allows there, a damaged one limping round, is
-      // a hazard too, and stays one while this car waits behind it: judged against the road, not
-      // against this car's own speed, which drops to the crawler's once it has caught it)
-      for (let k = 0; k < b.near.length; k++) {
-        const o = b.near[k], ds = b.nds[k];
-        if (!(ds > 0 && ds < reach && ds < hzd) || o.inPit) continue;
-        // (not off the grid, where every car is still slow against the road)
-        const crawl = P.crawlK > 0 && race.time - race.startTime > 8 && o.speed < P.crawlK * b.prof[o.loc.i] && ds < 80;
-        // (slow for the place it is in, that is. It used to be any car under 72 km/h, or 65 km/h slower than this one:
-        // every car ahead in a slow corner or already on its brakes, and the field swerved round cars driving normally,
-        // at Monaco's harbour chicane into the end of a wall)
-        const slow = hazard(b, o) || sinceStart > 8 && !(race.sc && race.sc.state !== 'none') && o.speed < 0.45 * b.prof[o.loc.i] && !(o.ax > 1.5)
-          && !(o.brain && o.brain.ahead && o.brain.gapAhead < 14 && !hazard(b, o.brain.ahead)); // (nor a car waiting in a queue)
-        if (crawl || slow && v > o.speed + 4) { hz = o; hzd = ds; }
-      }
-      if (hz) {
-        const E = edgeOf(tr), j = hz.loc.i, rR = E.R[j] - hz.loc.d, rL = hz.loc.d + E.L[j], sg = rR >= rL ? 1 : -1, room = Math.max(rR, rL);
-        if (room > 2.4) {
-          b.hazard = hz;
-          if (b.mode === 'tow' || b.mode === 'pass') { b.mode = 'race'; b.target = null; b.way = 0; }
-          const lat = hz.loc.d + sg * Math.min(room - 0.2, 3);
-          if (sg > 0) { lo = Math.max(lo, Math.min(lat, hi)); hi = Math.max(hi, lat); } else { hi = Math.min(hi, Math.max(lat, lo)); lo = Math.min(lo, lat); }
-        }
-      }
-    }
+    roundHazard(race, car, lo, hi, v, sinceStart);
+    lo = ROOM.lo;
+    hi = ROOM.hi;
     // keep a car's width plus margin to anyone alongside (P.sepLook: from that many seconds before
     // the cars overlap, at the speed they close; P.sepMeet: a car coming across from further off counts by where it is
     // that many seconds on; P.sepHard: that room is kept at once, not eased
