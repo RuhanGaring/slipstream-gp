@@ -6388,11 +6388,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       // a person: height and build vary, a spectator may be cheering with one arm or both raised,
       // most have hair, trousers are dark, denim or pale (a marshal: marshalFig)
       const hairs = ['#2a2018', '#3d2c1e', '#1a1a1a', '#6b5136', '#b39a72', '#4a4a48'], trs = ['#1d2230', '#2f3d55', '#3a3a3c', '#c9bfae', '#5a5048'];
+      // The spectators are the crowd's own people where its pictures are loaded (crowdImps); the same random draws either
+      // way, so everyone and everything placed after them stands where it stood
+      const fans = crowdImpOK() ? crowdImps() : null;
       const person = (x, z, k, shirt, hat) => {
         const y = yb(x, z), sn = Math.sin(k), cs = Math.cos(k), marshal = shirt === or, pr = rnd();
         const sc = 0.92 + rnd() * 0.14, wd = 0.9 + rnd() * 0.22;
         if (marshal) { people.add(marshalFig(Math.floor(pr * 2.5) % 2, Math.floor(pr * 997) % 12), mat(x, y, z, k, wd, sc, wd)); return; }
-        const trou = col(trs[Math.floor(rnd() * trs.length)]);
+        const trou = col(trs[Math.floor(rnd() * trs.length)]), hair = rnd() < 0.8 ? col(hairs[Math.floor(rnd() * hairs.length)]) : null;
+        // (k turns the drawn figure's shoulders; the crowd's people face a quarter turn from it, toward the road)
+        if (fans) { fans.put(crowdPick(pr), x, y, z, k + Math.PI / 2, sc, pr * 97 % 1 < 0.5, pr * 31 % 1); return; }
         for (const q of [-0.1, 0.1]) people.add(leg, mat(x + cs * q * wd, y + 0.42 * sc, z - sn * q * wd, k, wd, sc, 1), trou);
         people.add(body, mat(x, y + 1.08 * sc, z, k, wd, sc, 0.72), shirt);
         for (const q of [-0.25, 0.25]) {
@@ -6401,7 +6406,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
           people.add(limb, up ? mat(x + cs * q * wd, y + 1.62 * sc, z - sn * q * wd, k, 1, sc, 1, 0, q > 0 ? -2.7 : 2.7) : mat(x + cs * q * wd, y + 1.1 * sc, z - sn * q * wd, k, 1, sc, 1), shirt);
         }
         people.add(head, mat(x, y + 1.58 * sc, z, 0, 1, 1.1, 1), hat);
-        if (rnd() < 0.8) people.add(head, mat(x, y + 1.63 * sc, z, 0, 1.06, 0.62, 1.06), col(hairs[Math.floor(rnd() * hairs.length)]));
+        if (hair) people.add(head, mat(x, y + 1.63 * sc, z, 0, 1.06, 0.62, 1.06), hair);
       };
       // a service truck: box, cab with its windscreen, wheels
       const vehicle = (x, z, ry, L, c, box = true) => {
@@ -6491,6 +6496,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       }
       if (paint.parts.length) add((yield* geoOf(paint)), M.vcol, { cast: true, far: 520 });
       if (people.parts.length) add((yield* geoOf(people)), M.vcol, { cast: true, far: 190 });
+      if (fans) fans.flush(add, 240);
       if (steel.parts.length) add((yield* geoOf(steel)), M.steel, { cast: true });
       if (glassB.parts.length) add((yield* geoOf(glassB)), M.carGlass || (M.carGlass = std({ color: '#14191e', roughness: 0.12, metalness: 0.2 })), { cast: false });
       if (discs.parts.length) add((yield* geoOf(discs)), M.noEntry || (M.noEntry = F1.R3S.unlit(new THREE.MeshBasicMaterial({ map: noEntryTex(), side: THREE.DoubleSide }))), { cast: false, far: 200 });
@@ -9946,7 +9952,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // into the world by the quad's own frame. Coverage is scaled up by the mip level read (a quarter a
   // level) before the 0.5 cut, so the far rows keep their people instead of thinning out (the scene's
   // alpha carries the sun share for the AO pass, so alpha to coverage is not used). Without the pages,
-  // or on the lite presets, the drawn figures stay (window.__boxFans = true forces them, A/B tests).
+  // the drawn figures stay (window.__boxFans = true forces them, A/B tests).
   // CROWD_FIG: per figure [page, row, first column, seated, top m, half width m, pick weight, right hand x, y, z
   // (figure frame: x its right, y up, z the way it faces)]
   const CROWD_FIG = [[0,0,0,0,1.70,0.27,1.00,-0.23,0.82,0.01],[0,0,8,0,1.86,0.29,1.00,-0.25,0.90,0.01],[0,1,0,0,1.35,0.21,0.35,-0.18,0.64,0.01],[0,1,8,0,1.68,0.27,1.00,-0.22,0.81,0.01],[0,2,0,0,1.78,0.30,1.00,-0.16,0.89,0.05],[0,2,8,0,1.85,0.30,1.00,-0.16,0.92,0.05],[0,3,0,0,1.62,0.27,1.00,0.15,1.15,0.17],[0,3,8,0,1.85,0.29,0.50,0.17,1.31,0.20],[0,4,0,0,1.84,0.29,0.50,-0.16,0.92,0.05],[0,4,8,0,1.78,0.28,1.00,-0.16,0.89,0.05],[0,5,0,0,1.84,0.45,0.80,-0.16,1.00,-0.02],[0,5,8,0,1.50,0.34,0.35,-0.03,1.26,0.31],[0,6,0,0,1.75,0.41,0.50,-0.03,1.49,0.36],[0,6,8,0,2.06,0.45,0.40,-0.09,1.93,0.41],[0,7,0,0,2.00,0.37,0.30,-0.33,1.95,0.03],[0,7,8,0,1.82,0.36,0.35,-0.24,1.78,0.06],[1,0,0,0,1.94,0.49,0.15,-0.45,1.89,0.04],[1,0,8,0,1.84,0.33,0.15,-0.28,1.79,0.08],[1,1,0,0,1.95,0.35,0.15,-0.29,1.90,0.08],[1,1,8,0,2.24,0.76,0.25,-0.03,1.41,0.23],[1,2,0,1,1.41,0.67,0.50,-0.16,0.61,0.53],[1,2,8,1,1.36,0.64,0.50,-0.16,0.59,0.51],[1,3,0,1,1.33,0.63,1.00,-0.15,0.57,0.50],[1,3,8,1,1.23,0.58,0.50,-0.03,0.56,0.36],[1,4,0,1,1.28,0.60,0.50,-0.03,0.58,0.38],[1,4,8,1,1.35,0.64,0.50,-0.03,0.62,0.40],[1,5,0,1,1.35,0.63,0.50,0.16,0.84,0.23],[1,5,8,1,1.27,0.60,1.00,0.15,0.79,0.22],[1,6,0,1,1.36,0.64,0.60,-0.03,1.10,0.42],[1,6,8,1,1.38,0.64,0.60,-0.03,1.10,0.42],[1,7,0,1,1.67,0.64,0.25,-0.34,1.62,0.08],[1,7,8,1,1.54,0.63,0.30,-0.25,1.49,0.11],[2,0,0,0,1.55,0.24,1.00,-0.21,0.75,0.01],[2,0,8,0,1.90,0.30,1.00,-0.17,0.95,0.05],[2,1,0,0,1.81,0.31,1.00,0.17,1.28,0.19],[2,1,8,0,1.78,0.29,1.00,-0.16,0.89,0.05],[2,2,0,0,1.84,0.45,0.40,-0.16,1.00,-0.02],[2,2,8,0,1.54,0.36,1.00,-0.03,1.31,0.32],[2,3,0,0,1.63,0.38,1.00,-0.03,1.39,0.34],[2,3,8,0,1.86,0.29,1.00,-0.25,0.90,0.01],[2,4,0,0,1.77,0.35,0.35,-0.23,1.73,0.06],[2,4,8,0,1.73,0.29,1.00,-0.15,0.86,0.05],[2,5,0,1,1.37,0.64,1.00,-0.16,0.59,0.51],[2,5,8,1,1.39,0.65,1.00,-0.03,0.63,0.41],[2,6,0,1,1.30,0.61,1.00,0.16,0.81,0.22],[2,6,8,1,1.30,0.61,0.60,-0.03,1.04,0.40],[2,7,0,1,1.34,0.63,1.00,-0.15,0.58,0.50],[2,7,8,1,1.31,0.61,1.00,-0.03,0.59,0.39]];
