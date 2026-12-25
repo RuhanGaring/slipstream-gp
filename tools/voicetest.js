@@ -53,5 +53,16 @@ for (const sr of [44100, 48000, 96000]) {
     console.log((ok ? 'ok   ' : 'FAIL ') + what + ' at ' + sr + ' Hz: largest difference ' + most + ', loudest sample ' + loud.toFixed(3));
   }
 }
-console.log(bad ? bad + ' failed' : 'all the same');
+// a voice nobody hears computes nothing, and comes back without a click, in the car's present gear
+{
+  const sr = 48000, Voice = voiceClass(sr), v = new Voice({ processorOptions: { cheap: 1, view: 1, rpm: 11000, thr: 1, gear: 7, speed: 80 } }), D = [];
+  v.seed = 12345;
+  const run = (sec, m) => { if (m) v.port.onmessage({ data: m }); const n0 = D.length; for (let k = 0; k < sec * sr / 128; k++) { const o = new Float32Array(128); v.process([], [[o]]); D.push(...o); } return n0; };
+  const step = (a, b) => { let m = 0; for (let i = Math.max(1, a); i < b; i++) m = Math.max(m, Math.abs(D[i] - D[i - 1])); return m; };
+  run(3); const r0 = run(2, { rest: 1 }), w0 = run(3, { rest: 0, rpm: 9500, thr: 0.6, gear: 4, shift: 5, shiftDir: -1 }), usual = Math.max(step(sr, r0), step(w0 + sr, D.length));
+  const silent = D.slice(r0, w0).every(x => x === 0), wake = step(w0, w0 + sr / 10), back = Math.max(...D.slice(w0 + sr / 10, w0 + sr / 5)), ok = silent && wake <= usual && back > 0.05;
+  if (!ok) bad++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + 'a resting voice is silent, and wakes with a largest step of ' + wake.toFixed(3) + ' (usual ' + usual.toFixed(3) + ')');
+}
+console.log(bad ? bad + ' failed' : 'all good');
 process.exit(bad ? 1 : 0);

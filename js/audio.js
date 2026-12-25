@@ -62,7 +62,7 @@
         const cv = ctx.createConvolver(), g = ctx.createGain();
         cv.buffer = ir[k]; g.gain.value = k === 'open' ? 1 : 0;
         A.verbIn.connect(cv); cv.connect(g); g.connect(A.sfx);
-        A.space[k] = g;
+        g.echo = cv; A.space[k] = g; // (echo: what restUnheard takes off while this room is not heard)
       }
     } else { A.verbIn.connect(A.verb); A.verb.connect(A.sfx); }
     // A very small, dark space for the engines: about a third of a second of decorrelated,
@@ -137,6 +137,28 @@
     param.setTargetAtTime(v, t, tc);
   }
   const at = (param, v, tc) => tgt(param, v, A.ctx.currentTime, tc || 0.04);
+  // What nobody can hear is not computed. The browser works out every sound that leads to the
+  // speakers, at volume 0 as at full volume, all of it on one thread, and a race's nine engines alone
+  // could fill that thread. So a part whose volume has been at nothing long enough to have faded out
+  // is taken off the graph (cut), and put back (join) before its volume rises again.
+  function rest(o, heard, t, wait, cut, join) {
+    if (heard) { o.quietAt = null; if (o.resting) { o.resting = false; join(o); } return; }
+    if (o.resting) return;
+    if (o.quietAt == null) o.quietAt = t; else if (t - o.quietAt > wait) { o.resting = true; cut(o); }
+  }
+  const aim = param => { const o = LAST.get(param); return o ? o[0] : 0; }; // (where tgt last sent it)
+  const cutVoice = v => { if (v.node.port) v.node.port.postMessage({ rest: 1 }); v.node.disconnect(); };
+  const joinVoice = v => { v.node.connect(v.shelf); if (v.node.port) v.node.port.postMessage({ rest: 0 }); };
+  const cutLoop = l => l.end.disconnect(l.g), joinLoop = l => l.end.connect(l.g);
+  // (called at the end of every updateRace, when all the volumes have been set)
+  function restUnheard(t) {
+    rest(R.engine, aim(R.engine.out.gain) > 1e-5, t, 1.5, cutVoice, joinVoice);
+    for (const e of R.others) rest(e, aim(e.out.gain) > 1e-5, t, 1.5, cutVoice, joinVoice);
+    for (const k in R.loops) { const l = R.loops[k]; rest(l, aim(l.g.gain) > 1e-5 || k === 'hum' && R.wheelLfo && aim(R.wheelLfo.dep.gain) > 1e-5, t, 1.5, cutLoop, joinLoop); }
+    // (the rooms' echoes: each fades over a quarter of a second, and rings on by itself after its last sound)
+    if (A.space) for (const k in A.space) { const r = A.space[k]; rest(r, k === 'open' && !LAST.has(r.gain) || aim(r.gain) > 1e-5, t, 3.5, cutRoom, joinRoom); }
+  }
+  const cutRoom = r => A.verbIn.disconnect(r.echo), joinRoom = r => A.verbIn.connect(r.echo);
 
   // ---------- engine voices ----------
   function makeVoice(cheap, dest, recorded) {
@@ -409,7 +431,7 @@
     for (const [type, f, q] of chain.f) { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q || 0.7; n.connect(b); n = b; fs.push(b); }
     n.connect(g); g.connect(chain.world ? A.sfx : R.carBus || A.sfx); if (chain.verb) { const vg = ctx.createGain(); vg.gain.value = chain.verb; g.connect(vg); vg.connect(A.verbIn); }
     s.start();
-    return { s, g, f: fs };
+    return { s, g, f: fs, end: n };
   }
 
   function startRace() {
@@ -512,7 +534,7 @@
       tgt(R.engine.out.gain, 0, t, 0.05);
       R.others.forEach(e => tgt(e.out.gain, 0, t, 0.05));
       for (const k in L) tgt(L[k].g.gain, 0, t, 0.05);
-      if (R.wheelLfo) at(R.wheelLfo.dep.gain, 0, 0.05);
+      if (R.wheelLfo) at(R.wheelLfo.dep.gain, 0, 0.05); restUnheard(t);
       return;
     }
     const mode = cam && cam.mode || 'chase', onboard = mode === 'cockpit' || mode === 'helmet' || mode === 'tcam';
@@ -702,7 +724,7 @@
       at(e.lp.frequency, Math.max(900, 15000 / (1 + n.d / 25) * (fwd < 0 ? 0.7 : 1)), 0.08);
       if (e.pan) at(e.pan.pan, U.clamp(lat * 0.9, -1, 1), 0.06);
       at(e.airSend.gain, (onboard ? 0.3 : 0.7) * airK * Math.min(2.5, 1 + n.d / 40), 0.2);
-    });
+    }); restUnheard(t);
   }
 
   // ---------- menu music: slow generative synth pad ----------
