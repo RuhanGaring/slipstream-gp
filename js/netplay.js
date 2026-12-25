@@ -231,7 +231,7 @@
       const [t, d] = o.cars[c.id], n = (c.gridPos || 0) - k - 1; S.rows.push({ key: man(c) ? q.cars[c.id] : '', r: [man(c) ? clean(o.names[c.id], 16) : driver(t, d), t, d, man(c) ? 1 : 0, U.clamp(c.gridPos | 0, 0, 20), home(ses, c) ? sec(sec0(c)) : 0, race.byLap ? 0 : U.clamp(W.lapTimes.length - c.lapTimes.length, 0, 999), home(ses, c) ? 0 : 1, points(ses, c, k), sec(c.bestLap)] });
       if (!race.byLap && home(ses, c) && n > S.gain[1]) S.gain = [k, n];
     });
-    const people = res.filter(c => home(ses, c) && man(c) && ses.players.has(o.who[c.id])); if (people.length > 1) for (const c of people) { const t = q.tally[c.id] || { imp: 0, rec: 0 }, n = t.imp + t.rec; if (S.clean[0] < 0 || n < S.clean[1]) S.clean = [res.indexOf(c), n]; }
+    const people = res.filter(c => home(ses, c) && man(c) && ses.players.has(o.who[c.id])); if (people.length > 1) for (const c of people) { if (c.penalty > 0) continue; const t = q.tally[c.id] || { imp: 0, rec: 0 }, n = t.imp + t.rec; if (S.clean[0] < 0 || n < S.clean[1]) S.clean = [res.indexOf(c), n]; }
     return S;
   }
   function after(ses) { const S = of(ses).last, L = ses.list(); return S ? Object.assign({}, S, { rows: S.rows.map(x => { const p = x.key && L.find(p => p.key === x.key); return [p ? p.id : -1, ...x.r]; }) }) : null; }
