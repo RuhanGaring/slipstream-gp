@@ -762,7 +762,7 @@
       menu.className = 'words row'; $$(menu, '.mi').forEach(e => { e.className = 'word'; e.innerHTML = `<span data-label>${esc(e.textContent)}</span>`; });
       wrap.remove(); inf.remove(); el.appendChild(band);
       if (!phone()) scr.nav = 'h';
-      el.appendChild(footer([[LR, 'select'], ['ENTER', 'confirm'], ['ESC', 'resume']]));
+      el.appendChild(footer([[LR, 'select'], ['ENTER', 'confirm'], ['ESC', scr.backWord.toLowerCase()]]));
     },
     ttend(scr, c) {
       const el = scr.el, st = $(el, '.pf-stats'), k = F1.Data.TEAMS.indexOf(c.opts.race.player.team);

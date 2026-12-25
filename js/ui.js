@@ -2399,7 +2399,9 @@
     const wrap = h('div', 'menu-wrap stage');
     wrap.innerHTML = `<div class="crumbs">${esc(o.race.track.name.toUpperCase())}</div><div class="h1">${o.race.net ? 'RACE MENU' : 'PAUSED'}</div>`;
     const menu = h('div', 'menu');
-    const entries = o.race.net ? F1.NetUI.pauseMenu(sure) : [['RESUME', () => F1.Game.resume()], ...(F1.Game.canReplay() ? [['REPLAY', () => F1.Game.watchReplay(() => F1.Game.backToPause())], ['SAVE RACE DATA', e => { labelOf(e).textContent = F1.Replay.saveRace(F1.Game.race, { difficulty: F1.Game.raceDefaults.difficulty }) ? 'SAVED TO DOWNLOADS' : 'NOTHING TO SAVE'; }]] : []), ['RESTART', sure(() => F1.Game.restart())], ['SETTINGS', () => go('settings', { back: 'pause' })], ['CONTROLS', () => go('controls', { back: 'pause' })], ...(o.race.quali != null || o.race.practice ? [['END SESSION', () => F1.Game.endQuali()], [F1.Game.flow.kind === 'champ' ? 'QUIT TO MENU' : 'QUIT WEEKEND', sure(() => F1.Game.quitToMenu())]] : [[o.race.mode === 'tt' ? 'END SESSION' : F1.Game.flow.kind === 'spectate' ? 'STOP WATCHING' : 'QUIT TO MENU', o.race.mode === 'tt' ? () => go('ttend', { race: o.race }) : F1.Game.flow.kind === 'spectate' ? () => F1.Game.quitToMenu() : sure(() => F1.Game.quitToMenu())]])];
+    // (opened from a wreck's screen, S.ttend, there is no driving on, and back is that screen)
+    const wrecked = F1.Game.wrecked, onward = wrecked ? [] : [['RESUME', () => F1.Game.resume()]];
+    const entries = o.race.net ? F1.NetUI.pauseMenu(sure) : [...onward, ...(F1.Game.canReplay() ? [['REPLAY', () => F1.Game.watchReplay(() => F1.Game.backToPause())], ['SAVE RACE DATA', e => { labelOf(e).textContent = F1.Replay.saveRace(F1.Game.race, { difficulty: F1.Game.raceDefaults.difficulty }) ? 'SAVED TO DOWNLOADS' : 'NOTHING TO SAVE'; }]] : []), ['RESTART', sure(() => F1.Game.restart())], ['SETTINGS', () => go('settings', { back: 'pause' })], ['CONTROLS', () => go('controls', { back: 'pause' })], ...(o.race.quali != null || o.race.practice ? [['END SESSION', () => F1.Game.endQuali()], [F1.Game.flow.kind === 'champ' ? 'QUIT TO MENU' : 'QUIT WEEKEND', sure(() => F1.Game.quitToMenu())]] : [[o.race.mode === 'tt' ? 'END SESSION' : F1.Game.flow.kind === 'spectate' ? 'STOP WATCHING' : 'QUIT TO MENU', o.race.mode === 'tt' ? () => go('ttend', { race: o.race }) : F1.Game.flow.kind === 'spectate' ? () => F1.Game.quitToMenu() : sure(() => F1.Game.quitToMenu())]])];
     const items = entries.map(([t, fn]) => { const e = h('div', 'mi', t); menu.appendChild(e); return { el: e, activate: () => fn(e) }; });
     wrap.appendChild(menu);
     el.appendChild(wrap);
@@ -2416,28 +2418,38 @@
       <div class="sm-r"><span>Last lap</span><b>${U.fmtTime(p.lastLap)}</b></div>
       ${o.race.sim ? `<div class="sm-r"><span>Tyres</span><b>${p.compound.name}  ${Math.round(Math.max(...p.wheels.map(w => w.wear)) * 100)}%</b></div><div class="sm-r"><span>Penalties</span><b>${p.penalty ? '+' + p.penalty + 's' : 'None'}</b></div>` : ''}`;
     el.appendChild(info);
-    return { el, items, back: () => F1.Game.resume() };
+    return { el, items, back: () => F1.Game.resume(), backWord: wrecked ? 'Back' : 'Resume' };
   };
 
-  // the end of a time trial: how the session went, and go again
+  // The end of a time trial: how the session went, and go again. After a wreck (js/game.js wreckEnd) by a restart, the
+  // first and in focus, or from before it.
   S.ttend = o => {
     const el = h('div');
     const wrap = h('div', 'menu-wrap stage');
     const race = o.race, p = race.player, tr = race.track, valid = p.lapTimes.filter(l => l.valid), secs = p.bestSecs || [];
     const ideal = secs.every(s => isFinite(s)) ? secs[0] + secs[1] + secs[2] : null;
     const pb = F1.Game.bestLap(tr.id, race.handling);
+    const wrecked = F1.Game.wrecked, unwreck = wrecked && F1.Game.canUnwreck();
     const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
-    wrap.innerHTML = `<div class="crumbs">${esc(tr.name.toUpperCase())}</div><div class="h1">SESSION COMPLETE</div>`;
+    const title = wrecked ? 'RETIRED' : 'SESSION COMPLETE';
+    wrap.innerHTML = `<div class="crumbs">${esc(tr.name.toUpperCase())}</div><div class="h1">${title}</div>`;
     wrap.appendChild(h('div', 'pf-stats tt', stat(p.lapTimes.length, 'Laps') + stat(valid.length, 'Clean laps') + stat(U.fmtTime(p.bestLap), 'Best today') + stat(ideal ? U.fmtTime(ideal) : '--:--.---', 'Ideal lap') + stat(pb ? U.fmtTime(pb) : '--:--.---', 'All-time best')));
     if (ideal && p.bestLap && p.bestLap - ideal > 0.05) wrap.appendChild(h('div', 'debrief', `<div class="db-tip">Your best sectors joined up are ${(p.bestLap - ideal).toFixed(3)} s quicker than your best lap. There is more in it.</div>`));
     const acts = h('div', 'res-actions'), items = [];
     const mk = (t, fn) => { const b = h('div', 'btn', `<span>${t}</span><span class="arrow">&#8594;</span>`); acts.appendChild(b); items.push({ el: b, activate: fn }); };
-    mk('KEEP DRIVING', () => F1.Game.resume());
+    if (!wrecked) mk('KEEP DRIVING', () => F1.Game.resume());
     mk('RESTART', () => F1.Game.restart());
+    if (unwreck) mk('FLASHBACK', () => F1.Game.unwreck());
     mk('MAIN MENU', () => F1.Game.quitToMenu());
     wrap.appendChild(acts);
     el.appendChild(wrap);
-    return { el, items, nav: 'h', back: () => F1.Game.showPause() };
+    // (the flashback's own key and button do here what they do on the road)
+    const onKey = code => {
+      if (!unwreck || code !== 'Backspace') return false;
+      F1.Game.unwreck();
+      return true;
+    };
+    return { el, items, nav: 'h', onKey, pad: { PadView: 'Backspace' }, back: () => F1.Game.showPause() };
   };
 
   S.results = o => {

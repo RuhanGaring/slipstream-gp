@@ -1145,7 +1145,7 @@
   const drop = scr => ['.wk-body', '.menu-wrap', '.stage:not(.keep)'].forEach(s => { const e = q(scr.el, ':scope > ' + s); if (e) e.remove(); });
   const listed = u => (u ? `<ul class="say-l">${qa(u, 'li').map(x => `<li>${x.innerHTML}</li>`).join('')}</ul>` : '');
   // actions of a finished screen, as tiles
-  const ACT = [[/^(race again|restart|watch another)/i, 'restart', 'go'], [/^(continue|next round|keep driving|resume|contract offers|start|go to|next)/i, 'quick', 'go'], [/replay/i, 'replay'], [/save race/i, 'save'], [/^(main menu|quit|save and quit|stop|end)/i, 'quit'], [/settings/i, 'settings2'], [/controls/i, 'controls']];
+  const ACT = [[/^(race again|restart|watch another)/i, 'restart', 'go'], [/^(continue|next round|keep driving|resume|contract offers|start|go to|next)/i, 'quick', 'go'], [/replay|flashback/i, 'replay'], [/save race/i, 'save'], [/^(main menu|quit|save and quit|stop|end)/i, 'quit'], [/settings/i, 'settings2'], [/controls/i, 'controls']];
   function actions(scr, L) {
     const s = h('div', 'strip'); let gone = false;
     (L || scr.items).forEach(it => { const t = it.el.textContent.trim(), a = ACT.find(x => x[0].test(t)) || [0, 'quick']; const first = !gone && a[2]; if (first) gone = true; toTile(it.el, a[1] === 'settings2' ? ic('aids') : ic(a[1]), first ? 'go' : ''); s.appendChild(it.el); });
@@ -1271,11 +1271,11 @@
     const info = q(scr.el, '.pause-info'), t = q(info, '.sm-t').textContent; const F = infoFacts(info), where = q(scr.el, '.crumbs').textContent;
     info.remove(); const its = scr.items; its.forEach(i => { i.el.innerHTML = `<span>${esc(i.el.textContent)}</span>`; }); drop(scr);
     say(scr.el, { title: 'Paused', text: /^WATCHING/.test(t) ? 'Watching ' + esc(nice(t.slice(8).trim())) : esc(place(where)), facts: F }); actions(scr); scr.el.classList.add('over');
-    if (!q(scr.el, '.foot')) scr.el.appendChild(h('div', 'foot')); prompts(scr, [['LR', 'Select'], ['ENTER', 'Confirm'], ['ESC', 'Resume']]);
+    if (!q(scr.el, '.foot')) scr.el.appendChild(h('div', 'foot')); prompts(scr, [['LR', 'Select'], ['ENTER', 'Confirm'], ['ESC', scr.backWord]]);
   }
   function ttendScreen(scr) {
-    const F = qa(scr.el, '.pf-stats > div').map(d => [q(d, 'b').textContent, '', q(d, 'span').textContent]), tip = q(scr.el, '.db-tip'), where = q(scr.el, '.crumbs').textContent; drop(scr);
-    const best = F.find(f => /today/i.test(f[2])); say(scr.el, { title: 'Session complete', text: esc(place(where)), facts: F.map(f => (f === best && /\d/.test(f[0]) ? [f[0], '', f[2], 'go'] : f)), more: tip ? `<p class="tip">${tip.innerHTML}</p>` : '' });
+    const F = qa(scr.el, '.pf-stats > div').map(d => [q(d, 'b').textContent, '', q(d, 'span').textContent]), tip = q(scr.el, '.db-tip'), where = q(scr.el, '.crumbs').textContent, title = nice(q(scr.el, '.h1').textContent); drop(scr);
+    const best = F.find(f => /today/i.test(f[2])); say(scr.el, { title, text: esc(place(where)), facts: F.map(f => (f === best && /\d/.test(f[0]) ? [f[0], '', f[2], 'go'] : f)), more: tip ? `<p class="tip">${tip.innerHTML}</p>` : '' });
     actions(scr); scr.el.classList.add('over'); if (!q(scr.el, '.foot')) scr.el.appendChild(h('div', 'foot')); prompts(scr, [['LR', 'Select'], ['ENTER', 'Confirm'], ['ESC', 'Back']]);
   }
   function table(scr) {
