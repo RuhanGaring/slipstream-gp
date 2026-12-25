@@ -11,12 +11,11 @@
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
   // ---------- the game's words ----------
-  const plain = s => { const e = h('i'); e.innerHTML = s; return e.textContent; };
   // the game writes its race messages like a display: 'A > B  /  C' is read here as a sentence
   // (a driver's three letters stay capitals)
   const codes = () => { let c = codes.c; if (!c) { c = codes.c = new Set(); for (const t of F1.Data.TEAMS) for (const d of t.drivers) c.add(d[2]); } return c; };
-  const tidy = s => (plain(s).match(/\b[A-Z]{3}\b/g) || []).filter(x => codes().has(x)).reduce((r, x) => r.replace(new RegExp('\\b' + x + '\\b', 'i'), x), nice(s)).replace(/\s+>\s+/g, ', then ').replace(/\s+\/\s+(?!\d)/g, ', ');
-  const nice = s => { s = plain(s); return s === s.toUpperCase() ? (s.charAt(0) + s.slice(1).toLowerCase()).replace(/\bq([1-3])\b/g, 'Q$1').replace(/\b[aA]i\b/g, 'AI').replace(/\bgrand prix\b/i, 'Grand Prix') : s; };
+  const tidy = s => (s.match(/\b[A-Z]{3}\b/g) || []).filter(x => codes().has(x)).reduce((r, x) => r.replace(new RegExp('\\b' + x + '\\b', 'i'), x), nice(s)).replace(/\s+>\s+/g, ', then ').replace(/\s+\/\s+(?!\d)/g, ', ');
+  const nice = s => { s = String(s); return s === s.toUpperCase() ? (s.charAt(0) + s.slice(1).toLowerCase()).replace(/\bq([1-3])\b/g, 'Q$1').replace(/\b[aA]i\b/g, 'AI').replace(/\bgrand prix\b/i, 'Grand Prix') : s; };
   // the car's parts by name, as the damage list has them short
   const PART = [[/^SUSP (F|R)(L|R)/, (m, a, b) => `Suspension ${a === 'F' ? 'front' : 'rear'} ${b === 'L' ? 'left' : 'right'}`], [/^(FRONT WING|SIDEPOD) (L|R)\b/, (m, a, b) => `${b === 'L' ? 'Left' : 'Right'} ${a.toLowerCase()}`]];
   const part = s => { for (const [r, f] of PART) if (r.test(s)) return s.replace(r, f).replace(' LOST', ' lost'); return nice(s); };
@@ -190,7 +189,7 @@
     },
     message(o) {
       if (/^SAFETY CAR DEPLOYED/i.test(o.text)) return; // (the flag at the top already says it, for as long as it lasts)
-      const d = h('div', o.kind, `<b>${o.own(tidy(o.text))}</b>${o.sub ? `<span>${o.own(tidy(o.sub))}</span>` : ''}`), m = N.e.msgs;
+      const d = h('div', o.kind, `<b>${SK.esc(o.own(tidy(o.text)))}</b>${o.sub ? `<span>${SK.esc(o.own(tidy(o.sub)))}</span>` : ''}`), m = N.e.msgs;
       m.appendChild(d); while (m.children.length > 3) m.firstChild.remove();
       later(() => { d.classList.add('out'); later(() => d.remove(), 160); }, o.dur * 1000);
     },

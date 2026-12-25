@@ -31,4 +31,33 @@ const ok = (what, good, more) => { if (!good) { bad++; console.log(`FAIL ${what}
   }
   ok('Neon shows a circuit\u2019s name as text: title, tile, caption', !Object.keys(T).length, JSON.stringify(T));
 }
-console.log(bad ? bad + ' FAILED' : 'ok   all'); process.exitCode = bad ? 1 : 0;
+// The admin site lists what strangers have written: all of it goes through h(), which makes text of it, and nothing on the
+// page can write markup (its server forbids foreign scripts besides, tools/mp-server/src/mod.js)
+{
+  const src = fs.readFileSync(path.join(__dirname, 'mp-server/admin/app.client.js'), 'utf8').replace(/\r\n/g, '\n'), w = src.replace(/^\s*\/\/.*$/gm, '').match(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|srcdoc|createContextualFragment|DOMParser|\beval\(|new Function|javascript:/g);
+  ok('the admin site has no writer of markup', !w, w && w.join(', '));
+  const a = src.indexOf('  const put = '), b = src.indexOf('\n  }', src.indexOf('  function h(')) + 4; class Node { constructor() { this.kids = []; this.at = {}; } append(...k) { this.kids.push(...k); } setAttribute(k, v) { this.at[k] = v; } addEventListener() {} }
+  const h = new Function('Node', 'document', src.slice(a, b) + '; return h;')(Node, { createElement: () => new Node() }), e = h('div.s', { title: NAMES[0] }, NAMES[0], [NAMES[2], h('b', NAMES[1])]);
+  ok('the admin site shows a report\u2019s texts as texts', e.kids[0] === NAMES[0] && e.kids[1] === NAMES[2] && e.kids[2].kids[0] === NAMES[1] && [e.at.title, e.title].includes(NAMES[0]));
+  ok('the admin site may run no foreign script', /script-src 'self'/.test(fs.readFileSync(path.join(__dirname, 'mp-server/src/mod.js'), 'utf8')));
+}
+// the names of players, rooms and circuits are cleaned where they are received as well: letters, digits, space and . _ - and the apostrophe
+{
+  const src = read('netsim.js'), i = src.indexOf('  function cleanName('), clean = new Function(src.slice(i, src.indexOf('\n', i)) + '; return cleanName;')(), all = [...Array(0x3000).keys()].map(c => String.fromCharCode(c)), left = all.filter(c => clean('a' + c + 'a', 40).length > 2 && !/[\p{L}\p{N} ._\u2019-]/u.test(clean('a' + c + 'a', 40)[1]));
+  ok('a received name keeps no sign of markup', !left.length && NAMES.every(n => !/[<>&"'=()]/.test(clean(n, 40))), left.join(' '));
+}
+// An imported track (js/accore.js, js/acimport.js): the texts of its card, the names of its folders and of the files in its archive.
+// They reach the menus as they are (the page of its layouts and the error page write them as texts, tools/esctest.py), the circuit's own entry is cleaned
+async function mods() {
+  globalThis.self = globalThis; vm.runInThisContext(read('accore.js')); const AC = globalThis.F1AC, E = new TextEncoder(), B = NAMES[0], card = JSON.stringify({ name: 'Track ' + B, country: 'Land ' + B, city: B, author: B, tags: [B] });
+  const file = (path, t) => { const f = new Blob([E.encode(t || 'x')]); return { path, file: f }; }, dir = 'content/tracks/' + B, L = await AC.findTracks(AC.folderFiles([file(dir + '/a.kn5'), file(dir + '/' + B + '/ai/fast_lane.ai'), file(dir + '/ai/fast_lane.ai'), file(dir + '/ui/ui_track.json', card)]));
+  const lays = L[0].layouts, src = read('acimport.js'), i = src.indexOf('  const FLAG = {'), defOf = new Function(src.slice(i, src.indexOf('\n  }', src.indexOf('  function defOf(')) + 4) + '; return defOf;')();
+  const D = lays.map(l => defOf('ac-x', l, { info: { walls: 0, width: [0, 12, 0] } })), dirty = D.flatMap(d => Object.values(d)).filter(v => typeof v === 'string' && /[<>&"]/.test(v));
+  ok('a track\u2019s card and folders are read with their signs, and its entry in the list has none', lays.length === 2 && lays.some(l => l.name === 'Track ' + B) && lays.some(l => l.name.includes(B)) && !dirty.length, JSON.stringify([lays.map(l => l.name), dirty]));
+  // (an archive whose list names a file that is not where it says)
+  const n = E.encode(B), z = new Uint8Array(100 + 46 + n.length + 22), v = new DataView(z.buffer), c = 100; v.setUint32(c, 0x02014b50, true); v.setUint32(c + 20, 4, true); v.setUint32(c + 24, 4, true); v.setUint16(c + 28, n.length, true); z.set(n, c + 46);
+  const e = c + 46 + n.length; v.setUint32(e, 0x06054b50, true); v.setUint16(e + 8, 1, true); v.setUint16(e + 10, 1, true); v.setUint32(e + 12, 46 + n.length, true); v.setUint32(e + 16, c, true);
+  let said = ''; try { await (await AC.zipFiles(new Blob([z])))[0].open(); } catch (x) { said = x.message; } ok('a damaged archive names its file in the error', said.includes(B), said);
+  const ui = read('ui.js'), k = ui.indexOf('acImport'), err = [...ui.matchAll(/^.*(?:\.message|gone).*$/gm)].map(m => m[0]).filter(l => /innerHTML[^;]*(?:\.message|\bgone\b)/.test(l)); ok('no error of the importer is written as markup', k > 0 && !err.length, err.join('\n'));
+}
+mods().catch(e => ok('the importer reads the test track', false, e.stack)).then(() => { console.log(bad ? bad + ' FAILED' : 'ok   all'); process.exitCode = bad ? 1 : 0; });
