@@ -14,6 +14,17 @@
   const { SEP, LN, laneNew, laneCar, laneSet, pulledOut, weigh } = F1.AIWays;
   const { pitSoon } = F1.AIPit;
 
+  // How far across the road the line goes over the next 60 m, for every place of the circuit.
+  function reachOfLine(race, LL) {
+    const tr = race.track;
+    LL.cLo = new Float64Array(tr.N); LL.cHi = new Float64Array(tr.N);
+    for (let p = 0, n = Math.round(60 / tr.ds); p < tr.N; p++) {
+      let a = 1e9, z = -1e9;
+      for (let q = 0; q <= n; q += 2) { const j = (p + q) % tr.N, o = LL.clamp(j, tr.line.off[j]); if (o > z) z = o; if (o < a) a = o; }
+      LL.cLo[p] = a; LL.cHi[p] = z;
+    }
+  }
+
   // The planner outputs a lateral corridor [lo, hi] (absolute offsets from the
   // centreline). The driver follows the racing line clamped into that corridor.
   function plan(race, car, dt) {
@@ -28,12 +39,7 @@
     // every car did this scan every step, and the look-ahead's rollouts ten thousand times more)
     const LL = edgeOf(tr);
     if (!LL.cLo) {
-      LL.cLo = new Float64Array(tr.N); LL.cHi = new Float64Array(tr.N);
-      for (let p = 0, n = Math.round(60 / tr.ds); p < tr.N; p++) {
-        let a = 1e9, z = -1e9;
-        for (let q = 0; q <= n; q += 2) { const j = (p + q) % tr.N, o = LL.clamp(j, tr.line.off[j]); if (o > z) z = o; if (o < a) a = o; }
-        LL.cLo[p] = a; LL.cHi[p] = z;
-      }
+      reachOfLine(race, LL);
     }
     let lo = Math.min(-limL, LL.cLo[i]), hi = Math.max(limR, LL.cHi[i]);
     if (tr.lineRoom) { lo = Math.max(lo, lineOff - tr.lineRoom[0][i]); hi = Math.min(hi, lineOff + tr.lineRoom[1][i]); }
