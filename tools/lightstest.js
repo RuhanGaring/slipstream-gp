@@ -97,9 +97,9 @@ function computers(c, Nets) {
   const read = A => [...new Set(A.screen.messages.filter(m => /LIGHTS/.test(m.text)).map(m => m.text.split(', ').pop()))].join(' and ');
   const due = c.leaves ? null : c.to > 5.5 ? [host, guest].map((A, i) => (c.cost[i] === quick ? THEIRS : MINE)) : ['', ''];
   const said = !due || (read(host) === due[0] && read(guest) === due[1]);
-  check(word >= c.from && word <= c.to && said, `${c.what}: the host gives the word ${word == null
-    ? 'NEVER'
-    : word.toFixed(2) + ' s'} after the race's time began (${c.from} to ${c.to}), the host reads "${read(host)}", the guest "${read(guest)}"`);
+  const given = word == null ? 'NEVER' : word.toFixed(2) + ' s';
+  check(word >= c.from && word <= c.to && said, `${c.what}: the host gives the word ${given} after the race's time began `
+    + `(${c.from} to ${c.to}), the host reads "${read(host)}", the guest "${read(guest)}"`);
 }
 
 WORDS.forEach(word);
