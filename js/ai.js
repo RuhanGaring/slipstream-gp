@@ -292,6 +292,22 @@
     return latFn;
   }
 
+  // and back on only when the way is clear (2026-12-13): a car off the road checks over its shoulder, and
+  // with a car coming past within the next two seconds it stays on the verge, alongside the road, until
+  // that car has gone by, instead of rejoining across its nose
+  function waitOnVerge(race, car, v, latFn) {
+    const b = car.brain, tr = race.track, i = car.loc.i;
+    if (outBy(tr, i, car.loc.d) > 0.8 && !car.inPit && b.near) {
+      let clear = true;
+      for (let k = 0; k < b.near.length && clear; k++) {
+        const o = b.near[k], g = -relS(tr, car, o);
+        if (g > -4 && g < 8 + 2 * Math.max(0, o.speed - v) && o.speed > v + 3) clear = false;
+      }
+      if (!clear) { const sg = Math.sign(car.loc.d), hold = sg * Math.max(halfOf(tr, sg > 0 ? 1 : 0, i) + 0.9, Math.abs(car.loc.d) - 0.3); const base = latFn; latFn = j => sg > 0 ? Math.max(base(j), hold) : Math.min(base(j), hold); }
+    }
+    return latFn;
+  }
+
   function drive(race, car, dt) {
     const b = car.brain, tr = race.track;
     car.ctl.steer = 0;
@@ -393,17 +409,7 @@
     // recovering from an off: slow down until we are back on the asphalt, braking gently (on the
     // grass a full stop, wheels locked, with the car turning back, spun it)
     if (outBy(tr, i, car.loc.d) > 1.2 && !car.inPit) vt = Math.min(vt, Math.max(30, car.u - P.offLift));
-    // and back on only when the way is clear (2026-12-13): a car off the road checks over its shoulder, and
-    // with a car coming past within the next two seconds it stays on the verge, alongside the road, until
-    // that car has gone by, instead of rejoining across its nose
-    if (outBy(tr, i, car.loc.d) > 0.8 && !car.inPit && b.near) {
-      let clear = true;
-      for (let k = 0; k < b.near.length && clear; k++) {
-        const o = b.near[k], g = -relS(tr, car, o);
-        if (g > -4 && g < 8 + 2 * Math.max(0, o.speed - v) && o.speed > v + 3) clear = false;
-      }
-      if (!clear) { const sg = Math.sign(car.loc.d), hold = sg * Math.max(halfOf(tr, sg > 0 ? 1 : 0, i) + 0.9, Math.abs(car.loc.d) - 0.3); const base = latFn; latFn = j => sg > 0 ? Math.max(base(j), hold) : Math.min(base(j), hold); }
-    }
+    latFn = waitOnVerge(race, car, v, latFn);
     // look down the road for the hardest braking this approach needs (same modifiers
     // as the target speed: pace noise, line offset, damage, tyre condition)
     // (every P.horEvery steps: the answer moves slowly and this is the costliest part of driving)
