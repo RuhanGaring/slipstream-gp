@@ -42,6 +42,7 @@ body { font: 500 max(2rem, 12px)/1.4 var(--font); color: var(--ink); background:
 .sv-box.walk { transition: transform .3s cubic-bezier(.2, .75, .15, 1); }
 .sv-box canvas { left: 0; top: 0; }
 .sv-dark { clip-path: inset(calc(100% * (var(--floor, .61) - (var(--floor, .61) - .05) * var(--p, 1))) 0 0 0); }
+body:has(#scr-welcome) :is(.sv-pale, .sv-dark) { visibility: hidden; } /* (it would lie under the second choice's name) */
 .sv-photo { position: absolute; opacity: 0; pointer-events: none; right: 2%; bottom: 25%; width: 56%; height: auto; }
 #skinbg.photo .sv-photo.in { opacity: 1; transition: opacity .12s; }
 .sv-photo[data-at="title"] { right: 1.5%; width: 58%; }
