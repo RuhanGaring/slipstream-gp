@@ -200,17 +200,20 @@
   // ---------- the session's side of one race ----------
   // cfg.net, the same on every machine but for `me` (plain JSON, it goes to the race thread with the race's settings):
   //  me: this machine's number (0 the host), cars: [[team, driver], ...] the field in car order,
-  //  who: { car: machine } the players' cars, names: { car: text }, grid: [car, ...] front to back, hold: s, the lights
+  //  who: { car: machine } the players' cars, names: { car: text }, grid: [car, ...] front to back, hold: s, the lights,
+  //  wait: 1, the lights wait for the host's word
   const TEXT = {
     jump: 'JUMP START  +5 SEC PENALTY', limits: 'TRACK LIMITS  +5 SEC PENALTY', stop: 'MANDATORY STOP NOT SERVED  +30 SEC', sc: 'OVERTAKING UNDER SAFETY CAR  +5 SEC',
   };
   const PARTS = ['fwL', 'fwR', 'nose', 'sFL', 'sFR', 'sRL', 'sRR', 'podL', 'podR', 'floor', 'rw', 'gbox', 'wheel0', 'wheel1', 'wheel2', 'wheel3'];
   const COMPS = 'SMHIW', FAILS = ['', 'ENGINE', 'GEARBOX', 'WHEEL'], LEGS = ['wait', 'out', 'lead', 'in'], SCST = ['none', 'pending', 'deployed', 'ending'];
   const num = (x, lo, hi) => typeof x === 'number' && x >= lo && x <= hi, int = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
-  const EV_CAP = 400, FWD_CAP = 200, KEEP = new Set(['res', 'own', 'chq', 'was', 'pen', 'rul']); // events waiting to go out, at most: any, those passed on for others; and the host's word that always goes
+  const EV_CAP = 400, FWD_CAP = 200, KEEP = new Set(['res', 'own', 'chq', 'was', 'pen', 'rul', 'lit']); // events waiting to go out, at most: any, those passed on for others; and the host's word that always goes
   const AHEAD = 6; // steps: a state further ahead of this race than this waits for its step
   const NEAR2 = 60 * 60; // m2: a car this near to a player's own is told of in every packet
   const WAIT = 6000; // steps: so far ahead of this race a state may be and waits for its step (this machine stood still, and makes up for it)
+  const LIT = 96; // steps from the host's word to the first moment the lights may begin: by then it has reached everybody
+  const GRID = 481; // the step before which no race's lights begin (2 s, js/race.js)
   const OLD = 960, CARRY = 360; // steps: a state older than this is of no use; and how far at most one is carried forward when it comes
   // What a message may look like, item by item: checked once, before anything is read from it (here and in js/net.js)
   const is = {
@@ -229,7 +232,7 @@
     hit: is.row(is.any, CAR, DENT, DENT, DENT, DENT, DENT, DENT, DENT, DENT),
     imp: is.row(is.any, CAR, CAR, STEP, STEP, is.num(-2e4, 2e4), is.num(-2e4, 2e4), is.int(-1, 19)),
     was: is.row(is.any, CAR, is.int(0, 999), TIME, is.num(0, 1e6), is.num(-1, 1e6), is.list(3, 3, is.num(-1, 1e4)), is.int(0, 99), is.bit, TIME), best: is.row(is.any, CAR, is.num(0, 1e6), is.int(0, 999)),
-    ret: is.row(is.any, CAR), pen: is.row(is.any, CAR, is.num(0, 999)), rul: is.row(is.any, CAR, CAR, is.int(-2, 19), is.num(0, 60)), chq: is.row(is.any, TIME), own: is.row(is.any, CAR, is.int(0, 15)),
+    ret: is.row(is.any, CAR), pen: is.row(is.any, CAR, is.num(0, 999)), rul: is.row(is.any, CAR, CAR, is.int(-2, 19), is.num(0, 60)), chq: is.row(is.any, TIME), lit: is.row(is.any, STEP), own: is.row(is.any, CAR, is.int(0, 15)),
     flags: is.row(is.any, is.list(0, 20, is.row(CAR, is.num(0, 1e5), is.bit)), is.list(0, 20, CAR), is.int(0, 999)),
     res: is.row(is.any, is.list(1, 20, is.row(CAR, is.int(0, 999), is.num(-1, 1e6), is.num(0, 9999), is.num(-1, 1e6), is.int(0, 99), is.bit, is.int(0, 99)))),
   };
@@ -246,7 +249,7 @@
     constructor(race, cfg) {
       const N = race.cars.length;
       this.race = race; this.me = cfg.me | 0; this.host = this.me === 0; this.n = 0;
-      this.hold = num(cfg.hold, 0.2, 5) ? cfg.hold : 1.5; this.auto = false; this.backT = 0; this.autoN = -1e9; // (autoN: the last step the AI had the wheel at)
+      this.hold = num(cfg.hold, 0.2, 5) ? cfg.hold : 1.5; this.lit = cfg.wait ? null : 0; this.auto = false; this.backT = 0; this.autoN = -1e9; // (autoN: the last step the AI had the wheel at)
       this.who = new Int8Array(N); // which machine owns each car
       this.humans = [];
       for (const k in cfg.who || {}) { const i = +k; if (race.cars[i]) { this.who[i] = cfg.who[k]; this.humans.push(race.cars[i]); race.cars[i].isPlayer = true; } }
@@ -557,7 +560,18 @@
       if (m.auto != null) this.wheel(m.auto);
       if (m.drop != null) this.drop(m.drop);
       if (m.join != null) this.join(m.join);
+      if (m.lit && this.host && this.lit == null) {
+        this.lit = Math.max(this.n + LIT, GRID);
+        this.send(-1, ['lit', this.lit]);
+      }
       if (m.grid && !this.race.time && m.grid.length === this.race.cars.length) this.grid(m.grid); // (somebody has to start from the back after all, js/net.js behind)
+    }
+    // may the lights not begin yet? (the host says at which step, once every computer keeps up: js/net.js lights)
+    dark() { return this.lit == null || this.n < this.lit; }
+    // the host's word: at this step the lights may begin. It may have come too late for that
+    litAt(step) {
+      this.lit = step;
+      if (this.n >= step && !this.race.green) F1.Race.lightsLate(this.race, this.n - step + 1, DT);
     }
     // the AI takes this machine's car (a menu is open, the window is not in front), or gives it back
     wheel(auto) {
@@ -660,6 +674,7 @@
         } break;
         case 'chq': if (from === 0) { ok = true; this.flag(m[1]); } break;
         case 'flags': if (from === 0) ok = this.flags(m); break;
+        case 'lit': if (from === 0 && !this.host && this.lit == null) { ok = true; this.litAt(m[1]); } break;
         case 'own': if (from === 0 && c) { ok = true; this.own(c, m[2]); } break;
         case 'res': if (from === 0) ok = this.table(m[1]); break;
         case 'was': if (from === 0 && c && this.eyes) ok = this.was(c, m); break;
@@ -802,6 +817,7 @@
       if (!this.host || this.dead || !is.int(1, 126)(machine) || this.who.includes(machine)) return;
       if (!this.peers.includes(machine)) { if (this.peers.length >= 8) return; this.peers.push(machine); }
       const race = this.race, to = m => this.send(machine, m), st = t => +t.toFixed(4);
+      if (this.lit) to(['lit', this.lit]);
       for (const c of race.cars) {
         const i = c.id, L = c.lapTimes, l = L[L.length - 1], sec = v => (v > 0 && v < 1e4 ? +v.toFixed(3) : -1);
         if (c.isPlayer || this.who[i] || this.taken.has(i)) to(['own', i, this.who[i]]);

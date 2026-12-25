@@ -86,6 +86,7 @@ function drive(c, [, oneWay, jitter], pictures, Nets) {
   const rnd = seeded(), way = () => oneWay + Math.abs(rnd() + rnd() + rnd() - 1.5) * jitter;
   const machine = i => (i === c.who ? new Machine(Nets[i], i, ms => c.cost(sinceGreen(ms)), c.stops.map(([s, ms]) => [GREEN + s * 1000, ms])) : new Machine(Nets[i], i, () => QUICK));
   const host = machine(0), guest = machine(1), pair = new Pair(host, guest, way), seen = new Watcher(c);
+  host.race.fit = guest.race.fit = true; // (the lights do not wait here: tools/lightstest.js)
   let start = null, off = 0; // the host's race against time (steps)
   while (sinceGreen(time.ms) < c.slow[1] + 25) {
     host.drawing = !!c.picture && sinceGreen(time.ms) >= c.slow[0] && sinceGreen(time.ms) < c.slow[1];

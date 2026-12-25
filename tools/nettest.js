@@ -51,6 +51,8 @@ class World {
   // one machine's frame: take in what has come, step to its clock, send
   frame(A) {
     const r = A.race, net = A.net;
+    // (no page here to say that every computer keeps up. o.lights: the test says it itself)
+    if (A.m === 0 && net.lit == null && !this.o.lights) net.mail({ lit: 1 });
     for (let i = 0; i < this.q.length; i++) { const m = this.q[i]; if (m.to !== A.m || m.at > this.t) continue; this.q.splice(i--, 1); if (m.kind === 's') net.states(m.from, m.data); else if (!net.hear(m.from, m.data)) { A.refused = (A.refused || 0) + 1; if (process.env.V) console.log('refused', A.m, JSON.stringify(m.data)); } }
     const want = Math.min(this.o.most || 1e9, Math.floor((this.t + A.off) * 240 * (this.o.rate || 1)) - A.step); // (most: steps a frame, as js/game.js)
     // (its clock against the host's: off, s)
@@ -690,7 +692,7 @@ T.halt = () => {
       let seed = 7; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, way = () => D + Math.abs(rnd() + rnd() + rnd() - 1.5) * J; t = 0; at0(() => t); F1.Game = { state: 'menu', netBeat() {}, launchStop() {}, quitToMenu() {}, launchNet() {} };
       const M = [N1, N2].map((N, m) => {
         const s = N.guest({ name: 'P' + m, team: m, driver: 0 }); s.me = 1; s.launch({ rn: 1, cars: [[0, 0], [1, 0]], who: { 0: 0, 1: 1 }, names: {}, grid: [0, 1], hold: 1, seed: 1, track: 'kestrel', set: s.set });
-        const R = s.race; R.host = !m; R.race = { green: false, player: {}, net: { auto: false, wheel() {}, mail() {} } }; R.link = { usable: true, dead: false, ms: 0, net() {} }; R.t0 = 1; R.last = 0; return { s, R, acc: 0, next: 1 + m * 7, free: 0, out: 0, halts: m === who ? halts.map(h => [GREEN + h[0] * 1000, h[1]]) : [], cost: m === who ? cost : () => 2.3, ai: 0, waits: 0, before: 0, ms: 0, k: 0, had: false, takes: 0 };
+        const R = s.race; R.host = !m; R.fit = true; R.race = { green: false, player: {}, net: { auto: false, wheel() {}, mail() {} } }; R.link = { usable: true, dead: false, ms: 0, net() {} }; R.t0 = 1; R.last = 0; return { s, R, acc: 0, next: 1 + m * 7, free: 0, out: 0, halts: m === who ? halts.map(h => [GREEN + h[0] * 1000, h[1]]) : [], cost: m === who ? cost : () => 2.3, ai: 0, waits: 0, before: 0, ms: 0, k: 0, had: false, takes: 0 };
       });
       const [H, G] = M, q = [], first = slowly ? GREEN + slowly[0] * 1000 : halts.length ? GREEN + halts[0][0] * 1000 : 1e9, last = slowly ? first + slowly[1] * 1000 : halts.length ? GREEN + halts[halts.length - 1].reduce((a, b) => a * 1000 + b) : GREEN; let ask = 0, base = null, off = 0, was = 0, level = 0, drop = 0, p0 = null, w1 = null, most = 0, g0 = null, gt = 0, jump = 0; const win = [], from = Math.max(GREEN, slowly || halts.length ? first - 1000 : GREEN + 8000); let slow = 1e9, fast = -1e9;
       while (t < (slowly && slowly[1] > 30 ? 90000 : 60000)) {

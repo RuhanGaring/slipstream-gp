@@ -13,6 +13,7 @@ grid. There is no server: the browsers connect directly to each other, with the 
 | `js/netplay.js` | What a room does between and beside its races: the vote, the rematch, watching. |
 | `tools/playtest.js` | Tests of that in Node: whole sessions over a made up connection, in made up time. |
 | `tools/nettest.js` | Tests in Node: several machines over a made up network. |
+| `tools/lightstest.js` | The same for the lights that wait for slow computers. |
 | `tools/slowhosttest.js` | A host whose computer is too slow for the race, on a made up clock. |
 | `tools/netpages.js` | The pages of that test: js/net.js twice, and threads that only count steps. |
 | `tools/mp-server` | A room server for short room codes. Written and tested locally; the game uses it when `CFG.cloud` holds its address. |
@@ -114,6 +115,20 @@ When the host's race itself runs slower than time, for two seconds and for the t
 that much slower as well. (`node tools/nettest.js clock`, 39 cases on a made up clock.)
 Where the host slows his race down on purpose (see "A host whose computer is too slow" below) he says how fast it runs
 with every answer, and the guests take that pace over at once instead of finding it out.
+
+## The lights wait for slow computers
+
+A computer is slowest while it runs everything for the first time, and that was in the first seconds after the lights:
+the race stood still, or the AI had the wheel. Now those seconds pass on the grid. Every player's machine tells the host
+once it has kept up for a second (`RaceNet.fits`: under 3.75 ms a step, nothing owed, its clock level; message `fit`).
+When all have, the host says at which step the lights may begin (`lit`), 0.4 s ahead, and they begin at that step
+everywhere. When the word comes late, that machine goes on where the others are (`lightsLate` in js/race.js).
+
+- Quick computers: the word comes within the 2 s that every start has, so nothing changes.
+- After 20 s they begin in any case (`CFG.LIGHTS`). Whoever leaves, only watches or has a window that is not to be seen
+  holds nobody up.
+- After 5 s every screen says that the lights wait, and whether for this computer or for another player's.
+- Test: `node tools/lightstest.js`.
 
 ## When somebody's game stands still
 
