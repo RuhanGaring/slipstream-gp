@@ -3184,7 +3184,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // the same, built a few milliseconds at a time (one build per circuit at once)
   const stepping = new Map();
   function setTrackAsync(tr, W2) {
-    if (state.tr === tr) return Promise.resolve();
+    if (state.tr === tr && !trackStale(tr)) return Promise.resolve();
     if (!stepping.has(tr)) stepping.set(tr, stepG(setTrackG(tr, W2)).finally(() => stepping.delete(tr)));
     return stepping.get(tr);
   }
@@ -3223,17 +3223,20 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (and the stones a car throws, the dust on it: the mean of spillTex's stones, the same tint)
     { const t = new THREE.Color().setRGB(0.597, 0.503, 0.402); if (M.gravel.userData.spillK) t.multiply(M.gravel.userData.spillK); F1.R3Dirt.look(tr, t); }
   }
+  // A circuit stands as it was built for Low or for the presets above. Raced twice in a row with the graphics changed between, it was
+  // taken as it stood until 2026-12-24: High without its crowds, rock and trees after a race on Low, Low with all of them after High
+  const trackStale = tr => { const b = state.cache.get(tr.id); return !!(b && b.tr === tr && b.lite !== !!GFX.lite); };
   function* setTrackG(tr, W2) {
     materials();
     T.photo('mtn', 1, false); // (the ranges' landform, read by the forests' mask (forestG): fetched early, so it is in by then)
     if (!state.keepTex) { state.keepTex = new Set(); for (const k in MATS) for (const f in MATS[k]) { const v = MATS[k][f]; if (v && v.isTexture) state.keepTex.add(v); } }
-    if (state.tr === tr) return;
+    if (state.tr === tr && !trackStale(tr)) return;
     leaveCircuit();
     let built = state.cache.get(tr.id);
     if (built && built.tr !== tr) { if (state.root === built.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
     // (built for the lite presets, lighter and without its crowds, or for the others: built again when the graphics have
     // crossed that line since, not taken as it is)
-    if (built && built.lite !== !!GFX.lite) { if (state.root === built.root) { scene.remove(state.root); state.root = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
+    if (built && built.lite !== !!GFX.lite) { if (state.root === built.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
     if (!built) { const lite = !!GFX.lite; built = yield* buildTrackG(tr, W2); built.lite = lite; }
     if (state.tr === tr) return; // (built whole meanwhile)
     leaveCircuit(); // (again: frames of the old circuit may have been drawn while this one was built)
@@ -13931,5 +13934,5 @@ void main() {
   F1.R3 = { wipe, uncache, offStands, cornersOf, kerbPal, flagPanels: (race, now) => flagPanels(race, now == null ? clock + 1 : now), updateSC, scLoadFile, // (flagPanels, updateSC, scLoadFile: for the test tools)
     // (a background build of shaders under way: render() draws nothing until it ends)
     building: () => !!compiling || precompiling > 0, shaderCount,
-    towerDebug: () => ({ towersIn, shadows: !!TOWERS.shadows, key: state.towerKey, on: towersOn(), nightK: state.nightK, L: TOWERS.map(s => ({ I: +s.intensity.toFixed(4), cs: s.castShadow, map: !!s.shadow.map, p: s.position.toArray().map(v => +v.toFixed(1)), inScene: !!s.parent })) }), liveCars: () => live, setTrackAsync, stepG, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, probeKeepWarm, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
+    towerDebug: () => ({ towersIn, shadows: !!TOWERS.shadows, key: state.towerKey, on: towersOn(), nightK: state.nightK, L: TOWERS.map(s => ({ I: +s.intensity.toFixed(4), cs: s.castShadow, map: !!s.shadow.map, p: s.position.toArray().map(v => +v.toFixed(1)), inScene: !!s.parent })) }), liveCars: () => live, setTrackAsync, trackStale, stepG, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, probeKeepWarm, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
 })(typeof window !== 'undefined' ? window : globalThis);

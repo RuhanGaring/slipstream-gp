@@ -1251,10 +1251,12 @@
   // the same, built a few milliseconds at a time (js/render3d.js setTrackAsync), so a loading
   // screen keeps moving while it is built: built in one go it held the page for seconds
   function buildWorldAsync(tr) {
-    if (Game.world && Game.world.tr === tr) return Promise.resolve();
+    // (the same circuit again, but the graphics have crossed the line between Low and the presets above since it was built: built again)
+    const again = !!(R3ok && R3.trackStale && R3.trackStale(tr));
+    if (Game.world && Game.world.tr === tr && !again) return Promise.resolve();
     if (!R3ok || !R3.setTrackAsync) { buildWorld(tr); return Promise.resolve(); }
     return Promise.resolve(Render.buildG && R3.stepG ? R3.stepG(Render.buildG(tr, ctx)) : Render.build(tr, ctx))
-      .then(W2 => R3.setTrackAsync(tr, W2).then(() => { if (!(Game.world && Game.world.tr === tr)) Game.world = W2; }));
+      .then(W2 => R3.setTrackAsync(tr, W2).then(() => { if (again || !(Game.world && Game.world.tr === tr)) Game.world = W2; }));
   }
 
   // Team and driver select: that team's car (that driver's) in the showroom, js/r3-showroom.js
