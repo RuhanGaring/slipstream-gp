@@ -82,7 +82,7 @@
       if (m.tower.fresh) tower(m);
       if (m.touch && m.slow) busy();
     },
-    message(o) { const sub = String(o.sub || '').split(' > ').join(' TO ').split('  /  ').join(', '), d = h('div', 'h-msg ' + o.kind, `<b>${o.own(o.text)}</b>${sub ? `<small>${sub}</small>` : ''}`); e.msgs.appendChild(d); while (e.msgs.children.length > 3) e.msgs.firstChild.remove(); busy(); later(() => { d.remove(); busy(); }, o.dur * 1000); },
+    message(o) { const sub = String(o.sub || '').split(' > ').join(' TO ').split('  /  ').join(', '), d = h('div', 'h-msg ' + o.kind, `<b>${o.own(o.text)}</b>${sub ? `<small>${o.own(sub)}</small>` : ''}`); e.msgs.appendChild(d); while (e.msgs.children.length > 3) e.msgs.firstChild.remove(); busy(); later(() => { d.remove(); busy(); }, o.dur * 1000); },
     big(text) { const b = e.big; HS().text(b, text); b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); clearTimeout(b._t); waits.delete(b._t); busy(); b._t = later(() => { b.classList.remove('show'); busy(); }, 1400); },
     map(m, d) {
       const px = Math.round(20 * R * 10), k = Math.max(1, R);

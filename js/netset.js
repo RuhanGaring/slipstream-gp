@@ -33,6 +33,7 @@
     safetyCar: { group: 'rules', of: 'safetyCar', def: 'off', vals: ['off', 'on', 'always'], can: s => (plain(s) ? null : v => v === 'off'), on: plain },
     mandatory: { group: 'rules', of: 'mandatory', def: 'off', vals: ['off', 'on'], text: { off: 'Off', on: 'On' }, on: s => s.mode === 'sim' && plain(s) && s.laps >= 5 },
     // (arcade has no 'on', the front wing alone: js/race.js. Whoever goes from one to the other without having chosen finds the usual one there)
+    collisions: { group: 'rules', of: 'collisions', say: x => ({ off: 'No time penalties for causing a collision', normal: 'Time penalties for clear mistakes that cost another driver something. AI drivers get them too', strict: 'Time penalties for light contact as well, and the first lap counts in full. AI drivers get them too' })[x.set.collisions], def: 'normal', on: s => s.mode === 'sim' && s.kind !== 'attack' },
     damage: { group: 'rules', of: 'damage', def: s => (s.mode === 'sim' ? 'on' : 'off'), vals: ['full', 'on', 'off'], can: s => (s.mode === 'sim' ? null : v => v !== 'on'), text: v => O.damage.text(DAMAGE[v]) },
     crash: { group: 'rules', of: 'crash', def: 'std', on: s => s.damage === 'full' },
   };

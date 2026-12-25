@@ -45,6 +45,15 @@ html[data-ui=silver] body.mobile.np-loads #scr-loading .ld-3d { translate: 0 -30
 @media (orientation: landscape) { html[data-ui=studio] body.compact #scr-results .cross:has(> .btn:nth-of-type(3)) { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; margin: 0; flex-wrap: nowrap; padding: 8px max(16px, var(--safe-r, 0px)) calc(8px + var(--safe-b, 0px)) max(16px, var(--safe-l, 0px)); background: var(--ground); } html[data-ui=studio] body.compact #scr-results:has(.cross > .btn:nth-of-type(3)) .page { padding-bottom: 80px; } }
 @media (orientation: portrait) { html[data-ui=studio] body.mobile.np-loads #scr-loading .ld-left { padding-bottom: 14px; } }
 @media (orientation: landscape) { body.mobile #np-race[data-ui=studio] .np-wait { top: 52px; } }
+/* (on a phone the open list of messages lies on the display's middle column: that waits, and nothing shows through; Tag's list of places reaches lower) */
+body.mobile.np-open #hud-skin :is(.b-mid, .hm, .hd-tc, .h-top, .h-c, .h-mid) { visibility: hidden; } body.mobile #np-race .np-says > :not(.on) { background: linear-gradient(var(--npb), var(--npb)), #101218; }
+@media (orientation: portrait) { body.mobile #np-race[data-ui=tag] .np-says { top: calc(296px + env(safe-area-inset-top)); } }
+/* (upright the players' list stands below: the circuit between the name and the list) */
+@media (orientation: portrait) { html[data-ui=streak] body.mobile.np-loads #scr-loading .ld-lap { top: 20vh; height: 32vh; } }
+/* (Tag's display has warnings and penalties under the lap time: the strip below them) */
+@media (orientation: landscape) { body.mobile #np-race[data-ui=tag] .np-q { top: calc(94px + env(safe-area-inset-top)); } }
+/* (Studio's display has the lap time beside the buttons: the short word, and the strip clear of it) */
+@media (orientation: landscape) { body.mobile #np-race[data-ui=studio] .np-msg { width: 54px; min-width: 0; padding: 0; justify-content: center; } body.mobile #np-race[data-ui=studio] .np-msg > :not(.sh) { display: none; } body.mobile #np-race[data-ui=studio] .np-msg > .sh { display: block; } body.mobile #np-race[data-ui=studio] .np-q { top: calc(64px + env(safe-area-inset-top)); } }
 @media (orientation: landscape) { html[data-ui=streak] body.mobile.np-loads #scr-loading .ld-lap { visibility: hidden; } }
 /* Streak in a small window: the circuit smaller and higher, the players under it in two columns */
 @media (max-width: 1500px) { html[data-ui=streak] body.np-loads:not(.compact) #scr-loading .ld-lap { translate: 0 0; scale: .62; transform-origin: 100% 0; } body:not(.mobile) #np-race[data-ui=streak].load .np-wait { top: auto; bottom: calc(190 * var(--npx)); width: calc(840 * var(--npx)); display: grid; grid-template-columns: 1fr 1fr; column-gap: calc(12 * var(--npx)); } body:not(.mobile) #np-race[data-ui=streak].load .np-wait h3 { grid-column: 1 / -1; } }
@@ -54,3 +63,7 @@ body:not(.mobile) #np-race[data-ui=silver].load .np-wait { bottom: calc(14.4rem 
 /* the starting grid while the card still stands: the circuit's name, its numbers and the players make room for it */
 body.np-loads.np-grids #scr-loading > * { visibility: hidden !important; } #np-race.load.gridded .np-wait { display: none !important; }
 #np-race.load.gridded .np-grid { background-image: linear-gradient(var(--npb), var(--npb)); background-color: #0b0c10; } #np-race[data-ui=silver].load.gridded .np-grid { background: #ecf0f3; } #np-race[data-ui=neon].load.gridded { background: rgba(11, 7, 20, .82); } #np-race[data-ui=silver].load.gridded { background: rgba(236, 240, 243, .6); }
+/* no flashbacks with other people: that button goes, and Message takes its place beside the others */
+body.mobile:has(#np-race) #touch .t-back { display: none; } body.mobile #np-race .np-msg { right: calc(200px + env(safe-area-inset-right)); } @media (orientation: landscape) { body.mobile:has(#touch.sim) #np-race .np-msg { right: calc(262px + env(safe-area-inset-right)); } }
+/* (a small phone on its side: the short word, and no way to first place, which the order of the race shows as well) */
+@media (orientation: landscape) and (max-width: 720px) { body.mobile #np-race .np-msg { width: 54px; min-width: 0; padding: 0; justify-content: center; } body.mobile #np-race .np-msg > :not(.sh) { display: none; } body.mobile #np-race .np-msg > .sh { display: block; } body.mobile #np-race .np-q > :nth-child(3) { display: none; } }

@@ -8,7 +8,7 @@ graphics card, seconds a set. The tests on the pictures (text cut off, text on t
 import argparse, asyncio, json, os, pathlib, sys, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import skinshot as SS
-SS.SIZES.update({'hd': (1280, 720, 1, False), 'wqhd': (2560, 1440, 1, False)})
+SS.SIZES.update({'hd': (1280, 720, 1, False), 'wqhd': (2560, 1440, 1, False), 'small': (667, 375, 2, True), 'low': (780, 330, 2, True), 'mid': (740, 360, 2, True)})
 SKINS = ['streak', 'neon', 'tag', 'silver', 'studio']
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument('--skins', default=','.join(SKINS)); ap.add_argument('--sizes', default='desktop'); ap.add_argument('--only'); ap.add_argument('--out', default='E:/f1/env/mpui/shots')

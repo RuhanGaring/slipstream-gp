@@ -10,7 +10,7 @@
 // who hits it if he saw it for two seconds and could easily have stopped; one that a third car pushed is held against nobody.
 // Where it is not clear, it is a racing incident: a wrong penalty is worse than a missing one.
 //
-// It only watches: twenty times a second where every car is, kept for six seconds, outside the race and its cars, so no
+// It only watches: twenty times a second where every car is, kept for nine seconds, outside the race and its cars, so no
 // driver and no physics can read it. All it ever writes is the penalty of the one at fault. What it knows carries the race's
 // own clock, so when a flashback turns that back, everything after it is gone here too.
 //
@@ -22,7 +22,7 @@
   const F1 = G.F1 = G.F1 || {};
   (G.F1simMods = G.F1simMods || []).push(simModule); // the race worker rebuilds the sim from these
 
-  const HZ = 20, N = 120, SEEN = 100; // samples a second, how many are kept, how many a case looks back over
+  const HZ = 20, N = 180, SEEN = 100; // samples a second, how many are kept, how many a case looks back over
   const S = 0, D = 1, V = 2, W = 3, B = 4, BRK = 5, OFF = 6, POS = 7, HURT = 8, WHY = 9, NF = 10;
   const LV = 10, LD = 11, NX = 12; // (worked out when somebody asks)
   // S along the lap (m), D across it (m), V and W the speeds along and across (m/s), B the slip angle (9: turned round,
@@ -42,6 +42,7 @@
     strict: { light: 2, band: 0.35, share: 0.62, room: 3.1, spare: 1, lap1: false, free: false },
   };
   const ASK = 1, RULE = 4; // s after the contact: when it is looked at, and when it is ruled on
+  const LATE = 1.5; // s more in a race with other players, for every contact: so long may the word of another hit in those 4 s be on its way
   const HURRY = 0.35, EASY = 0.8, WARY = 1.2; // s from seeing something to the brakes biting: nobody is faster; anybody manages; with time to spare
   const LEN = 5.6, WID = 2, MIRROR = 1.1; // a car's length and width; how far its mirrors are behind its front axle (m)
 
@@ -55,13 +56,15 @@
     const v = race.cfg && race.cfg.collisions;
     return race.mode === 'tt' || !race.sim || !v || v === 'off' || race.net && !race.net.host ? null : v === 'strict' ? P.strict : P.normal;
   };
+  // (a guest keeps the record too: it says what the hit of its own car looked like there, see view)
+  const kept = race => race.net ? race.mode !== 'tt' && race.sim && race.cfg && race.cfg.collisions && race.cfg.collisions !== 'off' : level(race);
   const wrapUp = (tr, s) => ((s % tr.L) + tr.L) % tr.L;
   const wrap = (tr, d) => { d = ((d % tr.L) + tr.L) % tr.L; return d > tr.L / 2 ? d - tr.L : d; };
 
   // ---------- watching ----------
   function step(race, yellowAt) {
-    const p = level(race); if (!p || !race.green) return;
-    const w = of(race), last = w.k ? w.t[(w.k - 1) % N] : -1;
+    if (!race.green || !kept(race)) return;
+    const p = level(race), w = of(race), last = w.k ? w.t[(w.k - 1) % N] : -1;
     if (race.time < last) back(race, w);
     else if (race.time - last < 1 / HZ - 1e-6) return;
     const q = w.k % N; w.t[q] = race.time; w.k++;
@@ -74,7 +77,7 @@
       r[o + BRK] = c.ctl.brake; r[o + OFF] = c.wheels.every(x => x.outside) ? 1 : 0; r[o + POS] = c.pos; r[o + HURT] = hurt(c);
       r[o + WHY] = r[o + HURT] > 0.1 || race.sc && (race.sc.state === 'deployed' || race.sc.state === 'ending') || c.scCap != null || yellowAt(race, c.loc.s) || (c.pitRequest || c.brain && c.brain.pit) && (((tr.pit.sIn - c.loc.s) % tr.L) + tr.L) % tr.L < 500 ? 1 : 0;
     }
-    for (const x of w.cases) if (!x.done) ask(race, x, p);
+    if (p) for (const x of w.cases) if (!x.done) ask(race, x, p);
   }
   const hurt = c => Math.max(c.wingDmg || 0, c.dm ? c.dm.failed ? 1 : 1 - (c.dm.paceK == null ? 1 : c.dm.paceK) : 0);
   // the race's clock went back: what came after has not happened (the penalty itself went back with the car)
@@ -117,25 +120,33 @@
   // ---------- a contact (js/race.js carCollide; power: the closing speed, m/s) ----------
   function contact(race, a, b, power) {
     const p = level(race); if (!p || !race.green) return;
-    open(race, a, b, power, p, 0);
+    // (several players: nobody answers for what the AI did with his car, js/netsim.js)
+    const x = open(race, a, b, power, p, 0), N = race.net; if (x && N && N.dim && (N.dim(a) || N.dim(b))) { x.fault = null; x.why = AI_DROVE; }
   }
-  function open(race, a, b, power, p, far) {
+  const AI_DROVE = 'the AI held the wheel of a player\'s car';
+  function open(race, a, b, power, p, far, at) { // (at: when they touched, if that was a while ago)
     if (a.inPit || b.inPit || a.finished || b.finished) return null;
-    const w = of(race), t = race.time, ia = race.cars.indexOf(a), ib = race.cars.indexOf(b);
+    const w = of(race), t = race.time, when = at == null ? t : at;
     const old = w.cases.find(x => !x.done && (x.a === a && x.b === b || x.a === b && x.b === a));
-    const mark = () => { w.hits = w.hits.filter(h => t - h.t < 6); w.hits.push({ t, a, b, power }); };
+    const mark = () => { w.hits = w.hits.filter(h => t - h.t < 8); w.hits.push({ t: when, a, b, power }); }; // (doubt asks for those up to 2 s before a touch, 5.5 s after it)
     // (the same two again: one matter. What was only a touch before the hit does not decide who caused the hit)
     if (old && (old.power >= 2.5 || power < 2 * old.power)) { old.power = Math.max(old.power, power); mark(); return old; }
     if (old) w.cases.splice(w.cases.indexOf(old), 1);
-    const A = past(race, w, ia, ib), Z = past(race, w, ib, ia), first = A.length && wrap(race.track, A[0][S] - Z[0][S]) >= 0;
-    const pushed = c => w.hits.some(h => t - h.t < 2 && h.power >= 2.5 && (h.a === c || h.b === c) && !(h.a === a && h.b === b || h.a === b && h.b === a));
-    const x = { a, b, t, power, far, lap: Math.max(a.lap, b.lap), askedAt: Infinity, done: false, doneAt: Infinity, sec: 0, fault: null, why: '', pack: 0, spun: [false, false], off: [false, false] };
+    const { A, Z, r } = look(race, w, a, b, p, far, when);
+    const x = { a, b, t, at: when, power, far, lap: Math.max(a.lap, b.lap), askedAt: Infinity, done: false, doneAt: Infinity, sec: 0, fault: null, why: '', pack: 0, spun: [false, false], off: [false, false] };
     x.pack = race.cars.filter(c => !c.retired && Math.abs(wrap(race.track, c.loc.s - a.loc.s)) < 30).length;
-    const r = F1.Stewards.judge(race.track, A, Z, { p, far, pushedA: pushed(a), pushedB: pushed(b), phys: a.spec.phys, grip: Math.max(a.wetness || 0, b.wetness || 0) > 0.05 ? 0.7 : 1, sight: first ? inSight(race, w, ia, ib) : inSight(race, w, ib, ia) });
     x.why = r.why; x.fault = r.fault === 0 ? a : r.fault === 1 ? b : null; x.meant = !!r.meant;
     x.was = { a: A[0] || null, b: Z[0] || null }; x.out = [false, false];
     mark(); if (w.cases.length > 200) w.cases = w.cases.filter(q => !q.done || q.fault);
     w.cases.push(x); return x;
+  }
+
+  // was this car hit by a third one in the two seconds before
+  const pushed = (w, c, o, when) => w.hits.some(h => h.t <= when && when - h.t < 2 && h.power >= 2.5 && (h.a === c && h.b !== o || h.b === c && h.a !== o));
+  // the last seconds of the two up to the newest sample, and what the judgement makes of them
+  function look(race, w, a, b, p, far, when) {
+    const ia = race.cars.indexOf(a), ib = race.cars.indexOf(b), A = past(race, w, ia, ib), Z = past(race, w, ib, ia), first = A.length && wrap(race.track, A[0][S] - Z[0][S]) >= 0;
+    return { A, Z, r: F1.Stewards.judge(race.track, A, Z, { p, far, pushedA: pushed(w, a, b, when), pushedB: pushed(w, b, a, when), phys: a.spec.phys, grip: Math.max(a.wetness || 0, b.wetness || 0) > 0.05 ? 0.7 : 1, sight: first ? inSight(race, w, ia, ib) : inSight(race, w, ib, ia) }) };
   }
 
   // ---------- the judgement: two cars' last seconds, the newest sample first -> { fault: 0, 1 or null, why } ----------
@@ -255,11 +266,13 @@
   // ---------- the ruling ----------
   const names = (race, x) => [x.a, x.b].map(c => (race.net && race.net.label ? race.net.label(c) : c.driver.code)).join(' AND ');
   const say = (race, type, car, text, extra) => race.events.push(Object.assign({ t: race.time, type, car, text }, extra));
+  // (a contact in a race with other players: their machines may still tell of another hit)
+  const room = (race, x) => !!(race.net || x.told);
   // what it did to one of the two (0 or 1), from just before the contact to now, or to the moment a third car hits him: what
   // comes of that is a matter of its own. (By the record at the moment of that touch, however late it is told)
   function harm(race, x, k) {
     const c = k ? x.b : x.a, o = k ? x.a : x.b, was = k ? x.was.b : x.was.a; if (!was) return { places: 0, dmg: 0 };
-    const w = of(race), from = x.at == null ? x.t : x.at; let end = Infinity, j = 0; // (from: when they touched, js/netsim.js may tell it later)
+    const w = of(race), from = x.at == null ? x.t : x.at; let end = room(race, x) ? from + RULE : Infinity, j = 0; // (from: when they touched, js/netsim.js may tell it later)
     for (const h of w.hits) if (h.t > from && h.power >= 2.5 && (h.a === c && h.b !== o || h.b === c && h.a !== o)) end = Math.min(end, h.t);
     while (j < N - 1 && j < w.k - 1 && w.t[(w.k - 1 - j) % N] > end) j++;
     const q = end < Infinity ? row(w, race.cars.indexOf(c), j) : null, by = t => !!t && t <= end;
@@ -270,8 +283,10 @@
     const mark = (f, k, is) => { if (is && !f[k]) f[k] = race.time; }; // (when it was first so)
     [x.a, x.b].forEach((c, k) => { mark(x.spun, k, Math.cos(c.h) * tr.tx[c.loc.i] + Math.sin(c.h) * tr.ty[c.loc.i] < 0.2); mark(x.off, k, c.wheels.every(w => w.outside)); mark(x.out, k, c.retired || c.incident); });
     const worth = () => x.power >= p.light || [0, 1].some(k => { const h = harm(race, x, k); return h.spun || h.out || h.dmg > 0.05 || h.places >= 2; });
-    if (age >= ASK && x.askedAt === Infinity && !unsure(x) && worth()) { x.askedAt = race.time; say(race, 'steward', x.a, 'UNDER INVESTIGATION', { other: x.b, names: names(race, x) }); }
-    if (age >= RULE) rule(race, x, p);
+    if (age >= ASK && x.askedAt === Infinity && !unsure(x) && worth()) { x.askedAt = race.time; say(race, 'steward', x.a, 'UNDER INVESTIGATION', { other: x.b, names: names(race, x) }); if (race.net && race.net.ruling) race.net.ruling(x, true); }
+    // (what another player's machine tells comes late: a hit by a third car within the 4 s must be known by then, also when
+    // both cars of this contact run on the host's machine. What came of it is counted up to the 4 s all the same, see harm)
+    if (age >= RULE && (!room(race, x) || race.time >= x.at + RULE + LATE)) rule(race, x, p);
   }
   // what it costs: [seconds, why]
   function price(x, h, p, again) {
@@ -284,7 +299,8 @@
   function rule(race, x, p) {
     x.done = true; x.doneAt = race.time;
     if (x.askedAt === Infinity) return; // (a light touch: nobody heard of it)
-    const w = of(race), H = [harm(race, x, 0), harm(race, x, 1)], h = H[x.fault === x.a ? 1 : 0];
+    const w = of(race); if (room(race, x) && x.fault) doubt(w, x);
+    const H = [harm(race, x, 0), harm(race, x, 1)], h = H[x.fault === x.a ? 1 : 0];
     let sec = 0;
     if (x.fault && !unsure(x)) {
       const again = w.cases.some(q => q !== x && q.done && q.fault === x.fault && q.sec >= 10);
@@ -305,15 +321,39 @@
   // power: what it changed its car's speed by, m/s. The matter is opened by the first account, but nobody hears of it before
   // the owners of both cars have told theirs. An account can be made up: it counts only from the machine that drives the car,
   // for two cars that are near each other here as well, and of two accounts the milder one says how hard it was.
-  // Positions come over the line, so what decides needs 0.4 m more
+  // Positions come over the line, so what decides needs 0.4 m more.
+  // at: when they touched, on the race's clock. An account is told when the hit is over and takes its time to come, and what
+  // is judged is how the two drove before it, not where they flew after it
   const NEAR = LEN + 8; // m between the middles of the two cars: so far out may another machine's car stand here
-  function report(race, own, rem, by, power) {
+  function report(race, own, rem, by, power, at, seen) {
     const p = level(race); if (!p || !race.green || !race.net || !own || !rem || own === rem || race.net.who[own.id] !== by || !(power >= 0 && power < 150)) return;
-    if (!(Math.hypot(own.x - rem.x, own.y - rem.y) < NEAR)) return;
-    const x = open(race, own, rem, power, p, 0.4); if (!x) return;
-    x.told = x.told || new Map(); x.told.set(own, Math.max(power, x.told.get(own) || 0)); x.far = x.far || 0.4; x.power = Math.min(...x.told.values());
+    const x = then(race, of(race), own, rem, at, () => open(race, own, rem, power, p, 0.4, at)); if (!x) return;
+    x.told = x.told || new Map(); x.seen = x.seen || new Map(); if (!x.seen.has(own)) x.seen.set(own, seen); // (what they saw of the touch it began with)
+    x.told.set(own, Math.max(power, x.told.get(own) || 0)); x.far = x.far || 0.4; x.power = Math.min(...x.told.values());
+  }
+  // And nobody is punished unless both owners' pictures of it, and the host's, blame the same one. seen: the car at fault as
+  // this owner's machine has it (view), null for nobody, or when that machine cannot tell; none where both cars run on the host's
+  function doubt(w, x) {
+    let why = x.seen && [...x.seen.values()].some(c => c !== x.fault) ? 'the two machines did not see it the same way' : '';
+    // (the word of a third car's hit may have come after the matter was opened)
+    if (pushed(w, x.a, x.b, x.at) || pushed(w, x.b, x.a, x.at)) why = 'one of them had just been hit by a third car';
+    if (why) { x.fault = null; x.why = why; }
+  }
+  // Runs f with the record as it was at the time at; null when that is no longer known, or the two were not near each other
+  function then(race, w, a, b, at, f) {
+    const k = w.k; while (w.k && w.t[(w.k - 1) % N] >= at) w.k--;
+    const ok = w.k && k - w.k < N - SEEN, p = ok && row(w, race.cars.indexOf(a), 0), q = ok && row(w, race.cars.indexOf(b), 0);
+    try { return ok && Math.hypot(wrap(race.track, p[S] - q[S]), p[D] - q[D]) < NEAR ? f() : null; } finally { w.k = k; }
+  }
+  // On every machine, for a hit of its own car: who caused it, by this machine's picture alone? The car, or null. Nothing is
+  // opened or punished by it. power as above; it is kept, for the next hit of the same car (see pushed)
+  function view(race, own, rem, power, at) {
+    if (!race.green || !kept(race)) return null;
+    const w = of(race), p = race.cfg.collisions === 'strict' ? P.strict : P.normal, r = then(race, w, own, rem, at, () => look(race, w, own, rem, p, 0.4, at).r);
+    if (!level(race)) { w.hits = w.hits.filter(h => race.time - h.t < 6); w.hits.push({ t: at, a: own, b: rem, power }); }
+    return !r || r.fault == null ? null : r.fault ? rem : own;
   }
   const unsure = x => x.far && !(x.told && x.told.size > 1); // (only one of the two felt it)
 
-  F1.Stewards = { step, contact, report, close, judge, price, P, log: race => (watch.get(race) || { cases: [] }).cases };
+  F1.Stewards = { step, contact, report, view, close, judge, price, P, log: race => (watch.get(race) || { cases: [] }).cases };
 })(typeof window !== 'undefined' ? window : globalThis);

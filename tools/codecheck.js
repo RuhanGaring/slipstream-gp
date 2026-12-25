@@ -47,6 +47,7 @@ const ALLOW = {
   'simreads js/realtracks.js F1.ACImport': 'in load(), which only the page calls',
   'simreads js/defaults.js F1.Premade': 'in missing(), which only the menus call',
   'simreads js/defaults.js document': 'in fetchFor(), which only the page calls',
+  'mutual js/netfair.js js/netsim.js': 'netfair checks other people\'s cars with netsim\'s own measures; netsim asks for it in open races only, and runs without it',
 };
 
 // Copies kept as they are, so that saved circuits rebuild exactly: read for what they define, not judged
