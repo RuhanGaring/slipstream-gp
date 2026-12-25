@@ -70,7 +70,8 @@ from the text of those functions. That is why the game also runs from a file on 
    and the old number keeps its result.
 6. The race repeats exactly from the same seed: random numbers come from `U.rng`, never from `Math.random`, in anything that
    decides the race.
-7. No new file over 1,500 lines and no new function over 200. The present ones are on a list that only shrinks.
+7. No new file over 1,500 lines and no new function over 60. The present ones are on a list that only shrinks.
+8. The lines themselves: `docs/code-style.md`.
 
 Not everything keeps to these yet. The known exceptions are in `tools/codecheck-baseline.json`.
 
@@ -98,7 +99,7 @@ it to `tools/load.js` if the Node tools need it too.
 
 | Question | Command |
 |---|---|
-| Is the code sound? | `node tools/codecheck.js` (names, load order, unused functions, sizes) |
+| Is the code sound? | `node tools/codecheck.js` (names, load order, unused code, sizes, style) |
 | All quick checks together | `node tools/checkall.js` |
 | Do the same races still come out the same, to the last bit? | `node tools/racehash.js`, or with two folders to see where they part |
 | Did the car's handling change? | `node tools/physsuite.js` |
