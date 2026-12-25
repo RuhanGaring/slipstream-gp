@@ -82,6 +82,8 @@ body.mobile #hud-skin, body.mobile #hint, body.mobile #fb, body.mobile #touch { 
 #hud-skin .h-spot { top: 30%; bottom: 30%; width: .7em; background: var(--warn); opacity: 0; } #hud-skin .h-spot.l { left: 0; } #hud-skin .h-spot.r { right: 0; } #hud-skin .h-spot.near { width: 1.1em; background: var(--bad); }
 #hud-skin .h-hints { right: 1.5em; top: 17em; width: 15.5em; padding: .8em .85em; background: var(--bg); opacity: 0; transition: opacity .25s; } #hud-skin .h-hints.on { opacity: 1; } #hud-skin .h-hints div { display: flex; align-items: center; justify-content: space-between; flex-direction: row-reverse; min-height: 1.95em; font-size: .9375em; } #hud-skin .h-hints div > span { display: flex; gap: .2em; align-items: center; } #hud-skin .key, #hint .key { height: 1.6em; min-width: 1.6em; }
 body.h-streak-pits #hint { opacity: 0; visibility: hidden; } #hint { bottom: calc(14.5 * var(--hr)); padding: calc(.7 * var(--hr)) calc(1.2 * var(--hr)); background: rgba(12, 5, 8, .9); font-size: calc(1.125 * var(--hr)); }
+/* narrow windows: the same, the key list keeps its place */
+@media (max-width: 1100px) { #hud-skin:not(.touch) .h-fines { flex-direction: row-reverse; } }
 /* low windows: warnings beside each other, so that the key list under them has its room */
 @media (max-height: 640px) {
   #hud-skin:not(.touch) .h-fines { flex-direction: row-reverse; } #hud-skin:not(.touch) .h-hints { top: 15.4em; padding-block: .5em; } #hud-skin:not(.touch) .h-hints div { min-height: max(1.95em, 21px); }
