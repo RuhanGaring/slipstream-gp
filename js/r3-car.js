@@ -466,8 +466,6 @@
     respin(MD);
     retyre(MD);
     MD.grip = gripOf(MD.swParts);
-    MD.hole = HOLE_AT[id] || (MD.grip ? holeOf(MD.swParts, MD.grip) : null);
-    MD.thumb = handPose(id) ? THUMB.slice(0, 3).concat(handPose(id).thumb) : thumbFor(MD);
     built.set(key, MD);
     return MD;
   }
@@ -557,95 +555,6 @@
       '    clearcoatSpecularIndirect *= ckAO;',
       '#endif',
       '  }'].join('\n'));
-  }
-  // Thumb holes placed by hand where the finder cannot see them: on the W17 the shift paddle sits
-  // right behind the opening, so seen through the wheel the opening looks filled. [x, y, w, h] in
-  // the wheel's frame, read off the model.
-  const HOLE_AT = { w17: [0.106, 0.034, 0.03, 0.035], rb22: [0.085, 0.035, 0.03, 0.035] }; // rb22: the upper opening, by the PC+ button, where the thumb rests (the lower one is the detector's pick)
-  // The thumb hole beside each grip: an opening through the wheel between the grip bar and the
-  // wheel's body. Every triangle of the wheel at the grips' depth (the shift paddles behind it
-  // would fill the holes in) is drawn into a grid on the wheel's face (x across, y up; the right
-  // side, the left is its mirror); a hole is an empty patch the grid's open border cannot reach.
-  // The thumb's is the one right inboard of the grip, the upper one where there are two.
-  // Returns its centre and size [x, y, w, h, cells].
-  function holeOf(parts, grip) {
-    const C = 0.003, x0 = 0.03, x1 = grip[0] + 0.03, y0 = grip[1] - 0.08, y1 = grip[1] + 0.08;
-    const nx = Math.ceil((x1 - x0) / C), ny = Math.ceil((y1 - y0) / C), full = new Uint8Array(nx * ny);
-    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-    for (const p of parts) {
-      const P = p.G.attributes.position, ix = p.G.index.array;
-      for (let t = 0; t < ix.length; t += 3) {
-        a.fromBufferAttribute(P, ix[t]); b.fromBufferAttribute(P, ix[t + 1]); c.fromBufferAttribute(P, ix[t + 2]);
-        const cz = (a.z + b.z + c.z) / 3;
-        if (cz < grip[2] - 0.03 || cz > grip[2] + 0.045) continue;
-        // both sides of the wheel count: fold the left onto the right
-        a.x = Math.abs(a.x); b.x = Math.abs(b.x); c.x = Math.abs(c.x);
-        const minX = Math.min(a.x, b.x, c.x), maxX = Math.max(a.x, b.x, c.x), minY = Math.min(a.y, b.y, c.y), maxY = Math.max(a.y, b.y, c.y);
-        if (maxX < x0 || minX > x1 || maxY < y0 || minY > y1) continue;
-        // cells whose centre lies inside the triangle (projected on the face), plus its corners
-        const i0 = Math.max(0, Math.floor((minX - x0) / C)), i1 = Math.min(nx - 1, Math.floor((maxX - x0) / C));
-        const j0 = Math.max(0, Math.floor((minY - y0) / C)), j1 = Math.min(ny - 1, Math.floor((maxY - y0) / C));
-        const d = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
-        for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-          const px = x0 + (i + 0.5) * C, py = y0 + (j + 0.5) * C;
-          const w1 = ((b.x - px) * (c.y - py) - (c.x - px) * (b.y - py)) / d, w2 = ((c.x - px) * (a.y - py) - (a.x - px) * (c.y - py)) / d;
-          if (Math.abs(d) < 1e-12 ? false : (w1 >= -0.05 && w2 >= -0.05 && 1 - w1 - w2 >= -0.05)) full[i + j * nx] = 1;
-        }
-        for (const v of [a, b, c]) { const i = Math.floor((v.x - x0) / C), j = Math.floor((v.y - y0) / C); if (i >= 0 && i < nx && j >= 0 && j < ny) full[i + j * nx] = 1; }
-      }
-    }
-    // flood the empty cells from the border: what it cannot reach is enclosed
-    const seen = new Uint8Array(nx * ny), st = [];
-    for (let i = 0; i < nx; i++) for (const j of [0, ny - 1]) st.push(i + j * nx);
-    for (let j = 0; j < ny; j++) for (const i of [0, nx - 1]) st.push(i + j * nx);
-    while (st.length) {
-      const k = st.pop(); if (seen[k] || full[k]) continue; seen[k] = 1;
-      const i = k % nx, j = (k / nx) | 0;
-      if (i > 0) st.push(k - 1); if (i < nx - 1) st.push(k + 1); if (j > 0) st.push(k - nx); if (j < ny - 1) st.push(k + nx);
-    }
-    // the enclosed empty patches; the hole is the biggest one reaching close to the grip
-    let best = null;
-    const mark = new Uint8Array(nx * ny);
-    for (let k0 = 0; k0 < nx * ny; k0++) {
-      if (full[k0] || seen[k0] || mark[k0]) continue;
-      const cells = [k0]; mark[k0] = 1;
-      for (let q = 0; q < cells.length; q++) {
-        const k = cells[q], i = k % nx, j = (k / nx) | 0;
-        for (const n of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, j > 0 ? k - nx : -1, j < ny - 1 ? k + nx : -1]) if (n >= 0 && !full[n] && !mark[n]) { mark[n] = 1; cells.push(n); }
-      }
-      if (cells.length < 12) continue; // a few millimetres: a gap between two parts, not a hole
-      let sx = 0, sy = 0, bx = [1e9, -1e9], by = [1e9, -1e9];
-      for (const k of cells) { const x = x0 + ((k % nx) + 0.5) * C, y = y0 + (((k / nx) | 0) + 0.5) * C; sx += x; sy += y; bx[0] = Math.min(bx[0], x); bx[1] = Math.max(bx[1], x); by[0] = Math.min(by[0], y); by[1] = Math.max(by[1], y); }
-      const h = [sx / cells.length, sy / cells.length, bx[1] - bx[0] + C, by[1] - by[0] + C, cells.length];
-      if (grip[0] - bx[1] > 0.04) continue; // too far inboard of the grip to be its hole
-      h[5] = h[4] * (h[1] > grip[1] - 0.015 ? 3 : 1); // the upper hole first
-      if (!best || h[5] > best[5]) best = h;
-    }
-    return best && best.slice(0, 5);
-  }
-  // The thumb's bend for a car's wheel: the posed thumb curled about its root, as on the earlier
-  // wheel (THUMB), by the angle that runs it through the middle of that wheel's thumb hole (a
-  // little in front of the grip's axis). The hole lies about halfway along the thumb, so the thumb
-  // passes through it and its tip comes out beyond. Only the curl changes: a turn about any other
-  // axis twists the thumb's mesh and folds it. The angle stays within a natural thumb's range.
-  // A wheel whose openings beside the grip are too small for a thumb (under 1.4 cm across; the
-  // W17's grips are solid there) gets the thumb resting on the front of the grip instead, curled
-  // a little back so it lies over the face rather than into the wheel.
-  const THUMB_REST = -0.22;
-  function thumbFor(MD) {
-    if (!MD || !armData()) return THUMB;
-    if (!MD.hole || MD.hole[2] < 0.014 || MD.hole[3] < 0.014) return [THUMB[0], THUMB[1], THUMB[2], THUMB_REST];
-    const [gx, gy, gz] = MD.grip;
-    const tgt = new THREE.Vector3(MD.hole[0], MD.hole[1], gz - 0.006).applyMatrix4(handMatrix(1, gx, gy, gz).invert());
-    const root = new THREE.Vector3(...TH_ROOT), tip = new THREE.Vector3(...TH_TIP), ax = new THREE.Vector3(THUMB[0], THUMB[1], THUMB[2]).normalize();
-    const seg = new THREE.Line3(root, new THREE.Vector3()), near = new THREE.Vector3();
-    let best = THUMB[3], bestD = 1e9;
-    for (let a = 0.4; a <= 1.3; a += 0.01) {
-      seg.end.copy(tip).sub(root).applyAxisAngle(ax, a).add(root);
-      const d = seg.closestPointToPoint(tgt, true, near).distanceTo(tgt);
-      if (d < bestD) { bestD = d; best = a; }
-    }
-    return [ax.x, ax.y, ax.z, best];
   }
   // a model material as a three.js material
   // A used slick, over the model's own tyre texture (its lettering and compound band are kept):
@@ -1086,7 +995,7 @@
       out.computeBoundingSphere(); out.computeBoundingBox();
       L.merged.push({ G: out, m, cast });
     }
-    if (L === MD.lods[0]) { splitFlap(MD, L.merged); splitHalo(MD, L.merged); trimColumn(MD, L.merged); }
+    if (L === MD.lods[0]) { splitFlap(MD, L.merged); splitHalo(MD, L.merged); trimColumn(MD, L.merged); trimBelts(MD, L.merged); easeRim(MD, L.merged); }
     return L.merged;
   }
 
@@ -1180,6 +1089,62 @@
       let moved = 0;
       for (let v = 0; v < nv; v++) if (rod.has(f(v)) && P.getX(v) < xCut) { P.setX(v, xCut); moved++; }
       if (moved) { P.needsUpdate = true; p.G.computeBoundingSphere(); }
+    }
+  }
+  // The model's own harness lies spread out where the driver's forearms are, up to 15 cm off the middle: its
+  // straps and buckles from the stomach forward go, under the driver's body and the game's own straps.
+  const HARNESS_PART = /cinture|^chrome(\.|$)/i; // the models' names for the straps and for their buckles
+  const inHarnessWay = (x, y, z) => z < 0.19
+    && (x > 0.3 ? x < 0.95 && y < 0.7 : x > 0.18 && y < 0.66 && z > 0.05); // (behind 0.3: in the driver's shoulder)
+  function trimBelts(MD, merged) {
+    for (const p of merged) {
+      const mat = MD.mats[p.m];
+      if (p.flap || p.pillar || !mat || !HARNESS_PART.test(mat.name)) continue;
+      const P = p.G.attributes.position, I = p.G.index.array, kept = [];
+      const middle = (t, axis) => (P.getComponent(I[t], axis) + P.getComponent(I[t + 1], axis) + P.getComponent(I[t + 2], axis)) / 3;
+      for (let t = 0; t < I.length; t += 3) {
+        if (!inHarnessWay(middle(t, 0), middle(t, 1), Math.abs(middle(t, 2)))) kept.push(I[t], I[t + 1], I[t + 2]);
+      }
+      if (kept.length === I.length) continue;
+      if (!kept.length) kept.push(0, 0, 0); // (an empty part would still be drawn, whole)
+      p.G.setIndex(new THREE.BufferAttribute(new I.constructor(kept), 1));
+      p.G.computeBoundingSphere();
+    }
+  }
+  // On some models the cockpit's inner edge stands closer to the grips than a hand is thick, and the knuckles
+  // and the wrist went into it at some wheel angles. There the edge is eased outward, round the middle of the
+  // opening as seen from above, by as little as clears the hand: strongest at the edge, nothing 6 cm out.
+  // Metres. middle: x of the opening's middle; edge, wanted, end: the edge's radius now and eased, and where
+  // the easing ends; x, y: the stretch of edge it is about.
+  const RIM_EASE = {
+    w17: { middle: 0.76, edge: 0.150, wanted: 0.180, end: 0.24, x: [0.72, 0.88], y: [0.665, 0.73] },
+    sf26: { middle: 0.75, edge: 0.163, wanted: 0.180, end: 0.23, x: [0.71, 0.79], y: [0.73, 0.755] },
+    mcl40: { middle: 0.73, edge: 0.160, wanted: 0.171, end: 0.22, x: [0.68, 0.76], y: [0.68, 0.705] },
+  };
+  const RIM_FADE_X = 0.05, RIM_FADE_Y = 0.03; // how far beyond that stretch the easing fades out
+  function easeRim(MD, merged) {
+    const E = RIM_EASE[MD.id], { smoothstep } = THREE.MathUtils;
+    if (!E || MD.rimDone) return;
+    MD.rimDone = true;
+    const within = (v, [from, to], fade) => smoothstep(v, from - fade, from) * (1 - smoothstep(v, to, to + fade));
+    for (const p of merged) {
+      if (p.flap || p.pillar) continue;
+      const P = p.G.attributes.position;
+      let moved = false;
+      for (let v = 0; v < P.count; v++) {
+        const x = P.getX(v) - E.middle, z = P.getZ(v), r = Math.hypot(x, z);
+        if (r >= E.end) continue;
+        const weight = within(P.getX(v), E.x, RIM_FADE_X) * within(P.getY(v), E.y, RIM_FADE_Y) * smoothstep(Math.abs(z), 0.05, 0.10);
+        if (!weight) continue;
+        const near = Math.min(1, (E.end - r) / (E.end - E.edge));
+        const k = 1 + (E.wanted - E.edge) * near * near * weight / Math.max(r, 0.01);
+        P.setX(v, E.middle + x * k);
+        P.setZ(v, z * k);
+        moved = true;
+      }
+      if (!moved) continue;
+      P.needsUpdate = true;
+      p.G.computeBoundingSphere();
     }
   }
   // a material's copy for the pillar: the same in every way but the HALO_PILLAR define
@@ -2007,7 +1972,8 @@
   // its lowest point, measured off the converted models (2026-12-13). The bulkhead's top stays 1.2 cm under
   // it; at the one height for all (0.739 m) it stood up to 5 cm through the dash on 7 of the 9 cars.
   const BULK_SKIN = { amr26: 0.715, fw48: 0.687, vf26: 0.687, mac26: 0.713, mcl40: 0.713, r26: 0.700, rb22: 0.721, sf26: 0.739, w17: 0.741 };
-  function cockpitInterior(K, mesh, id) {
+  // wheelY: the height of the car's own steering wheel.
+  function cockpitInterior(K, mesh, id, wheelY) {
     const grp = new THREE.Group(), povOnly = [];
     // front bulkhead with the leg tunnel's dark mouth
     const bs = new THREE.Shape(), bt = Math.min(LIP_Y(1.02) - 0.015, (BULK_SKIN[id] || 9) - 0.012);
@@ -2018,33 +1984,46 @@
     grp.add(bulk);
     const tunnel = mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.5, 20, 1, true), K.M.cockpit, false);
     tunnel.rotation.z = Math.PI / 2; tunnel.scale.z = 0.625; tunnel.position.set(1.27, 0.52, 0); grp.add(tunnel);
-    // the driver as seen from their own eyes: chest and stomach lying back under the wheel,
-    // thighs running into the tunnel, and the harness over them
-    const A = new THREE.Vector3(0.4, 0.575, 0), B = new THREE.Vector3(0.82, 0.465, 0);
-    const torso = mesh(new THREE.CapsuleGeometry(0.12, A.distanceTo(B), 6, 16).scale(1, 1, 1.25), K.suit);
-    placeBone(torso, A, B, true);
-    grp.add(torso); povOnly.push(torso);
-    for (const sd of [-1, 1]) {
-      const th = mesh(new THREE.CapsuleGeometry(0.068, 0.36, 4, 12), K.suit);
-      placeBone(th, new THREE.Vector3(0.84, 0.47, sd * 0.085), new THREE.Vector3(1.18, 0.58, sd * 0.09), true);
-      grp.add(th); povOnly.push(th);
-    }
-    // harness: webbing laid over the chest, shoulder straps and lap straps into a central buckle
-    const strap = (a, b, w) => {
-      const m = mesh(new THREE.BoxGeometry(w, 1, 0.005), K.belt, false);
-      placeBone(m, a, b);
-      grp.add(m); povOnly.push(m); return m;
-    };
-    const buckle = new THREE.Vector3(0.705, 0.598, 0);
-    for (const sd of [-1, 1]) {
-      strap(new THREE.Vector3(0.43, 0.703, sd * 0.085), buckle.clone().add(new THREE.Vector3(-0.01, 0.002, sd * 0.03)), 0.05);
-      strap(new THREE.Vector3(0.79, 0.545, sd * 0.13), buckle.clone().add(new THREE.Vector3(0.015, -0.006, sd * 0.03)), 0.05);
-    }
-    const disc = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 20), K.trim, false);
-    disc.position.copy(buckle); disc.quaternion.setFromUnitVectors(_up, new THREE.Vector3(0.26, 0.97, 0).normalize()); disc.position.y += 0.006;
-    grp.add(disc); povOnly.push(disc);
+    driverFromInside(K, mesh, wheelY, part => { grp.add(part); povOnly.push(part); });
     povOnly.forEach(m => { m.visible = false; });
     return { grp, povOnly };
+  }
+  // The driver as seen from their own eyes: chest and stomach lying back under the wheel, thighs running into
+  // the tunnel, and the harness over them. The chest covers the upper part of the model's own belts and falls
+  // away to pass under the hand at the bottom of the turned wheel.
+  const CHEST_R = 0.088, CHEST_WIDTH = 0.76; // (narrower than deep: the arms lie beside it)
+  const CHEST_TOP = 0.555, CHEST_X = 0.5; // the height of the chest's front there
+  const HAND_LOW = 0.208, HAND_LOW_X = 0.22; // the lowest hand under the wheel's middle, and how far ahead of the chest
+  function driverFromInside(K, mesh, wheelY, add) {
+    const slope = (CHEST_TOP - (wheelY - HAND_LOW)) / HAND_LOW_X, lean = Math.atan(slope), depth = CHEST_R / Math.cos(lean);
+    const axis = x => CHEST_TOP - slope * (x - CHEST_X) - depth;
+    const front = (x, z) => axis(x) + depth * Math.sqrt(1 - (z / (CHEST_R * CHEST_WIDTH)) ** 2);
+    const neck = new THREE.Vector3(0.53, axis(0.53), 0), lap = new THREE.Vector3(0.78, axis(0.78), 0);
+    const torso = mesh(new THREE.CapsuleGeometry(CHEST_R, neck.distanceTo(lap), 6, 20), K.suit);
+    placeBone(torso, neck, lap, true);
+    torso.scale.z = CHEST_WIDTH;
+    add(torso);
+    // harness: webbing laid flat over the chest, shoulder straps and lap straps into a central buckle
+    const strap = (a, b) => {
+      const m = mesh(new THREE.BoxGeometry(0.05, 1, 0.005), K.belt, false);
+      placeBone(m, a, b);
+      const along = b.clone().sub(a).normalize(), across = along.clone().cross(_up).normalize();
+      m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, along, across.clone().cross(along)));
+      add(m);
+    };
+    const buckle = new THREE.Vector3(0.66, front(0.66, 0) + 0.004, 0);
+    const atBuckle = (x, y, z) => new THREE.Vector3(x, y, z).add(buckle);
+    for (const side of [-1, 1]) {
+      const thigh = mesh(new THREE.CapsuleGeometry(0.062, 0.36, 4, 12), K.suit);
+      placeBone(thigh, new THREE.Vector3(0.84, wheelY - 0.33, side * 0.085), new THREE.Vector3(1.18, 0.55, side * 0.09), true);
+      add(thigh);
+      strap(new THREE.Vector3(0.52, front(0.52, 0.042) + 0.004, side * 0.042), atBuckle(-0.01, 0.004, side * 0.03));
+      strap(new THREE.Vector3(0.75, front(0.75, 0.054) - 0.004, side * 0.054), atBuckle(0.015, -0.004, side * 0.03));
+    }
+    const disc = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 20), K.trim, false);
+    disc.position.copy(atBuckle(0, 0.004, 0));
+    disc.quaternion.setFromUnitVectors(_up, new THREE.Vector3(Math.sin(lean), Math.cos(lean), 0));
+    add(disc);
   }
   // ---------- the steering wheel ----------
   // Modelled on a modern F1 wheel: a carbon body 28 cm across with a screen and shift lights
@@ -2306,112 +2285,7 @@
   }
 
   // ---------- the driver's arms ----------
-  // A scanned human arm (MakeHuman, js/assets/arm.js) from the shoulder to the fingertips,
-  // fingers posed round a grip and dressed in a suit sleeve and glove, skinned onto five
-  // bones: shoulder, upper arm, forearm, forearm twist, hand. Each frame the hand is placed on
-  // its grip, the elbow is solved, and every bone gets a rigid transform from the rest arm to
-  // the car frame. The left arm is the right one mirrored.
-  const ARM_SCALE = 1.12; // the base mesh is a small adult; a driver's reach to the wheel
-  let _arm;
-  function armData() {
-    if (_arm !== undefined) return _arm;
-    const A = F1.Assets && F1.Assets.arm;
-    if (!A) return (_arm = null);
-    const bytes = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
-    // MakeHuman faces +z with y up and the right arm toward -x; the car faces +X with +Z right
-    const toCar = (v, out = new THREE.Vector3()) => out.set(v[2] * ARM_SCALE, v[1] * ARM_SCALE, -v[0] * ARM_SCALE);
-    const dirCar = v => new THREE.Vector3(v[2], v[1], -v[0]).normalize();
-    const pos = new Float32Array(bytes(A.p)), ix = new Uint16Array(bytes(A.ix)), w = new Uint8Array(bytes(A.w)), zone = new Uint8Array(bytes(A.zone));
-    const n = pos.length / 3, car = new Float32Array(n * 3), v = new THREE.Vector3();
-    for (let i = 0; i < n; i++) { toCar([pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], v); car.set([v.x, v.y, v.z], i * 3); }
-    const J = A.joints, H = A.hand;
-    const X0 = dirCar(H.x), Y0 = dirCar(H.y); Y0.addScaledVector(X0, -Y0.dot(X0)).normalize();
-    const Z0 = new THREE.Vector3().crossVectors(X0, Y0);
-    const RF0 = new THREE.Matrix4().makeBasis(X0, Y0, Z0).setPosition(toCar(H.c));
-    const S0 = toCar(J.shoulder), E0 = toCar(J.elbow), F0 = toCar(J.fore2), W0 = toCar(J.wrist);
-    return (_arm = { car, ix, w, zone, n, S0, E0, F0, W0, RF0inv: RF0.clone().invert(), L1: S0.distanceTo(E0), L2: E0.distanceTo(W0),
-      h0: new THREE.Vector3().crossVectors(E0.clone().sub(S0), W0.clone().sub(E0)).normalize() });
-  }
-  // geometry for one side: the left is the right mirrored across the car's centre line
-  const _armGeo = {}, _armArgs = {};
-  // A car's own hand pose (js/assets/handpose.js, made by tools/handgrip.py): the glove re-posed
-  // on the MakeHuman finger bones (knuckle, middle and end joint of every finger, skinned with the
-  // base mesh's own weights) into the rest a grasp simulation found on that car's wheel, the palm
-  // settled onto the handle and every finger closed round it. Returns
-  // { car: rest positions in the car frame, fing: 1 where a vertex belongs to a finger, thumb:
-  // the thumb's curl, rot (columns) and off: the hand's settle in its own frame } or null.
-  const _pose = {};
-  function handPose(id) {
-    if (id in _pose) return _pose[id];
-    const HP = F1.Assets && F1.Assets.handPose, P = HP && HP.cars[id], A = armData();
-    if (!P || !A) return (_pose[id] = null);
-    const bytes = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
-    const pos = new Float32Array(bytes(P.p)), car = new Float32Array(pos.length);
-    for (let i = 0; i < pos.length; i += 3) { car[i] = pos[i + 2] * ARM_SCALE; car[i + 1] = pos[i + 1] * ARM_SCALE; car[i + 2] = -pos[i] * ARM_SCALE; }
-    return (_pose[id] = { car, fing: new Uint8Array(bytes(HP.fing)), thumb: P.thumb, off: P.off, rot: P.rot || [[1, 0, 0], [0, 1, 0], [0, 0, 1]] });
-  }
-  // The posed thumb stands up over the wheel's face; a driver tucks it into the grip's finger
-  // hole. Bend it there: points along the thumb (from its root low on the fist to
-  // its tip above the fist, in the grip frame: x into the palm, y toward the wrist, z along
-  // the bar) turn about an axis through the root, the turn growing from nothing at the root
-  // to the full angle past the middle joint, and fading out sideways so the palm stays put.
-  // With a car's own hand pose the fingers are left alone (they have bones of their own there).
-  // THUMB: [axis x, y, z, angle (radians)]; G.__thumb overrides it (then rebuild the arms).
-  const THUMB = [1, 0, 0, 1.0], TH_ROOT = [0.012, 0.008, 0.008], TH_TIP = [0.02, 0, 0.072];
-  function thumbBend(p, sd, T0, base, fing) {
-    const A = armData(), T = G.__thumb || T0 || THUMB, inv = A.RF0inv, fwd = inv.clone().invert();
-    const root = new THREE.Vector3(...TH_ROOT), tip = new THREE.Vector3(...TH_TIP), ax = tip.clone().sub(root), L = ax.length();
-    ax.divideScalar(L);
-    const q = new THREE.Quaternion(), axis = new THREE.Vector3(T[0], T[1], T[2]).normalize(), v = new THREE.Vector3(), d = new THREE.Vector3();
-    for (let i = 0; i < A.n; i++) {
-      if (A.w[i * 5 + 4] < 100 || (fing && fing[i])) continue;
-      v.set(base[i * 3], base[i * 3 + 1], base[i * 3 + 2]).applyMatrix4(inv);
-      d.subVectors(v, root);
-      const t = d.dot(ax) / L, r = d.clone().addScaledVector(ax, -d.dot(ax)).length();
-      const k = THREE.MathUtils.smoothstep(t, 0.12, 0.6) * (1 - THREE.MathUtils.smoothstep(r, G.__thR0 || 0.011, G.__thR1 || 0.017));
-      if (k <= 0) continue;
-      q.setFromAxisAngle(axis, T[3] * k);
-      v.sub(root).applyQuaternion(q).add(root).applyMatrix4(fwd);
-      p[i * 3] = v.x; p[i * 3 + 1] = v.y; p[i * 3 + 2] = sd < 0 ? -v.z : v.z;
-    }
-  }
-  // debug: rebuild the arms' geometry after changing G.__thumb
-  function rebuildArms() {
-    for (const key of Object.keys(_armGeo)) {
-      const G0 = _armGeo[key], args = _armArgs[key];
-      delete _armGeo[key];
-      const G1 = armGeo(...args);
-      G0.attributes.position.array.set(G1.attributes.position.array); G0.attributes.position.needsUpdate = true; G0.computeVertexNormals();
-      _armGeo[key] = G0;
-    }
-  }
-  // one geometry per side, thumb bend (each car's wheel has its own thumb hole) and hand pose
-  function armGeo(sd, T, poseId) {
-    const key = [sd].concat(T || THUMB).map(x => +x.toFixed(4)).concat(poseId || '').join(',');
-    if (_armGeo[key]) return _armGeo[key];
-    const A = armData(), G = new THREE.BufferGeometry(), n = A.n, HP = poseId ? handPose(poseId) : null;
-    const base = HP ? HP.car : A.car, p = new Float32Array(base);
-    if (sd < 0) for (let i = 0; i < n; i++) p[i * 3 + 2] = -p[i * 3 + 2];
-    const ix = new Uint16Array(A.ix);
-    if (sd < 0) for (let t = 0; t < ix.length; t += 3) { const k = ix[t + 1]; ix[t + 1] = ix[t + 2]; ix[t + 2] = k; }
-    const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) {
-      const ws = [0, 1, 2, 3, 4].map(b => [b, A.w[i * 5 + b] / 255]).sort((a, b) => b[1] - a[1]).slice(0, 4);
-      const t = ws.reduce((s, x) => s + x[1], 0) || 1;
-      ws.forEach(([b, x], k) => { si[i * 4 + k] = b; sw[i * 4 + k] = x / t; });
-      const z = A.zone[i]; // 0 sleeve, 1 glove, 2 gauntlet, 3 knuckle panel
-      col.set(z === 0 ? [1, 0, 0] : z === 3 ? [0, 0, 1] : [0, 1, 0], i * 3);
-    }
-    thumbBend(p, sd, T, base, HP && HP.fing);
-    G.setAttribute('position', new THREE.BufferAttribute(p, 3));
-    G.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
-    G.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
-    G.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    G.setIndex(new THREE.BufferAttribute(ix, 1));
-    G.computeVertexNormals();
-    _armArgs[key] = [sd, T, poseId];
-    return (_armGeo[key] = G);
-  }
+  // Gloves and sleeves: js/r3-glove.js. Here only the cloth the suit and the gloves share.
   // Cloth relief, 1024 px for a 5 cm tile (about 50 px per millimetre), as heights:
   // R the suit's Nomex twill, G the glove backs' fine knit, B the palms' suede nap.
   let _fab = null;
@@ -2453,208 +2327,6 @@
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8;
     return (_fab = t);
   }
-  // Suit and glove in one material. The vertex colour picks sleeve (r), glove (g) or knuckle
-  // panel (b); in the glove, faces turned toward the palm are suede. Cloth relief comes from
-  // fabricTexture, projected three ways onto the arm's rest pose (the geometry before
-  // skinning), so the weave stays put on the cloth as the arm bends, and is applied as bump
-  // relief from its screen-space slope. The gloves are black whatever the team: black knit
-  // backs, a slightly deeper black knuckle panel, dark stitching. The sleeve and the band
-  // round the gauntlet cuff take the team's colours.
-  function armMaterial(team, sd) {
-    const A = armData(), m3 = v => (sd < 0 ? new THREE.Vector3(v.x, v.y, -v.z) : v.clone());
-    const suit = new THREE.Color(team.base), acc = new THREE.Color(team.accent);
-    const glove = new THREE.Color(0x26272b), panel = new THREE.Color(0x1a1b1e);
-    const X0 = new THREE.Vector3().setFromMatrixColumn(A.RF0inv.clone().invert(), 0);
-    // Cloth sheen is light scattered by the fibres, so it takes the fabric's own colour; an
-    // untinted sheen on a dark glove turns every edge pale where the sun grazes it
-    const m = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.84, metalness: 0, sheen: 1, sheenRoughness: 0.65, sheenColor: new THREE.Color(0xffffff) });
-    const u = {
-      uSuit: { value: suit.multiplyScalar(0.8) }, uGlove: { value: glove }, uPanel: { value: panel }, uBand: { value: acc }, uSuede: { value: new THREE.Color(0x2b2c30) },
-      uFab: { value: fabricTexture() }, uPalm: { value: m3(X0) }, uWrist: { value: m3(A.W0) }, uUpArm: { value: m3(A.F0.clone().sub(A.W0).normalize()) },
-    };
-    m.userData.patchKey = 'arm';
-    m.userData.patchExtra = sh => {
-      Object.assign(sh.uniforms, u);
-      sh.vertexShader = 'varying vec3 vRP; varying vec3 vRN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vRP = position; vRN = normal;');
-      sh.fragmentShader = [
-        'varying vec3 vRP; varying vec3 vRN;',
-        'uniform vec3 uSuit; uniform vec3 uGlove; uniform vec3 uPanel; uniform vec3 uBand; uniform vec3 uSuede; uniform sampler2D uFab;',
-        'uniform vec3 uPalm; uniform vec3 uWrist; uniform vec3 uUpArm;',
-        'vec4 fabTri(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= w.x + w.y + w.z;',
-        '  return texture2D(uFab, p.zy) * w.x + texture2D(uFab, p.xz) * w.y + texture2D(uFab, p.xy) * w.z; }',
-      ].join('\n') + '\n' + sh.fragmentShader
-        .replace('#include <color_fragment>', [
-          '  vec3 aN = normalize(vRN);',
-          '  vec4 aF = fabTri(vRP / 0.05, aN);', // 5 cm tile
-          '  float aGl = vColor.g + vColor.b, aSu = aGl * smoothstep(0.25, 0.55, dot(aN, uPalm));',
-          '  float aAl = dot(vRP - uWrist, uUpArm);', // metres up the forearm from the wrist
-          '  vec3 aCol = uSuit * vColor.r + uGlove * vColor.g + uPanel * vColor.b;',
-          '  aCol = mix(aCol, uSuede, aSu);',
-          // gauntlet: a band in the team's accent colour and a dark stitched edge
-          '  float aCuff = vColor.g * step(0.0, aAl);',
-          '  aCol = mix(aCol, uBand, aCuff * step(0.045, aAl) * step(aAl, 0.054));',
-          '  aCol = mix(aCol, vec3(0.045), aCuff * step(0.064, aAl) * step(aAl, 0.068));',
-          '  float aH = mix(aF.r, mix(aF.g, aF.b, aSu), aGl);',
-          // the cloth reads at a glance: weave and knit light and dark, as on a real suit
-          '  aCol *= mix(0.74, 1.12, aH);',
-          // palm grip: a field of small dark silicone dots printed on the suede
-          '  vec2 aDp = fract(vec2(vRP.x + vRP.z, vRP.y) * 190.0) - 0.5;',
-          '  aCol = mix(aCol, vec3(0.03), aSu * (1.0 - smoothstep(0.17, 0.24, length(aDp))));',
-          // gauntlet: a dark hook-and-loop strap round the wrist with a stitched edge
-          '  float aStrap = aCuff * smoothstep(0.004, 0.008, aAl) * (1.0 - smoothstep(0.036, 0.04, aAl));',
-          '  aCol = mix(aCol, vec3(0.05) * (0.8 + 0.4 * aF.b), aStrap);',
-          '  aCol = mix(aCol, vec3(0.045), aCuff * (step(0.008, aAl) * step(aAl, 0.0095) + step(0.0345, aAl) * step(aAl, 0.036)));',
-          // suit sleeve: stitched panel seams round the forearm, a darker double line
-          '  float aSm = fract(aAl / 0.085);',
-          '  aCol *= 1.0 - 0.45 * vColor.r * step(0.07, aAl) * (step(aSm, 0.012) + step(0.03, aSm) * step(aSm, 0.04));',
-          '  diffuseColor.rgb = aCol;',
-        ].join('\n'))
-        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  material.sheenColor *= clamp(diffuseColor.rgb * 2.6, 0.0, 1.0);')
-        .replace('#include <normal_fragment_maps>', [
-          '#include <normal_fragment_maps>',
-          // bump relief from the cloth height (Mikkelsen's screen-space method)
-          '  {',
-          '    float aHs = aH * mix(0.00055, 0.0005, aSu);',
-          '    vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition);',
-          '    float dHx = dFdx(aHs), dHy = dFdy(aHs);',
-          '    vec3 R1 = cross(sY, normal), R2 = cross(normal, sX);',
-          '    float det = dot(sX, R1) * faceDirection;',
-          '    vec3 grad = sign(det) * (dHx * R1 + dHy * R2);',
-          '    normal = normalize(abs(det) * normal - grad);',
-          '  }',
-        ].join('\n'))
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.95, aSu);');
-    };
-    return m;
-  }
-  function makeArm(sd, team, T, poseId) {
-    if (!armData()) return null;
-    const bones = [0, 1, 2, 3, 4].map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; b.matrixWorldAutoUpdate = false; return b; });
-    const skel = new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4()));
-    // (three uploads a skeleton's bone texture every frame it is drawn: here only when poseArm has moved it)
-    skel.moved = true;
-    skel.update = function () { if (!this.moved && this.boneTexture) return; this.moved = false; THREE.Skeleton.prototype.update.call(this); };
-    const mesh = new THREE.SkinnedMesh(armGeo(sd, T, poseId), armMaterial(team, sd));
-    mesh.bindMode = THREE.DetachedBindMode;
-    mesh.bind(skel, new THREE.Matrix4());
-    mesh.frustumCulled = false; mesh.castShadow = true;
-    return { sd, mesh, bones };
-  }
-  // Solve a right arm: hand frame Hc (hand frame to car frame), shoulder S. Fills out[0..4]
-  // with rest-to-car bone transforms.
-  const _a = { W: new THREE.Vector3(), E: new THREE.Vector3(), d: new THREE.Vector3(), p: new THREE.Vector3(), u: new THREE.Vector3(), f: new THREE.Vector3(), h: new THREE.Vector3(),
-    m1: new THREE.Matrix4(), m2: new THREE.Matrix4(), q: new THREE.Quaternion(), qt: new THREE.Quaternion(), F: new THREE.Vector3(), S: new THREE.Vector3() };
-  function frameMap(out, a0, h0, a1, h1, from, to) {
-    // rotation taking (a0, h0) to (a1, h1), pivoting point `from` onto `to`
-    const b0 = _a.p.crossVectors(a0, h0), M0 = _a.m1.makeBasis(a0, h0, b0);
-    const b1 = new THREE.Vector3().crossVectors(a1, h1), M1 = _a.m2.makeBasis(a1, h1, b1);
-    out.multiplyMatrices(M1, M0.transpose());
-    const t = from.clone().applyMatrix4(out);
-    out.setPosition(to.x - t.x, to.y - t.y, to.z - t.z);
-    return out;
-  }
-  function solveArm(Hc, S, out) {
-    const A = armData(), a = _a;
-    out[4].multiplyMatrices(Hc, A.RF0inv);
-    const W = a.W.copy(A.W0).applyMatrix4(out[4]);
-    // Reaching for a grip the wheel has turned high, a driver does not straighten the arm and
-    // lift the elbow: the shoulder rolls forward toward the wheel and the elbow stays down in
-    // the tub, so the forearm still comes up to the grip from below. Shift the shoulder toward
-    // the wrist (up to 10 cm) so the arm keeps a bend.
-    a.d.subVectors(W, S);
-    const reach0 = a.d.length(), bend = 0.78 * (A.L1 + A.L2);
-    S = a.S.copy(S);
-    if (reach0 > bend) S.addScaledVector(a.d, Math.min(0.1, reach0 - bend) / reach0);
-    a.d.subVectors(W, S);
-    let d = a.d.length();
-    const maxD = A.L1 + A.L2 - 0.002;
-    if (d > maxD) { W.copy(S).addScaledVector(a.d, maxD / d); d = maxD; }
-    a.d.normalize();
-    const along = (A.L1 * A.L1 - A.L2 * A.L2 + d * d) / (2 * d), up = Math.sqrt(Math.max(0, A.L1 * A.L1 - along * along));
-    // elbows low and out in the tub; lifting past the rim they may swing out over the side
-    a.p.set(-0.2, -1, 0.12); a.p.addScaledVector(a.d, -a.p.dot(a.d)).normalize();
-    const E = a.E.copy(S).addScaledVector(a.d, along).addScaledVector(a.p, up);
-    E.y = Math.max(0.36, Math.min(0.7, E.y)); // never up near the eyes
-    E.z = Math.max(0.07, Math.min(E.z, 0.125 + Math.max(0, E.y - 0.64) * 0.35)); // elbows tucked in, forearms close together
-    // As the grip rises toward the top of the wheel, the elbow drops under it, as onboard footage
-    // shows at full lock: the forearm comes up from an elbow low by the driver's ribs. The wrist
-    // limits how far: the forearm turns from where a straight wrist would put it (fN) toward
-    // upright, but by no more than the wrist can bend (55 degrees), so the hand stays in line
-    // with the forearm instead of kinking off the cuff. The shoulder follows to keep the upper
-    // arm its length.
-    const t = THREE.MathUtils.smoothstep(W.y, 0.71, 0.8);
-    if (t > 0) {
-      const fN = a.F.copy(A.W0).sub(A.E0).transformDirection(out[4]); // elbow to wrist, wrist straight
-      // elbow to wrist at full lock: up from below and behind, leaning in from the elbow's own side
-      // (about 25 degrees off upright), as onboard footage shows
-      const fT = a.p.set(0.3, 1, G.__ftZ != null ? G.__ftZ : -0.5).normalize();
-      const ang = fN.angleTo(fT);
-      if (ang > 1e-4) {
-        a.q.setFromUnitVectors(fN, fT);
-        a.qt.identity().slerp(a.q, Math.min(1, 0.96 / ang));
-        fN.applyQuaternion(a.qt);
-      }
-      E.lerp(a.p.copy(W).addScaledVector(fN, -A.L2), t);
-      S.sub(E).setLength(A.L1).add(E);
-    }
-    // upper arm and forearm share the elbow's hinge axis
-    a.u.subVectors(E, S).normalize(); a.f.subVectors(W, E).normalize();
-    a.h.crossVectors(a.u, a.f);
-    if (a.h.lengthSq() < 1e-6) a.h.set(0, 0, 1).cross(a.u);
-    a.h.normalize();
-    const u0 = A.E0.clone().sub(A.S0).normalize(), f0 = A.W0.clone().sub(A.E0).normalize();
-    frameMap(out[1], u0, A.h0, a.u, a.h, A.S0, S);
-    frameMap(out[2], f0, A.h0, a.f, a.h, A.E0, E);
-    out[0].copy(out[1]);
-    // the forearm's twist bone takes half the hand's roll about the forearm
-    const r2 = a.q.setFromRotationMatrix(out[2]), rh = a.qt.setFromRotationMatrix(out[4]);
-    const rel = r2.clone().invert().multiply(rh); // in the rest frame
-    const proj = f0.dot(new THREE.Vector3(rel.x, rel.y, rel.z));
-    const tw = new THREE.Quaternion(f0.x * proj, f0.y * proj, f0.z * proj, rel.w).normalize();
-    const half = new THREE.Quaternion().slerp(tw, 0.5);
-    const q3 = r2.clone().multiply(half);
-    const Fp = a.F.copy(A.F0).applyMatrix4(out[2]);
-    out[3].makeRotationFromQuaternion(q3);
-    const t3 = A.F0.clone().applyMatrix4(out[3]);
-    out[3].setPosition(Fp.x - t3.x, Fp.y - t3.y, Fp.z - t3.z);
-  }
-  const _mirZ = new THREE.Matrix4().makeScale(1, 1, -1);
-  const _roll = new THREE.Matrix4(), _gp = new THREE.Vector3();
-  const _sol = [0, 1, 2, 3, 4].map(() => new THREE.Matrix4()), _Hc = new THREE.Matrix4(), _spinR = new THREE.Matrix4();
-  // place one arm for the wheel's current turn
-  function poseArm(arm, ck) {
-    // the right arm's case: for the left, mirror the wheel's turn and the result
-    const sp = arm.sd > 0 ? ck.spin.rotation.z : -ck.spin.rotation.z;
-    _spinR.makeRotationZ(sp);
-    // Past about 30 degrees of lock the hand turns round the grip handle itself (the way a
-    // hand twists on a throttle), so as the grip is carried toward the top the wrist swings
-    // back toward the driver and the forearm can come up from below with the wrist nearly
-    // straight, as in onboard footage. Turning about the handle keeps the palm wrapped on it:
-    // a roll in the wheel's plane instead swings the heel of the hand into the wheel body.
-    // A small part of the turn is still taken up in the wheel's plane.
-    const H = handMatrix(1, ck.grip[0], ck.grip[1], ck.grip[2], ck.grip[3] || 1), kn = THREE.MathUtils.smoothstep(Math.abs(sp), 0.5, 1.6);
-    if (kn > 0) {
-      _gp.setFromMatrixPosition(H);
-      const twist = (G.__handTip != null ? G.__handTip : -0.9) * kn * Math.sign(sp), roll = (G.__handRoll != null ? G.__handRoll : 0.2) * kn;
-      H.premultiply(_roll.makeTranslation(-_gp.x, -_gp.y, -_gp.z)).premultiply(_roll.makeRotationY(twist))
-        .premultiply(_roll.makeRotationZ(-sp * roll))
-        // and tips forward, away from the driver (about the wheel's level axis, as seen from the seat),
-        // so the palm stands off the rim instead of pressing flat into it
-        .premultiply(_roll.makeRotationZ(sp)).premultiply(_roll.makeRotationX((G.__handPitch != null ? G.__handPitch : -0.35) * kn)).premultiply(_roll.makeRotationZ(-sp))
-        .premultiply(_roll.makeTranslation(_gp.x, _gp.y, _gp.z));
-    }
-    // a car's own hand pose: the hand as it rests on that wheel's handle (after the twist, which
-    // turns about the handle's axis)
-    if (ck.settle) H.multiply(ck.settle);
-    _Hc.multiplyMatrices(ck.pivot.matrix, _spinR).multiply(H);
-    solveArm(_Hc, arm.shoulder, _sol);
-    arm.mesh.skeleton.moved = true;
-    arm.bones.forEach((b, k) => {
-      if (arm.sd > 0) b.matrixWorld.copy(_sol[k]);
-      else b.matrixWorld.multiplyMatrices(_mirZ, _sol[k]).multiply(_mirZ);
-    });
-  }
-
   function buildCockpit(team, driverIdx, MD) {
     const K = cockpitMats(team, driverIdx);
     const group = new THREE.Group();
@@ -2700,12 +2372,12 @@
       group.add(col);
     }
     group.add(mesh(tubGeo(), K.tub, false));
-    const inner = cockpitInterior(K, mesh, MD && MD.id);
+    const inner = cockpitInterior(K, mesh, MD && MD.id, pivot.position.y);
     group.add(inner.grp);
     // --- driver: reclined torso (outside views only), helmet, arms reaching the grips ---
     // (eye level is EYE.y, the height of the cockpit camera: the helmet's visor sits level with it)
-    const hips = new THREE.Vector3(0.48, 0.44, 0), chest = new THREE.Vector3(0.13, 0.67, 0);
-    const torso = mesh(new THREE.CapsuleGeometry(0.15, 0.3, 6, 14), K.suit);
+    const hips = new THREE.Vector3(0.43, 0.42, 0), chest = new THREE.Vector3(0.13, 0.67, 0);
+    const torso = mesh(torsoGeometry(), K.suit);
     placeBone(torso, hips, chest, 1); torso.scale.z = 1.25; torso.scale.x = 0.85;
     group.add(torso);
     // the helmet (js/r3-helmet.js), the driver's own design in the team's colours
@@ -2729,15 +2401,9 @@
     const ts = mesh(torso.geometry, ghost); ts.position.copy(torso.position); ts.quaternion.copy(torso.quaternion); ts.scale.copy(torso.scale); group.add(ts);
     // (only the shadow cameras see them: in the picture they drew nothing, but each cost a draw a car)
     if (F1.R3Shadow) for (const m of [hs, ts]) { m.layers.set(F1.R3Shadow.SHADOW_ONLY); if (F1.R3Shadow.CAR_SH) m.layers.enable(F1.R3Shadow.CAR_SH); }
-    // arms: the scanned, dressed arms (makeArm), shoulders low in the tub
-    const arms = [];
-    for (const sd of [-1, 1]) {
-      const arm = makeArm(sd, team, MD && MD.thumb, MD && handPose(MD.id) ? MD.id : null);
-      if (!arm) continue;
-      arm.shoulder = new THREE.Vector3(0.34, 0.54, 0.115); // the right one; the left is solved mirrored
-      group.add(arm.mesh);
-      arms.push(arm);
-    }
+    // the arms, shoulders low in the tub
+    const arms = [-1, 1].map(side => F1.R3Glove.makeArm(side, team, MD && MD.id, fabricTexture(), dv[3]));
+    group.add(...arms.map(arm => arm.mesh));
     // The steering wheel's shadow in two draws instead of one per part (mergeCasters): the big parts,
     // and the small ones (buttons, lamps, the screen), whose merged caster joins disp.fine so that
     // js/render3d.js switches its layers with theirs (only near the camera, see swFine)
@@ -2757,9 +2423,20 @@
     const lens = mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.012, 14), K.M.visor, false); lens.rotation.z = Math.PI / 2; lens.position.set(-0.462, 1.205, 0);
     if (!MD) group.add(mast, bar, lens); // (a car model has its own T-cam pod)
     const grip = (MD && MD.grip) || [GRIP_X, -0.019, 0];
-    // a car's own hand pose rests the hand on the handle (turned and moved in the hand's frame)
-    const HP = MD && handPose(MD.id), settle = HP ? new THREE.Matrix4().makeBasis(...HP.rot.map(c => new THREE.Vector3(...c))).setPosition(...HP.off) : null;
-    return { group, pivot, spin, arms, grip, settle, steer: null, helmet, povOnly: inner.povOnly, disp, swFine: disp.fine || [], head, neck: NECK, hs: { y: 0, p: 0, r: 0, vy: 0, vp: 0, vr: 0, t: 0, ph: Math.random() * 6.28 } };
+    return { group, pivot, spin, arms, grip, steer: null, helmet, povOnly: inner.povOnly, disp, swFine: disp.fine || [], head, neck: NECK, hs: { y: 0, p: 0, r: 0, vy: 0, vp: 0, vr: 0, t: 0, ph: Math.random() * 6.28 } };
+  }
+
+  // the driver's trunk from outside, slimmer toward the hips, where the elbows lie beside it
+  function torsoGeometry() {
+    const LENGTH = 0.3, HIP_WIDTH = 0.38, HIP_DEPTH = 0.8;
+    const g = new THREE.CapsuleGeometry(0.15, LENGTH, 6, 14), P = g.attributes.position;
+    for (let i = 0; i < P.count; i++) {
+      const up = THREE.MathUtils.clamp(P.getY(i) / LENGTH + 0.5, 0, 1);
+      P.setX(i, P.getX(i) * (HIP_DEPTH + (1 - HIP_DEPTH) * up));
+      P.setZ(i, P.getZ(i) * (HIP_WIDTH + (1 - HIP_WIDTH) * up));
+    }
+    g.computeVertexNormals();
+    return g;
   }
 
   // orient a unit-height mesh (Y axis) from a to b
@@ -2800,7 +2477,8 @@
     ck.steer = a;
     ck.spin.rotation.z = a;
     ck.pivot.updateMatrix(); ck.spin.updateMatrix();
-    for (const arm of ck.arms) poseArm(arm, ck);
+    const grip = handMatrix(1, ...ck.grip);
+    for (const arm of ck.arms) F1.R3Glove.poseArm(arm, ck, grip);
   }
 
   // The driver's head, as a real driver's moves: it turns into the corner ahead of the car's
@@ -2917,7 +2595,7 @@
     scene.traverse(o => { const ck = o.userData && o.userData.cockpit; if (ck && ck.arms) { ck.steer = null; updateCockpit(o, 0); } });
   }
 
-  F1.R3Car = { liteCar, model: team => modelFor(team), haloShadow, bodyTune, BODY_DEF, allParts, thumbFor: MD => thumbFor(MD), armData: () => armData(), rebuildArms, updateHead, debugHands, makeCar: makeAnyCar, mergeWheels, wheelParts, setCompound, setLod, updateCockpit, velHull, hasModel: team => !!modelFor(team), loft, box, beam, merge };
+  F1.R3Car = { liteCar, model: team => modelFor(team), haloShadow, bodyTune, BODY_DEF, allParts, updateHead, debugHands, makeCar: makeAnyCar, mergeWheels, wheelParts, setCompound, setLod, updateCockpit, velHull, hasModel: team => !!modelFor(team), loft, box, beam, merge };
   // (the F7 panel's body values, loaded before this file was)
   if (F1.TyreTune && F1.TyreTune.applyBody) F1.TyreTune.applyBody();
 })(typeof window !== 'undefined' ? window : globalThis);
