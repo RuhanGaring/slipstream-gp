@@ -17,6 +17,6 @@
   // which pages may use it, separated by commas (the game's own address)
   // ADMIN_HOST: the one address under which /admin answers
   // OPEN_RACES: "off" until the owner has signed in on the admin site once; "on" leaves it to the switch there
-  "vars": { "ORIGINS": "https://ruhangaring.github.io", "ADMIN_HOST": "slipstream-rooms.ruhanopogi.workers.dev", "OPEN_RACES": "off" },
+  "vars": { "ORIGINS": "https://ruhangaring.github.io", "ADMIN_HOST": "slipstream-rooms.ruhanopogi.workers.dev", "OPEN_RACES": "on" },
   "observability": { "enabled": false }
 }
