@@ -79,7 +79,9 @@
   // which part of all this is on show. The game's state changes without any news of the room and without a picture of the
   // race (qualifying ends, the next race loads, the results come), so a slow clock of its own asks too
   function dress(ses, L) {
-    const g = F1.Game, q = NP.of(ses), load = g.state === 'loading', live = g.state === 'race' && !g.paused, s = [load, live, !!q.open, q.pick, !!g.spectate, !!(g.mobile && g.mobile()), !!L.grid.firstChild].join(); if (s === L.was) return; L.was = s;
+    const g = F1.Game, q = NP.of(ses), load = g.state === 'loading', live = g.state === 'race' && !g.paused, s = [load, live, !!q.open, q.pick, !!g.spectate, !!(g.mobile && g.mobile()), !!L.grid.firstChild, live && Skin.hud || Skin.id].join(); if (s === L.was) return; L.was = s;
+    // (over a race it looks like the race's display, which is chosen apart from the menus; over the loading page like the menus)
+    L.el.dataset.ui = live && Skin.hud || Skin.id || '';
     L.el.className = (load ? 'load' : live ? 'show' : '') + (q.open ? ' open' : '') + (g.spectate ? ' watch' : '') + (L.grid.firstChild ? ' gridded' : ''); document.body.classList.toggle('np-loads', load); document.body.classList.toggle('np-grids', !!L.grid.firstChild); document.body.classList.toggle('np-open', live && !!q.open); [...L.list.children].forEach((b, k) => b.classList.toggle('on', k === q.pick));
   }
   // whom the race waits for, over the loading screen and the empty grid: one line for each player until all are there
@@ -92,23 +94,24 @@
   // qualifying: the place, the own best, the way to the first place and what is left, four times a second at most
   const SAY = { out: 'Out lap', lap: 'Timed lap', in: 'In lap', done: 'Finished', gone: 'Not here' }, clock = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const MID = '#hud-skin :is(.b-mid, .hm, .hd-tc, .h-top, .h-c, .h-mid), #msgs';
-  // (there is not always room for both: the line of advice steps aside as long as a message reaches it)
+  // (there is not always room for both: the line of advice steps aside as long as a message reaches it, and where
+  // the strip has moved it down, as long as it lies on anything of the display)
   function aside() {
     const h = document.getElementById('hint'); if (!h) return; let hit = false;
     if (h.classList.contains('on')) {
-      const a = h.getBoundingClientRect(); for (const n of document.querySelectorAll(MID)) for (const x of n.querySelectorAll('*')) { if (hit || x.childElementCount || !x.textContent.trim() || x.checkVisibility && !x.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue; const b = x.getBoundingClientRect(); hit = b.bottom > a.top && b.top < a.bottom && b.right > a.left && b.left < a.right; }
+      const a = h.getBoundingClientRect(); for (const n of document.querySelectorAll(+h.dataset.np ? '#hud-skin' : MID)) for (const x of n.querySelectorAll('*')) { if (hit || x.childElementCount || !x.textContent.trim() && x.tagName !== 'CANVAS' || x.checkVisibility && !x.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue; const b = x.getBoundingClientRect(); hit = b.bottom > a.top && b.top < a.bottom && b.right > a.left && b.left < a.right; }
     }
     const v = hit ? 'hidden' : ''; if (h.style.visibility !== v) h.style.visibility = v;
   }
   // (the display's middle column, flags, lights and messages, begins under the strip, in every style; js/huds has the columns.
   // On a phone held upright the strip takes the column's own place, below the order and the times, and the line of advice
-  // moves down with the column where it stands close under it)
+  // moves down with the column where it stands close under it; Streak's stands on the dashboard and stays there)
   function under(D) {
     const up = !!D && document.body.classList.contains('mobile') && innerHeight > innerWidth, C = [...document.querySelectorAll(MID)].filter(n => n.getClientRects().length), of = n => parseFloat(n.dataset.np) || 0, own = n => n.getBoundingClientRect().top - of(n), at = up && C.length ? Math.min(...C.map(own)) : up ? 290 : 0;
     if (D) { const t = up ? Math.round(at) + 'px' : ''; if (D.style.top !== t) D.style.top = t; }
     const b = D ? D.getBoundingClientRect().bottom : 0, move = (n, y) => { if (Math.abs(y - of(n)) > 1 || !y && of(n)) { n.dataset.np = y; n.style.translate = y ? `0 ${y}px` : ''; } };
     for (const n of C) move(n, b > 0 ? Math.max(0, Math.ceil(b + 8 - own(n))) : 0);
-    const h = document.getElementById('hint'); if (h && h.getClientRects().length) { const d = own(h) - at; move(h, up && b > 0 && d > -10 && d < 70 ? Math.ceil(b + 8 - at) : 0); }
+    const h = document.getElementById('hint'); if (h && h.getClientRects().length) { const d = own(h) - at; move(h, up && b > 0 && Skin.hud !== 'streak' && d > -10 && d < 70 ? Math.ceil(b + 8 - at) : 0); }
   }
   function session(ses, L) {
     const t = now(); if (t - L.atQ < 250) return; L.atQ = t; under(L.quali); const Q = NP.quali && NP.quali(ses), m = Q && Q.rows && Q.rows[Q.me], pole = Q && Q.rows && Q.rows[0] && Q.rows[0].best;
