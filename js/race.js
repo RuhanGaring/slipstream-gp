@@ -1141,7 +1141,8 @@
       if (c.isPlayer) adaptField(race, si, n); else if (!c.retired && !c.incident) adaptSample(race, c, si, n, c.lapTimes.length * 3 + si);
     }
     let cls = 'none';
-    if (st < race.bestSec[si]) { race.bestSec[si] = st; cls = 'purple'; }
+    // (in a time trial a void lap sets no best sector)
+    if (st < race.bestSec[si] && (c.lapValid || race.mode !== 'tt')) { race.bestSec[si] = st; cls = 'purple'; }
     else if (st < c.bestSecs[si]) cls = 'green';
     else cls = 'yellow';
     if (st < c.bestSecs[si] && c.lapValid) c.bestSecs[si] = st;
@@ -1245,7 +1246,42 @@
         if (!prev || g.t < prev.t) { race.ghost = g; saveGhost(race.track.id, race.cfg.ttArcade ? 'arcade' : 'sim', g); event(race, 'pb', c, 'NEW PERSONAL BEST'); }
       }
     }
+    const done = race.ghostRec;
     race.ghostRec = { pts: [], t0: race.time };
+    lapBefore.delete(done);
+    lapBefore.set(race.ghostRec, done);
+  }
+  const lapBefore = new WeakMap(); // recording of a lap -> that of the lap before it, for a flashback over the line
+  // The ghost at race time t, null when there is none then.
+  function ghostNow(race, t) {
+    let r = race.ghostRec;
+    if (!race.ghost || !race.green || !r) return null;
+    if (t < r.t0 - 0.1) r = lapBefore.get(r); // (a flashback being wound back over the line)
+    return !r || t < r.t0 - 0.1 ? null : ghostAt(race.ghost, t - r.t0);
+  }
+
+  // ---------------- flashback in a time trial ----------------
+  // rollback() takes the race back (js/flashback.js). The lap driven on from there is void until the line is crossed again,
+  // however clean it is from now on. What was set before it stays set: a clean lap whose finish is taken back again is
+  // still the best lap. The ghost's clock and the recording of this lap go back with the car.
+  function trialBack(race, rollback) {
+    const c = race.player, { bestLap } = c, { fastest } = race;
+    const bestSecs = c.bestSecs.slice(), bestSec = race.bestSec.slice(), lapTimes = c.lapTimes.slice();
+    const to = rollback();
+    if (!to) return to;
+    Object.assign(c, { bestLap, bestSecs, lapTimes, lapValid: false });
+    Object.assign(race, { fastest, bestSec });
+    race.ghostRec = recordingAt(race, race.time);
+    return to;
+  }
+  function recordingAt(race, t) {
+    let r = race.ghostRec;
+    while (r && r.t0 > t) r = lapBefore.get(r);
+    if (!r) return null; // (before the line of a flying start)
+    const n = Math.floor((t - r.t0) * 20 + 1e-6) + 1, { x, y, h } = race.player;
+    const cut = { ...r, pts: r.pts.slice(0, n * 3), q: { t, x, y, h } }; // (a copy: the ghost of a best lap may be these very points)
+    lapBefore.set(cut, lapBefore.get(r));
+    return cut;
   }
 
   // ---------------- pit stop service ----------------
@@ -2242,7 +2278,7 @@
     event(race, 'done', null, '');
   }
 
-  F1.Race = { ghostAt, ahead, tenth, circles, NC, scWay, scCaps, scShow, yellowAt, THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
+  F1.Race = { ghostAt, ghostNow, trialBack, ahead, tenth, circles, NC, scWay, scCaps, scShow, yellowAt, THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
   // pit service hook used by AI.pitDrive
   F1.Race.attach = race => {
     race.servicePit = c => servicePit(race, c);

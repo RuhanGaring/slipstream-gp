@@ -934,9 +934,8 @@
   }
 
   function ghostPose(race) {
-    if (!(race.mode === 'tt' && race.ghost && race.green && race.ghostRec)) return null;
     // (at the moment the cars are drawn at, between two steps: at the last step's own time it jerked to and fro beside the player's)
-    return Race.ghostAt(race.ghost, race.time + scAhead - race.ghostRec.t0);
+    return race.mode === 'tt' ? Race.ghostNow(race, race.time + scAhead) : null;
   }
 
   // (the overlay is cleared only when something was drawn on it: clearing a full-screen canvas
@@ -2104,16 +2103,19 @@
   // ---------- flashback ----------
   // Hold the key: the race runs backwards (the replay recording, shown on the live cars) as far as
   // the snapshots go; let go and the race restarts from there, in slow motion for a moment so the
-  // driver can get hold of it. A tap keeps it rewinding until the key is pressed again. Time
-  // trials and qualifying have none: there the lap is the point. js/flashback.js has the state.
+  // driver can get hold of it. A tap keeps it rewinding until the key is pressed again. In a time
+  // trial there is no limit, but it costs the lap (js/race.js trialBack). Qualifying and practice have
+  // none: there the lap is the point. js/flashback.js has the state.
   const fb = { ring: null, P: null, left: 0, used: 0, slowT: 0, t0: 0, held: false };
   const FB_RATE = 2.2, FB_SLOW = 1.6, FB_HOLD = 280;
   Game.fb = fb;
   const fbEl = () => document.getElementById('fb');
   function fbSetup(race) {
-    const v = Game.raceDefaults.flashbacks == null ? 5 : Game.raceDefaults.flashbacks;
-    const can = F1.Flashback && !race.net && !Game.spectate && race.mode !== 'tt' && race.quali == null && v !== 0;
-    fb.ring = can ? new F1.Flashback.Ring(race, { step: 0.25, span: 30 }) : null;
+    const set = Game.raceDefaults.flashbacks == null ? 5 : Game.raceDefaults.flashbacks, v = race.mode === 'tt' ? 'inf' : set;
+    const can = F1.Flashback && !race.net && !Game.spectate && !race.practice && race.quali == null && v !== 0;
+    // (alone on the road nobody asks who passed a place first: a list that grows for as long as a time trial lasts, up to
+    // an hour and more, and made every snapshot bigger)
+    fb.ring = can ? new F1.Flashback.Ring(race, { step: 0.25, span: 30, leave: race.mode === 'tt' ? 'firstPass' : null }) : null;
     fb.left = v === 'inf' ? Infinity : +v; fb.used = 0; fb.slowT = 0; fb.P = null;
   }
   Game.fbCan = () => !!(fb.ring && fb.left > 0);
@@ -2163,7 +2165,7 @@
     fbEl().classList.remove('on');
     if (!go) return;
     const was = race.cars.map(hurtSig), lapWas = race.player.lap;
-    const s = r.rollback(P.T);
+    const trial = race.mode === 'tt', back = () => r.rollback(P.T), s = trial ? Race.trialBack(race, back) : back();
     if (!s) return;
     race.rec.rewind(s.t);
     race.cars.forEach((c, k) => { if (hurtSig(c) !== was[k] && R3ok) R3.dropCar(c); });
@@ -2176,7 +2178,8 @@
     snapPoses(race);
     fb.left--; fb.used++;
     fb.slowT = FB_SLOW;
-    HUD.message('FLASHBACK', 'blue', fb.left === Infinity ? '' : fb.left === 0 ? 'THAT WAS THE LAST ONE' : fb.left + ' LEFT', 1.6);
+    if (trial && p.dist > 0) HUD.message('FLASHBACK', 'yellow', 'LAP INVALIDATED', 2.2);
+    else HUD.message('FLASHBACK', 'blue', fb.left === Infinity ? '' : fb.left === 0 ? 'THAT WAS THE LAST ONE' : fb.left + ' LEFT', 1.6);
     if (F1.Hints) F1.Hints.note('flashback');
   }
 
