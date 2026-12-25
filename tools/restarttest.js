@@ -3,7 +3,8 @@
 // is, with the same hands at the wheel, the lap of a fresh start, to the last bit. The restart makes a new race on the
 // circuit that stands (js/game.js restartHere), so what is proven here is that no try leaves anything behind on it.
 // Not in it: what is drawn and heard.
-//   node tools/restarttest.js [circuit ...]        about half a minute a circuit
+// Standing and flying starts in turn, a circuit each; --flying or --standing for one kind.
+//   node tools/restarttest.js [--flying] [circuit ...]        about half a minute a circuit
 'use strict';
 const { summer } = require('./racehash.js');
 const { spawnSync } = require('child_process');
@@ -30,7 +31,8 @@ const TRIAL = {
   mode: 'tt', seed: 5, team: 2, driver: 0, difficulty: 2,
   assists: { damage: 'full', abs: true, tc: 1, autoGear: true, steerAssist: 0 },
 };
-const start = id => F1.Race.create({ ...TRIAL, track: id });
+let flying = false;
+const start = id => F1.Race.create({ ...TRIAL, track: id, flying });
 
 // The race goes on until `done` says so, driven by the AI (hands null) or by hands(ctl, k), which sets the controls for step k.
 function drive(race, done, hands) {
@@ -110,11 +112,11 @@ function parting(a, b) {
 }
 
 function test(id) {
-  const own = spawnSync(process.execPath, [__filename, '--fresh', id], { maxBuffer: 1 << 28 });
+  const own = spawnSync(process.execPath, [__filename, '--fresh', id, flying ? '--flying' : '--standing'], { maxBuffer: 1 << 28 });
   const fresh = JSON.parse(own.stdout);
   let bad = 0;
   const check = (name, ok, extra) => {
-    say((ok ? 'ok   ' : 'FAIL ') + id + ', ' + name + (extra ? '  ' + extra : ''));
+    say((ok ? 'ok   ' : 'FAIL ') + id + (flying ? ' flying, ' : ' standing, ') + name + (extra ? '  ' + extra : ''));
     if (!ok) bad++;
   };
   check('a fresh lap', fresh.lap > 0, fresh.lap + ' s');
@@ -130,10 +132,18 @@ function test(id) {
   return bad;
 }
 
-if (process.argv[2] === '--fresh') process.stdout.write(JSON.stringify(firstLaps(process.argv[3])));
-else {
-  const ids = process.argv.slice(2);
-  const bad = (ids.length ? ids : CIRCUITS).reduce((n, id) => n + test(id), 0);
+const args = process.argv.slice(2), kind = args.find(a => a === '--flying' || a === '--standing');
+const named = args.filter(a => !a.startsWith('--'));
+if (args[0] === '--fresh') {
+  flying = kind === '--flying';
+  process.stdout.write(JSON.stringify(firstLaps(named[0])));
+} else {
+  const ids = named.length ? named : CIRCUITS;
+  let bad = 0;
+  ids.forEach((id, i) => {
+    flying = kind ? kind === '--flying' : i % 2 === 1;
+    bad += test(id);
+  });
   say(bad ? bad + ' failed' : 'all passed');
   process.exit(bad ? 1 : 0);
 }

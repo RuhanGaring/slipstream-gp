@@ -38,7 +38,7 @@
       mobile: 'auto', touchSteer: 'pad', tSens: 1, tiltSens: 1, mSens: 1, mDead: 0.04, mCurve: 'progressive', mCentre: 0, mSmooth: 0.04, mInvert: false }, { gfx: isObj, wheel: isObj, camAdj: isObj }),
     raceDefaults: kept('slip_race', { laps: 3, difficulty: 2, grid: 10, field: 20, compound: 'M', abs: true, tc: 1, autoGear: true, steerAssist: true, damage: 'full', damageArcade: 'off', crash: 'std', lineSim: 'brake', lineArcade: 'full' }, {
       laps: num(1, 200), difficulty: v => !!F1.Data.DIFFICULTY[v] && typeof v === 'number', field: num(2, 20), grid: v => oneOf('pole', 'back', 'random')(v) || num(1, 20)(v), abs: v => /boolean|number/.test(typeof v), tc: v => /boolean|number/.test(typeof v), absL: num(0, 10), tcL: num(0, 10), steerAssist: v => /boolean|number/.test(typeof v), compound: v => v === 'auto' || !!F1.Car.COMPOUNDS[v],
-      damage: oneOf(true, false, 'full', 'limited', 'off'), damageArcade: oneOf('full', 'off'), lineSim: oneOf('full', 'brake', 'off'), lineArcade: oneOf('full', 'brake', 'off'), wkFmt: oneOf('full', 'quali'), chFmt: oneOf('race', 'quali', 'full'), flashbacks: v => v === 'inf' || num(0, 99)(v), cloudLv: num(0, 1), rainLv: num(0, 1), tod: v => v === 'track' || num(0, 24)(v) }),
+      damage: oneOf(true, false, 'full', 'limited', 'off'), damageArcade: oneOf('full', 'off'), lineSim: oneOf('full', 'brake', 'off'), lineArcade: oneOf('full', 'brake', 'off'), wkFmt: oneOf('full', 'quali'), chFmt: oneOf('race', 'quali', 'full'), flashbacks: v => v === 'inf' || num(0, 99)(v), ttStart: oneOf('flying', 'standing'), cloudLv: num(0, 1), rainLv: num(0, 1), tod: v => v === 'track' || num(0, 24)(v) }),
     champ: null, paused: false, hudOn: true,
   };
   // The only place where the state changes (docs/architecture.md): a breakpoint here shows who left the game in the wrong one.
@@ -1281,7 +1281,7 @@
     buildWorld(race.track);
     FX.parts.length = 0; FX.skidN = 0; FX.skidHead = 0; FX.debris.length = 0; if (R3ok && F1.R3Dirt) F1.R3Dirt.clear();
     if (R3ok) R3.clearDebris(); // (the wheels and pieces lying about from the race before)
-    evIdx = 0; finishT = -1; retireT = -1; acc = 0;
+    evIdx = 0; finishT = -1; retireT = -1; acc = 0; holdT = 0;
     trace.cur = []; trace.best = null;
     for (const c of race.cars) c.onShift = d => { if (c === (race.lodFocus || race.player)) Audio.shiftClack(d); };
     return race;
@@ -1722,6 +1722,7 @@
       // qualifying is run on softs, as the AI's timed laps are, unless a tyre was chosen
       compound: o.quali != null && sim && (!R.compound || R.compound === 'auto') ? 'S' : R.compound,
       ttArcade: o.mode === 'tt' && o.ttHandling !== 'sim', gridOrder: o.gridOrder || null, spectate: !!o.spectate, noGhost: o.quali != null || !!o.practice,
+      flying: o.mode === 'tt' && o.quali == null && !o.practice && R.ttStart !== 'standing',
       setup: sim && R.setupOn && !o.spectate && F1.Setup ? Game.carSetup(o.track) : null,
       adaptive: !!R.adaptive && !o.spectate,
     };
@@ -1730,11 +1731,6 @@
   // The race of a launch o with the settings cfg: a new one on the circuit, its cars at the start.
   function raceFor(o, cfg) {
     const race = newRace(cfg);
-    if (cfg.ttArcade) {
-      // arcade handling in time trial: same assists as the arcade race
-      Object.assign(race.player.assist, { gripMul: 1.12, stability: 1, tc: 8, tcL: 8, abs: true, absL: 7, autoGear: true, tyreSim: false });
-      race.sim = false;
-    }
     race.handling = cfg.ttArcade || o.mode === 'arcade' ? 'arcade' : 'sim';
     if (o.quali != null) race.quali = o.quali;
     if (o.practice) race.practice = true;
@@ -1742,6 +1738,10 @@
     Game.lastLaunch = o;
     return race;
   }
+
+  // (s that a race stands still in the picture before it runs: while the loading screen fades out over a flying start)
+  const FADE_S = 0.4;
+  let holdT = 0;
 
   // From here the race runs: the screen, the camera, the sound, the HUD and the recorder are its own.
   function enterRace(race, o) {
@@ -1861,6 +1861,7 @@
             if (gone()) { fade.classList.remove('on'); return; }
             load.on = false;
             enterRace(race, o);
+            if (race.flying) holdT = FADE_S; // (its car is at speed already: not while nobody can see the road)
             fade.classList.remove('on');
             launching = false;
           }, 380);
@@ -2465,6 +2466,10 @@
       // (just after a flashback the race eases back up to speed)
       let flow = 1;
       if (fb.slowT > 0) { fb.slowT -= dt; flow = U.lerp(1, 0.3, U.clamp(fb.slowT / FB_SLOW, 0, 1)); }
+      if (holdT > 0) {
+        holdT -= dt;
+        flow = 0;
+      }
       acc += N ? N.due(acc) : dt * flow;
       let n = 0;
       // after a slow frame the race catches up at most this many steps. On the potato and rock presets

@@ -207,7 +207,7 @@
     }
     // position, lap and times
     if (!race.byLap) m.pos = p.pos; m.lap = race.mode === 'tt' ? Math.max(1, p.lap) : U.clamp(p.lap, 1, race.laps);
-    m.time.cur = race.green ? race.time - p.lapStart : 0; m.time.last = p.lastLap; m.time.best = p.bestLap;
+    m.time.cur = race.green && !(race.flying && p.dist < 0) ? race.time - p.lapStart : 0; m.time.last = p.lastLap; m.time.best = p.bestLap;
     m.time.delta = extra && extra.delta != null && isFinite(extra.delta) ? extra.delta : null;
     m.sector = p.dist < 0 ? 0 : (p.loc.s < tr.sectors[1] ? 0 : p.loc.s < tr.sectors[2] ? 1 : 2);
     for (let k = 0; k < 3; k++) m.sectors[k] = k < m.sector ? (p.secCls ? p.secCls[k] : '') : k === m.sector ? 'live' : '';
