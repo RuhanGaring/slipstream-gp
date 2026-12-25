@@ -14,7 +14,7 @@
 (function (G) {
   'use strict';
   const F1 = G.F1 = G.F1 || {};
-  const HIST = 100, FUT = 300, TGT = 10, C = 64;
+  const HIST = 100, TGT = 10, C = 64;
   const BASE = 'assets/bonn/';
 
   // ---------- the network (runs in the workers) ----------

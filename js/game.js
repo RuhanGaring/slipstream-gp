@@ -1181,7 +1181,7 @@
   const rnd01 = Math.random;
 
   function drawLoadScene(dt) {
-    const tr = load.tr, W2 = Game.world;
+    const W2 = Game.world;
     const t = load.t;
     // (the circuit's map covers this shot: once the scene is built it is redrawn only now and then)
     load.f = (load.f || 0) + 1;
@@ -2134,8 +2134,7 @@
     const s = r.rollback(P.T);
     if (!s) return;
     race.rec.rewind(s.t);
-    let hurt = false;
-    race.cars.forEach((c, k) => { if (hurtSig(c) !== was[k] && R3ok) { R3.dropCar(c); hurt = true; } });
+    race.cars.forEach((c, k) => { if (hurtSig(c) !== was[k] && R3ok) R3.dropCar(c); });
     if (R3ok) R3.trimDebris(s.t); // (what broke after the moment it went back to is gone; earlier pieces go on from where they were)
     const p = race.player;
     if (lapWas !== p.lap) trace.cur = []; else trace.cur.length = Math.min(trace.cur.length, Math.floor((Math.max(0, p.dist) % race.track.L) / 10) + 1);

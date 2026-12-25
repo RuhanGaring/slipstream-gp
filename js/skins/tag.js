@@ -6,7 +6,7 @@
 (function (G) {
   'use strict';
   const F1 = G.F1, Skin = F1.Skin, h = Skin.h, esc = Skin.esc;
-  const RED = '#e2231a', PAPER = '#131314', PANEL = '#1d1d1f', SLANT = Math.tan(16 * Math.PI / 180);
+  const RED = '#e2231a', PAPER = '#131314', SLANT = Math.tan(16 * Math.PI / 180);
   const $ = (e, s) => e.querySelector(s), $$ = (e, s) => [...e.querySelectorAll(s)];
   const small = () => document.body.classList.contains('compact') && innerHeight > innerWidth;
   // the sheet's unit: 1 at 1920 x 1080 (as --u in the css)

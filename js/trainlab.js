@@ -476,7 +476,7 @@
 
     // ---------- the side panel ----------
     panel(D) {
-      const q = this.q, j = D.j, ph = this.phase(D), running = j && j.state === 'running';
+      const q = this.q, j = D.j, running = j && j.state === 'running';
       const p = running ? j.p : j && j.state === 'done' ? 1 : D.info && !D.info.partial ? 1 : 0;
       q('pct').textContent = Math.round(p * 100);
       q('status').querySelector('.tl-bar i').style.transform = `scaleX(${p})`;

@@ -33,7 +33,7 @@
     q: [], qT: [], hold: 0, timer: 0, lastUpd: 0, t: 0, out: 0,
     // per-frame terms and effect levels
     frame: 0, kerb: 0, kerbHz: 40, rough: 0, slide: 0, abs: 0, noise: 0, phase: 0,
-    lastN: -1, lp: 0, vel: 0, prevDeg: null, fzF: [0, 0], fzM: [0, 0],
+    lastN: -1, lp: 0, vel: 0, prevDeg: null, fzM: [0, 0],
     test: 0, peak: 0, clip: false, kmh: 0, inv: false, testF: null, keyV: '',
   };
   const hidOK = () => !!(typeof navigator !== 'undefined' && navigator.hid && navigator.hid.requestDevice);

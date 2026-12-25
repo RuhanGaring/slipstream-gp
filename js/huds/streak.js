@@ -16,7 +16,7 @@
 
   // (1 unit: 1 px at 1080p)
   const MINIMAP = { pad: 14, edge: 'rgba(12,5,8,.82)', edgeW: 11, line: '#fff', lineW: 3.5, start: '#fff', startL: 13, me: '#ff2d4a', meEdge: '#fff', meW: 2.5, meR: 6, carEdge: 'rgba(12,5,8,.9)', carW: 1.5, carR: 4 };
-  const RED = '#ff5d50', GREEN = '#2fd07a', BLUE = '#4b9dff', YEL = '#ffd21f';
+  const RED = '#ff5d50', GREEN = '#2fd07a', BLUE = '#4b9dff';
   const DW = 560, DH = 152, LX = 76, RX = DW - 76, CY = 76, RB = 72, RA = 58, A0 = Math.PI * 0.78, A1 = Math.PI * 2.22;
   const HEAT = [[84, 150, 255], [110, 205, 225], [47, 208, 122], [255, 190, 40], [255, 78, 64]];
   let e = null, rows = [], dg = null, cg = null, body = null, scale = 1, red0 = 0, mapSize = 0;

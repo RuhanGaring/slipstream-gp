@@ -293,7 +293,7 @@
   // ================= 7. the way to a race =================
   // choices that were cards side by side: words, and the card's text in the panel
   function cards(scr, title, team) {
-    const el = scr.el, body = q(el, '.wk-body'), note = panel(scr, 'long');
+    const el = scr.el, note = panel(scr, 'long');
     if (team !== false) carPic(scr, lastTeam());
     const L = scr.items.map(it => ({ title: text(it.el, 'h3'), tag: html(it.el, '.tag'), p: html(it.el, 'p'), li: qa(it.el, 'li').map(x => x.innerHTML), keys: q(it.el, '.keys-big'), skip: it.el.classList.contains('wl-skip') }));
     L.forEach((d, k) => { if (d.skip) { d.title = calm(scr.items[k].el.firstChild.textContent); d.p = text(scr.items[k].el, 'small'); } });

@@ -123,7 +123,7 @@
       for (let pi = 0; pi < 64; pi++) { const msk = P2[pi]; let e = 0;
         for (let s2 = 0; s2 < 2; s2++) { const mm = [0, 0, 0, 0]; let n = 0; for (let i = 0; i < 16; i++) if (((msk >> i) & 1) === s2) { n++; for (let c = 0; c < 4; c++) mm[c] += px[i * 4 + c]; }
           if (!n) continue; for (let c = 0; c < 4; c++) mm[c] /= n;
-          let lo = 1e9, hi = -1e9; for (let i = 0; i < 16; i++) if (((msk >> i) & 1) === s2) { let d = 0; for (let c = 0; c < 4; c++) d += (px[i * 4 + c] - mm[c]) ** 2; e += d; } }
+          for (let i = 0; i < 16; i++) if (((msk >> i) & 1) === s2) { let d = 0; for (let c = 0; c < 4; c++) d += (px[i * 4 + c] - mm[c]) ** 2; e += d; } }
         rank.push([e, pi]); }
       rank.sort((a, b) => a[0] - b[0]);
       for (const [, pi] of rank.slice(0, 12)) {

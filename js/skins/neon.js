@@ -1110,7 +1110,6 @@
     for (const i of scr.items.slice(0, -1)) if (L[0].contains(i.el)) { const t = q(i.el, 'span'); if (i.el.classList.contains('btn')) asRow(i.el, HELP[t.textContent.toLowerCase()] || (/force/i.test(t.textContent) ? 'Needs Chrome or Edge. The browser asks which device to use.' : '')); G2[0].items.push(i); G2[0].els.push(i.el); }
     const G3 = G2.filter(g => g.items.length); G3.forEach(g => { g.title = nice(g.name); });
     toTile(last.el, icon('back'), 'back');
-    const none = dev.classList.contains('none');
     if (!G3.length) { // nothing to set: no wheel
       say(scr.el, { title: 'Wheel' }).appendChild(dev); q(scr.el, '.menu-wrap').remove(); { const w = h('div', 'art on big'); scr.el.appendChild(w); liveWheel(w, () => ({})); } const s = h('div', 'strip'); s.appendChild(last.el); scr.el.appendChild(s); scr.el.classList.add('rw'); scr.nav = 'h'; prompts(scr, [['ENTER', 'Back']]); return;
     }
