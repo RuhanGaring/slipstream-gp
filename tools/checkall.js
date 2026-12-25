@@ -19,6 +19,7 @@ const CHECKS = [
   ['physics', 'the car against real figures', 'physsuite.js', [], false, [/step cost/, 'a time, which says something on an idle computer only']],
   ['ghost', 'the time trial ghost stays on its lap', 'ghosttest.js', []],
   ['tunnel', 'the tunnel takes good laps and refuses broken ones', 'tunneltest.js', []],
+  ['shore', 'the harbour\'s water finds the land where it stands', 'shoretest.js', []],
   ['net', 'multiplayer: a player\'s own car is never touched', 'nettest.js', ['own']],
   ['rewind', 'a crash, a flashback, and the race as if nothing had been', 'rewindtest.js', [], true],
   ['netall', 'multiplayer, everything', 'nettest.js', [], true],

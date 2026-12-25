@@ -714,6 +714,7 @@ ${rip ? 'uniform sampler2D uRip;' : ''}
 uniform sampler2D uShT, uShA, uShB, uShC; uniform vec2 uShY; uniform vec3 uShX, uShZ; uniform float uShS;
 float bmR(vec2 p) { return texture2D(uShT, vec2(atan(p.y, p.x) * 0.1591549 + 0.5, 0.5)).r; }
  uniform float uWvT, uShK;
+${pano ? F1.ShoreTable.GLSL : ''}
 float bmH(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float bmN(vec2 p){ vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); i = mod(i, 289.0); return mix(mix(bmH(i), bmH(i + vec2(1.0, 0.0)), f.x), mix(bmH(i + vec2(0.0, 1.0)), bmH(i + 1.0), f.x), f.y); }
 float bmS(vec2 p){ return smoothstep(0.15, 0.85, bmN(p)) - 0.5; }
@@ -723,7 +724,7 @@ float bmS(vec2 p){ return smoothstep(0.15, 0.85, bmN(p)) - 0.5; }
       // (each shore goes on past the picture's ends, as the town does: the picture again, turned round, fainter with the haze)
       #if SH_PANO
       // (round the harbour's middle: how far off the land stands in each direction, and the picture by direction and slope)
-      float D = 200.0; for (int k = 0; k < 5; k++) { vec2 e = L + h * D; float l = max(length(e), 1.0); D = clamp(D + (bmR(e) - l) / max(dot(h, e) / l, 0.35), 14.0, 4500.0); }
+      float D = shoreDistance(L, h, 14.0);
       vec2 e = L + h * D; float ty = atan(e.y, e.x) * 0.1591549 + 0.5, HT = max(length(e), 30.0) * 0.7, YS = 0.1591549 / max(length(e), 30.0);
 #else
       float HT = ${SHORE_H.toFixed(1)}, YS = uShY.y;
@@ -778,6 +779,25 @@ float bmS(vec2 p){ return smoothstep(0.15, 0.85, bmN(p)) - 0.5; }
     m.userData.patchKey = 'bayMirror'; m.userData.patchExtra = sh => mirrorFS(sh, u, false);
     water.name = 'bigWater'; water.material = m; F1.R3S.patch && F1.R3S.patch(m);
     water.userData.shore = { u, y0, y1, qx, xf, at: -1e9, n: 0, key: 0, big };
+    freeWithWater(water);
+  }
+  // the shore's tables and pictures go with their water, when its circuit is let go (dropBuilt disposes the material, and does not
+  // see what only the shader's uniforms hold)
+  function freeWithWater(water) {
+    const shore = water.userData.shore;
+    water.material.addEventListener('dispose', () => {
+      for (const { value } of Object.values(shore.u)) if (value && value.isTexture) value.dispose();
+      for (const picture of [shore.uShA, shore.uShB, shore.uShC]) if (picture) picture.dispose();
+    });
+  }
+  // a harbour's water as a ring round its middle. table: how far off the land stands in each of count directions (every fourth number)
+  function harbourRing(table, count) {
+    const ring = [];
+    for (let k = 0; k < count; k++) {
+      const angle = ((k + 0.5) / count - 0.5) * 2 * Math.PI, off = table[k * 4];
+      ring.push(off * Math.cos(angle), off * Math.sin(angle));
+    }
+    return ring;
   }
   // A harbour in a bay of any shape (Harbour City): the same, seen all the way round from its middle.
   C.harbour = (water, tr, site, M, lite) => {
@@ -792,9 +812,11 @@ float bmS(vec2 p){ return smoothstep(0.15, 0.85, bmN(p)) - 0.5; }
     // both that held the near shore were worse on all five, though the longer one cured the view it was made for)
     for (let k = 0; k < H; k++) { let q = 0, w = 0; for (let e = -14; e <= 14; e++) { const v = 15 - Math.abs(e); q += v * Math.log(a[(k + e + H) % H]); w += v; } d[k * 4] = Math.exp(q / w); } // (over five degrees to each side: where a headland ends the shore jumps from near to far, and the water showed that as a line)
     const t = new THREE.DataTexture(d, H, 1, THREE.RGBAFormat, THREE.FloatType); t.magFilter = t.minFilter = THREE.NearestFilter; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; const none = new THREE.DataTexture(new Uint8Array(4), 1, 1); none.needsUpdate = true;
-    const m = M.water.clone(), u = { uShT: { value: t }, uShY: { value: new THREE.Vector2(0, 1) }, uShX: { value: new THREE.Vector3(1, 0, -c[0]) }, uShZ: { value: new THREE.Vector3(0, 1, -c[1]) }, uShA: { value: none }, uShB: { value: none }, uShC: { value: none }, uShS: { value: 0 }, uShK: { value: 0 } };
+    const shore = lite ? F1.ShoreTable.unused() : F1.ShoreTable.uniforms(harbourRing(d, H)); // (on Low the harbour's water shows no shore)
+    const m = M.water.clone(), u = { ...shore, uShT: { value: t }, uShY: { value: new THREE.Vector2(0, 1) }, uShX: { value: new THREE.Vector3(1, 0, -c[0]) }, uShZ: { value: new THREE.Vector3(0, 1, -c[1]) }, uShA: { value: none }, uShB: { value: none }, uShC: { value: none }, uShS: { value: 0 }, uShK: { value: 0 } };
     const rip = !lite && F1.R3Harbour && F1.R3Harbour.ripples ? F1.R3Harbour.ripples() : null; m.color.set('#13302f'); if (rip) m.normalMap = null; // (deep, clear harbour water, dark green-blue: it had the flat blue of the open sea)
     m.userData = { patchKey: rip ? 'harbourMirrorR' : 'harbourMirror', patchExtra: sh => mirrorFS(sh, u, true, rip) }; water.name = 'bigWater'; water.material = m; F1.R3S.patch && F1.R3S.patch(m); C.blue = rip ? new THREE.Vector3(c[0], c[1], 1) : null; water.userData.shore = { u, pano: c, at: -1e9, n: 0, key: 0 };
+    freeWithWater(water);
   };
   // the two pictures; called before a frame is drawn, does nothing while they still fit the light
   // The sea's sheet, lying flat. Low and below work the haze out at the corners of the triangles and blend it across (js/r3-shaders.js
