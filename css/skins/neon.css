@@ -661,5 +661,9 @@ body.compact #scr-themes .ac.back { display: none; }
 body:not(.compact) #scr-controls .say { width: calc(35vw - var(--side)); } body:not(.compact) #scr-controls .rows.rd { left: 36vw; grid-template-columns: auto auto auto; justify-content: space-between; gap: 0 1.5rem; } body:not(.compact) #scr-controls .ctl { font-stretch: 84%; gap: .75rem; }
 @media (max-aspect-ratio: 3/2) { body:not(.compact) #scr-controls .rows.rd:not(:has(section:nth-child(4))) { grid-template-columns: 1.1fr 1fr; grid-template-rows: auto 1fr; } body:not(.compact) #scr-controls .rd:not(:has(section:nth-child(4))) section:nth-child(2) { grid-column: 2; grid-row: 1 / span 2; } body:not(.compact) #scr-controls .rd:has(section:nth-child(4)) { grid-template-columns: 1fr 1fr; gap: 1rem 1.5rem; } }
 @media (max-height: 863px) { body:not(.compact) #scr-controls .ctl { height: 2.125rem; } }
+/* (the tables after a race: the points are the last column, so it is the space between the columns that gives way, then the stops and the grid) */
+@media (max-width: 1700px) { body:not(.compact) :is(#scr-standings, #scr-results, #scr-quali) .res :is(th, td) { padding: 0 .5rem; } }
+@media (max-width: 1000px) { body:not(.compact) #scr-standings .res .c-poles { display: none; } }
+@media (max-width: 1100px) { body:not(.compact) #scr-results .res :is(.c-stops, .c-grid) { display: none; } body:not(.compact) #scr-results .res td:not(.pos) { font-stretch: 86%; } }
 /* (the car setup's figures: name and value side by side need narrower letters below about 1400 px) */
 @media (max-width: 1400px) { body:not(.compact) :where(#screens) .cs-panel .wk-grid { gap: 0 1.5rem; } body:not(.compact) :where(#screens) .cs-panel .wk-grid > div { font-stretch: 78%; } }
