@@ -243,11 +243,11 @@ T.steward = () => {
     };
     try {
       const R = duel(net, o.side || ((m, t) => ((o.by == null ? 1 : o.by) === m ? (m ? 1.4 : -1.4) + (t > 14 && t < 14.55 ? (m ? -lean : lean) : 0) : m ? 1.4 : -1.4)), o.secs || 26, Object.assign({ collisions: o.level || 'normal' }, o.duel)); w = R.w;
-      const H = w.M[0], G = w.M[1], log = S.log(H.race), pen = w.M.map(A => A.race.cars.map(c => c.penalty)), said = w.M.map(A => A.log.filter(e => e[1] === 'penalty' && /COLLISION/.test(e[3])).length);
+      const H = w.M[0], G = w.M[1], log = S.log(H.race), pen = w.M.map(A => A.race.cars.map(c => c.penalty)), said = w.M.map(A => A.log.filter(e => e[1] === 'penalty' && /COLLISION/.test(e[3])).length), look = w.M.map(A => A.log.filter(e => e[1] === 'steward' && /INVESTIGATION/.test(e[3])).length), open = look[0] === look[1] && (!said[1] || look[1] === 1 && G.log.findIndex(e => /INVESTIGATION/.test(e[3])) < G.log.findIndex(e => /COLLISION/.test(e[3])));
       H.net.end(); const t1 = w.t + 2; w.run(W => W.t > t1); const same = table(H.race) === table(G.race) && !!H.race.result;
       const asked = log.filter(x => x.askedAt < Infinity), cost = log.filter(x => x.sec > 0), bad = refused(w), touches = R.hits.length;
       const right = want === 0 ? !cost.length && pen[0].every(p => !p) : cost.length === 1 && cost.every(x => x.fault === H.race.cars[want === 1 ? 1 : 0]) && said.join() === '1,1' && pen[0][want === 1 ? 1 : 0] === cost[0].sec && !pen[0][want === 1 ? 0 : 1];
-      const ok = right && same && pen[0].join() === pen[1].join() && (o.refused ? bad > 0 : !bad) && (!o.touch || touches > 0) && (!o.free || !touches) && (!o.max || log.every(x => x.power <= o.max));
+      const ok = right && open && same && pen[0].join() === pen[1].join() && (o.refused ? bad > 0 : !bad) && (!o.touch || touches > 0) && (!o.free || !touches) && (!o.max || log.every(x => x.power <= o.max));
       say(ok, 'steward', `${name}: ${touches ? '' : 'they never touched; '}told ${told} times, ${log.length} looked at, ${asked.length} ruled on, ${cost.map(x => `+${x.sec} s for car ${x.fault.id} (${x.why}, ${x.power.toFixed(1)} m/s)`).join(', ') || 'no penalty'}${!cost.length && log.length ? ' (' + log[0].why + ', ' + log[0].power.toFixed(1) + ' m/s)' : ''}; penalties ${pen.map(p => p.join('/')).join(' and ')}, said ${said.join(' and ')} times, results ${same ? 'the same' : 'DIFFER'}, refused ${bad}`);
       if (process.env.V) for (const x of log) console.log('     ', JSON.stringify({ t: +x.t.toFixed(2), why: x.why, fault: x.fault && x.fault.id, seen: x.seen && [...x.seen].map(([a, b]) => a.id + ':' + (b ? b.id : '-')), power: x.power, told: x.told && [...x.told.values()], sec: x.sec, harm: x.harm })), console.log('     ', [...H.net.accounts.values()].flat().map(g => JSON.stringify(g)).join('\n      '));
     } finally { World.prototype.send = send; World.prototype.run = go; }
@@ -266,6 +266,12 @@ T.steward = () => {
   one('the guest saw nobody at fault', L80, 0, { touch: true, tell: guest(m => [[0, as(m, { 7: -1 })]]) });
   one('the guest blames the host', L80, 0, { touch: true, tell: guest(m => [[0, as(m, { 7: 0 })]]) });
   one('the guest blames a car that was not there', L80, 0, { touch: true, refused: true, tell: guest(m => [[0, as(m, { 7: 3 })]]) });
+  // (the host's word that it looks into something costs nobody anything, and only the host may say it)
+  if (!only || 'false rulings'.includes(only)) {
+    const w = new World({ players: 3, field: 4, laps: 2, collisions: 'normal', net: L80 }); w.run(W => W.M.every(A => A.race.green && A.step > 2400)); const G = w.M[1], H = w.M[0], n = G.log.length;
+    const no = [G.net.hear(0, ['rul', 0, 1, -2, 5]), G.net.hear(0, ['rul', 0, 1, -1, 5]), G.net.hear(0, ['rul', 0, 1, -3, 0]), G.net.hear(2, ['rul', 0, 1, -2, 0]), H.net.hear(1, ['rul', 0, 1, -2, 0])], quiet = !G.race.events.length && !H.race.events.length, yes = G.net.hear(0, ['rul', 0, 1, -2, 0]), e = G.race.events[0];
+    say(!no.some(Boolean) && quiet && yes && G.race.events.length === 1 && e.type === 'steward' && /INVESTIGATION/.test(e.text) && G.log.length === n && w.M.every(A => A.race.cars.every(c => !c.penalty)), 'steward', `false rulings: ${no.filter(q => !q).length} of 5 refused, the host's own word is heard (${e && e.text}), nobody is punished`);
+  }
   one('penalties off', L80, 0, { touch: true, level: 'off' });
   one('side by side, no touch', L80, 0, { lean: 0, free: true });
   one('the guest says nothing', L80, 0, { touch: true, tell: guest(() => []) });

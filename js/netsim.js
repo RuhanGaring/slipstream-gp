@@ -229,7 +229,7 @@
     hit: is.row(is.any, CAR, DENT, DENT, DENT, DENT, DENT, DENT, DENT, DENT),
     imp: is.row(is.any, CAR, CAR, STEP, STEP, is.num(-2e4, 2e4), is.num(-2e4, 2e4), is.int(-1, 19)),
     was: is.row(is.any, CAR, is.int(0, 999), TIME, is.num(0, 1e6), is.num(-1, 1e6), is.list(3, 3, is.num(-1, 1e4)), is.int(0, 99), is.bit, TIME), best: is.row(is.any, CAR, is.num(0, 1e6), is.int(0, 999)),
-    ret: is.row(is.any, CAR), pen: is.row(is.any, CAR, is.num(0, 999)), rul: is.row(is.any, CAR, CAR, is.int(-1, 19), is.num(0, 60)), chq: is.row(is.any, TIME), own: is.row(is.any, CAR, is.int(0, 15)),
+    ret: is.row(is.any, CAR), pen: is.row(is.any, CAR, is.num(0, 999)), rul: is.row(is.any, CAR, CAR, is.int(-2, 19), is.num(0, 60)), chq: is.row(is.any, TIME), own: is.row(is.any, CAR, is.int(0, 15)),
     flags: is.row(is.any, is.list(0, 20, is.row(CAR, is.num(0, 1e5), is.bit)), is.list(0, 20, CAR), is.int(0, 999)),
     res: is.row(is.any, is.list(1, 20, is.row(CAR, is.int(0, 999), is.num(-1, 1e6), is.num(0, 9999), is.num(-1, 1e6), is.int(0, 99), is.bit, is.int(0, 99)))),
   };
@@ -466,7 +466,7 @@
       F1.Stewards.report(this.race, own, rem, this.who[own.id], p, at, by(side)); F1.Stewards.report(this.race, rem, own, this.who[rem.id], p, at, by(1 - side));
     }
     // (js/stewards.js has ruled: told to everybody. The seconds go with 'pen', which is sent after it)
-    ruling(x) { if (this.host && !this.replay) this.send(-1, ['rul', x.a.id, x.b.id, x.fault ? x.fault.id : -1, U.clamp(+x.sec || 0, 0, 60)]); }
+    ruling(x, open) { if (this.host && !this.replay) this.send(-1, ['rul', x.a.id, x.b.id, open ? -2 : x.fault ? x.fault.id : -1, open ? 0 : U.clamp(+x.sec || 0, 0, 60)]); }
     // a hit that damaged a car of this machine (js/damage.js impact, in the car's own frame): the others show it too
     onImpact(c, a) {
       if (this.replay || this.body[c.id] || !(a[4] > 2.5)) return;
@@ -647,11 +647,11 @@
         case 'ret': if (theirs) { ok = true; if (!c.retired) { c.retired = true; this.say('retire', c, 'RETIRED'); } } break;
         // from the host only
         case 'pen': if (from === 0 && c) { ok = true; const d = m[2] - this.penHost[c.id]; this.penHost[c.id] = m[2]; c.penalty += d; const known = Math.min(Math.max(0, d), this.ruled[c.id]); this.ruled[c.id] -= known; if (d - known > 0) this.say('penalty', c, TEXT.sc); } break;
-        // (a collision the host has ruled on. The seconds themselves come with 'pen', right after)
+        // (a collision the host has ruled on: the car at fault, -1 nobody; -2: it only looks into it. The seconds themselves come with 'pen', right after)
         case 'rul': {
-          const o = race.cars[m[2]], f = m[3] < 0 ? null : race.cars[m[3]]; if (from !== 0 || !c || !o || o === c || (m[3] >= 0 && f !== c && f !== o)) break; ok = true;
+          const o = race.cars[m[2]], f = m[3] < 0 ? null : race.cars[m[3]]; if (from !== 0 || !c || !o || o === c || (m[3] >= 0 && f !== c && f !== o) || (m[3] < 0 && m[4])) break; ok = true;
           if (f && m[4] > 0) { if (this.humans.includes(f)) this.ruled[f.id] += m[4]; this.say('penalty', f, 'CAUSING A COLLISION, +' + m[4] + ' SEC', { other: f === c ? o : c, sec: m[4] }); }
-          else this.say('steward', c, 'RACING INCIDENT, NO ACTION', { other: o, names: this.label(c) + ' AND ' + this.label(o) });
+          else this.say('steward', c, m[3] === -2 ? 'UNDER INVESTIGATION' : 'RACING INCIDENT, NO ACTION', { other: o, names: this.label(c) + ' AND ' + this.label(o) });
         } break;
         case 'chq': if (from === 0) { ok = true; this.flag(m[1]); } break;
         case 'flags': if (from === 0) ok = this.flags(m); break;
