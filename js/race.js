@@ -1970,7 +1970,7 @@
         thinkApply(race, c);
         if (c.finished) { c.ctl.throttle *= 0.55; }
       } else {
-        // a racing wheel sets the front-wheel angle itself (js/game.js); anything else steers by ctl.steer
+        // a racing wheel sets the front-wheel angle itself (js/controls.js); anything else steers by ctl.steer
         c.ctl.steerDirect = c.ctl.wheelSteer != null ? c.ctl.wheelSteer : null;
         if (c.assist.brakeHelp || c.assist.steerHelp) drivingHelp(race, c, dt);
         if (net && net.backT > 0) net.blend(c, dt); // (multiplayer: the AI has just given the wheel back)
@@ -2065,7 +2065,7 @@
     }
   }
 
-  // The player's start is a clutch start, as in the F1 games: the clutch (js/game.js: the overtake
+  // The player's start is a clutch start, as in the F1 games: the clutch (js/controls.js: the overtake
   // key, pad A, the wheel's clutch pedal or overtake button) held with revs holds the car, and
   // letting it out after the lights go out is the getaway, so the reaction is the player's own.
   // Letting it out with revs before then is a jump start. startSt: 'armed' (clutch in on the grid),

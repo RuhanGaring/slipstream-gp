@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The flashback in a time trial (js/race.js trialBack, called by js/game.js fbEnd): it costs the lap, and only that one.
+// The flashback in a time trial (js/race.js trialBack, called by js/rewind.js driveFrom): it costs the lap, and only that one.
 //   node tools/trialrewindtest.js [circuit]        about half a minute; tools/rewindtest.js runs it as well
 'use strict';
 const kept = {}; // (the browser's storage: the ghost of the best lap lives there)
@@ -24,7 +24,7 @@ const race = Race.create({
   assists: { damage: 'full', abs: true, tc: 1, autoGear: true, steerAssist: 0 },
 });
 const me = race.player, begun = race.time;
-const ring = new F1.Flashback.Ring(race, { step: 0.25, span: 30, leave: 'firstPass' }); // (as js/game.js fbSetup)
+const ring = new F1.Flashback.Ring(race, { step: 0.25, span: 30, leave: 'firstPass' }); // (as js/rewind.js setup)
 const back = seconds => Race.trialBack(race, () => ring.rollback(race.time - seconds));
 race.autoPlayer = true;
 

@@ -17,12 +17,13 @@ or a few names on the shared object `F1` (`F1.Race`, `F1.R3`, `F1.UI` ...). thre
 | Drivers | `raceline.js`, `ai.js` and its parts `ai-*.js`, `gripmodel.js`, `learncore.js`, `bonn.js`, `aimem.js` | the racing line, the plan and the decisions `c.brain` |
 | Race | `race.js`, `stewards.js`, `netsim.js` | the race object: cars, clock, flags, pit stops, contact, who caused a collision, result |
 | Threads | `simworker.js`, `thinkpool.js`, `softworker.js`, `gen2pool.js`, `learnjob.js` | nothing: they carry the parts above to other threads |
-| Game control | `game.js` | the frame loop, input, settings, saves, which state the game is in |
+| Game control | `game.js` | the frame loop, settings, saves, which state the game is in |
+| Input | `keyboard.js`, `keymap.js`, `touch.js`, `mousesteer.js`, `pads.js`, `controls.js` | the player's devices; `controls.js` turns them into the car's `ctl` |
 | 3D picture | `render3d.js` and `r3-*.js` | the scene, the cars' models, light, weather, cameras, post-processing |
 | 2D picture | `render.js`, `sprites.js` | the circuit's 2D world (`Game.world`, which the 3D scenery is placed from too) and the renderer for machines without WebGL |
 | Screens | `ui.js`, `netui.js`, `genmenu.js`, `trainlab.js`, `loadmap.js`, `menubg.js`, `skins.js`, `skins/`, `hud.js`, `huds/` | the page |
 | Sound, wheel | `audio*.js`, `ffb.js`, `wheel.js` | |
-| Records | `replay.js`, `flashback.js`, `profile.js` | recordings of a race, the player's career |
+| Records | `replay.js`, `flashback.js`, `rewind.js`, `profile.js` | recordings of a race, the flashback, the player's career |
 | Files and offline | `offline.js`, `sw.js`, `perf.js` | the download cache, the frame time overlay (F8) |
 
 Written by tools, never by hand: `lines.js`, `limits.js`, `default-*.js`, `premade.js`, `gripmodel-data.js`, `js/real/`,
@@ -33,7 +34,7 @@ kept so that saved circuits come out exactly the same. Do not tidy, fix or share
 
 `frame` in `game.js` runs once per screen refresh and calls `tick(dt)`:
 
-1. **Input.** `pollPad`, `pollWheel`; keys and touch come in as events. `applyInput` turns them into the player's `c.ctl`.
+1. **Input.** `pads.poll`, `pads.pollWheel`; keys and touch come in as events. `controls.apply` turns them into the player's `c.ctl`.
 2. **Physics.** The race moves in fixed steps of 1/240 s (`Race.step`, which calls `Car.step` for each car). `tick` works out
    how many steps the frame owes. Normally it asks the race thread for them and carries on at once with the answer to the
    frame before; without a worker it steps the race itself.

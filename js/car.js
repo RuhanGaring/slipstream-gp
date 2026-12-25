@@ -865,7 +865,7 @@
     return vRef / c.spec.R * gearRatio(c, gear) * 60 / (2 * Math.PI);
   }
 
-  // ---------- steering input from keys and pads (js/game.js feeds ctl.steer through these; a wheel goes to the rack) ----------
+  // ---------- steering input from keys and pads (js/controls.js feeds ctl.steer through these; a wheel goes to the rack) ----------
   // A key is on or off, so it is shaped before it reaches the car: a linear ramp toward full input followed by a
   // first-order smoother, which together make an S-curve. A short tap only nudges the steering (a 90 ms tap at
   // 200 km/h stays under 0.9 g, the bound LibreCorsa's keyboard tests hold), and a held key rolls smoothly onto
