@@ -19,7 +19,7 @@ class World {
     for (let m = 0; m < o.players; m++) { who[at[m]] = m; names[at[m]] = 'Player ' + (m + 1); }
     const grid = o.grid || cars.map((_, i) => i);
     this.make = m => {
-      const cfg = Object.assign({ track: TRACK, mode: 'sim', laps: o.laps || 2, difficulty: o.diff == null ? 3 : o.diff, seed: 11, assists: Object.assign({ damage: o.damage || true, abs: true, tc: 1, autoGear: true }, o.assists), safetyCar: o.sc || 'off', weather: o.weather || 'dry', team: 0, driver: 0, mandatory: o.mandatory },
+      const cfg = Object.assign({ track: TRACK, mode: 'sim', laps: o.laps || 2, difficulty: o.diff == null ? 3 : o.diff, seed: 11, assists: Object.assign({ damage: o.damage || true, abs: true, tc: 1, autoGear: true }, o.assists), safetyCar: o.sc || 'off', collisions: o.collisions, weather: o.weather || 'dry', team: 0, driver: 0, mandatory: o.mandatory },
         { net: { me: m, cars, who, names, grid, hold: 1.1 } });
       if (o.cfg) o.cfg(m, cfg); // (tools/printtest.js: the settings of this machine)
       const race = F1.Race.create(cfg); race.thinkOff = true; race.net.auto = o.auto !== false;
@@ -164,10 +164,10 @@ function robots(race, side, o = {}) {
   // (between walls these drivers, who hold to a line and know nothing of a push, crash by themselves, in a race on one machine as well: slower there)
   let wn = 0; for (let i = 0; i < N; i++) for (const q of [0, 1]) if (tr.barr && tr.barr[q][i] - tr.hwA[i] < 3) wn++; const city = wn > N * 0.8;
   const V = new Float32Array(N); for (let i = 0; i < N; i++) V[i] = Math.min(o.v || (city ? 40 : 50), Math.sqrt((city ? 8 : 13) / Math.max(1e-4, kv(i)))); for (let r = 0; r < 2; r++) for (let i = N - 1; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[(i + 1) % N] ** 2 + 2 * 7 * ds));
-  const refs = [{ s: 0, v: 0, n: 0 }, { s: 0, v: 0, n: 0 }], ref = (m, k) => { const r = refs[m]; while (r.n < k) { r.n++; if (r.n < T0 * 240) continue; r.v = Math.min(V[(Math.floor((r.s - 40) / ds) + N) % N], r.v + 6 * DT); r.s += r.v * DT; } return r; };
+  const refs = [0, 1, 2].map(() => ({ s: 0, v: 0, n: 0 })), ref = (m, k) => { const r = refs[m]; while (r.n < k) { r.n++; if (r.n < T0 * 240) continue; r.v = Math.min(V[(Math.floor((r.s - 40) / ds) + N) % N], r.v + 6 * DT); r.s += r.v * DT; } return r; };
   return { T0, drive(m, c, k) {
     const r = ref(m, k); if (k < T0 * 240) { c.ctl.throttle = 0; c.ctl.brake = 0; return; }
-    const D = c.dist - 0, want = r.v + U.clamp((r.s - 40 - D) * 0.5, -8, 10), e = want - c.speed; c.ctl.throttle = U.clamp(e * 0.35, 0, 1); c.ctl.brake = U.clamp(-e * 0.12, 0, 1);
+    const D = c.dist + (o.back ? o.back(m, (k - T0 * 240) / 240) : 0), want = r.v + U.clamp((r.s - 40 - D) * 0.5, -8, o.rush || 10), e = want - c.speed; c.ctl.throttle = U.clamp(e * 0.35, 0, 1); c.ctl.brake = U.clamp(-e * 0.12, 0, 1);
     const la = Math.max(7, c.speed * 0.32), j = (c.loc.i + Math.round(la / ds)) % N, off = sgn * side(m, (k - T0 * 240) / 240), dx = tr.x[j] + tr.nx[j] * off - c.x, dy = tr.y[j] + tr.ny[j] * off - c.y;
     c.ctl.wheelSteer = U.clamp(U.wrapAngle(Math.atan2(dy, dx) - c.h) * 1.1, -0.3, 0.3);
   } };
@@ -185,7 +185,7 @@ function solo(side, secs) {
 function duel(net, side, secs, o = {}) {
   const w = new World(Object.assign({ players: 2, field: 2, at: [0, 1], grid: [0, 1], laps: 5, auto: false, net }, o));
   const G = robots(w.M[0].race, side, o), hist = [[], []], hits = [], seen = [[], []], T0 = G.T0;
-  w.before = (A, k) => G.drive(A.m, A.race.cars[A.m], k);
+  w.before = (A, k) => { G.drive(A.m, A.race.cars[A.m], k); if (o.each) o.each(A, k / 240 - T0); }; if (o.dark) w.dark = t => o.dark(t - T0);
   let cf = null;
   for (const A of w.M) { const P = A.net.pair.bind(A.net); A.net.pair = (x, y, f) => { cf = f; const n = A.net.contacts, own = A.race.cars[A.m], vx = own.vx, vy = own.vy, h = P(x, y, f); if (A.net.contacts > n) hits.push({ m: A.m, k: A.step + 1, dv: Math.hypot(own.vx - vx, own.vy - vy) }); return h; }; }
   w.after = (A, k) => { const c = A.race.cars[A.m], q = A.race.cars[1 - A.m]; hist[A.m][k] = { x: c.x, y: c.y, h: c.h, vx: c.vx, vy: c.vy, d: c.loc.d, dist: c.dist }; seen[A.m][k] = [q.x, q.y, q.h, q.vx, q.vy]; };
@@ -227,6 +227,86 @@ T.hit = () => {
     say(same && Math.max(med(2), med(3)) < 2 * base + 1 && back.every((g, m) => g < sharp[m]) && both > 0, 'hit', `${how.padEnd(6)}${name.padEnd(9)}${((k1 - k0) / 240).toFixed(0)} s; bumps felt ${by.map(b => b.length).join(' and ')}, by both ${both}, by one alone ${one}, with 30 cm of air or more ${clear}; speed given in a bump first ${med(0)} and ${med(1)}, in the end ${med(2)} and ${med(3)} m/s (at most ${Math.max(0, ...ev.map(e => Math.max(e[2], e[3]) / e[5])).toFixed(1)} in half a second), unequal by ${med(4)}, at most ${Math.max(0, ...ev.map(e => e[4])).toFixed(2)}; most in one step ${lost.map(v => v.toFixed(2)).join(' and ')}; into a wall ${wall.map(w => w[0] + (w[0] ? ` (${w[1].toFixed(1)} m/s)` : '')).join(' and ')}`);
     console.log(`                 other car's sharpest move: in a bump ${[0, 1].map(m => jerk(R.seen[m], k0, k1, k => !near(m)(k)).toFixed(0)).join(' and ')} g (truly ${[1, 0].map(m => jerk(R.hist[m], k0, k1).toFixed(0)).join(' and ')} g), going back after it ${back.map(g => g.toFixed(0)).join(' and ')} g; the true cars into each other by ${Math.max(0, -deep).toFixed(2)} m at most`);
   } }
+};
+// the stewards (js/stewards.js) with two players: car 1, the guest's, leans hard over onto car 0, the host's. What it costs,
+// and what a machine that tells something else, twice or nothing can do to that
+T.steward = () => {
+  const only = process.env.CASE, S0 = F1.Stewards, L80 = { D: 40, J: 0, loss: 0 };
+  const one = (name, net, want, o = {}) => {
+    if (only && !name.includes(only)) return;
+    const lean = o.lean == null ? 2.6 : o.lean, S = F1.Stewards, rules = []; let told = 0, w = null;
+    // (what goes out of a machine, changed on its way: tell(from, message) gives the messages that go instead)
+    const send = World.prototype.send, go = World.prototype.run; World.prototype.run = function (u, t) { if (o.begin && !this.begun) { this.begun = true; o.begin(this.M[0].net, this.M[1].net); } return go.call(this, u, t); }; World.prototype.send = function (from, to, kind, m) {
+      if (kind === 'e' && m[0] === 'imp') { told++; const at = this.t; for (const [wait, q] of (o.tell ? o.tell(from, m, at) : [[0, m]])) { const n = this.q.length; send.call(this, from, to, kind, q); if (wait && this.q.length > n) this.q[this.q.length - 1].at += wait; } return; }
+      if (kind === 'e' && m[0] === 'rul') rules.push(m);
+      send.call(this, from, to, kind, m);
+    };
+    try {
+      const R = duel(net, o.side || ((m, t) => ((o.by == null ? 1 : o.by) === m ? (m ? 1.4 : -1.4) + (t > 14 && t < 14.55 ? (m ? -lean : lean) : 0) : m ? 1.4 : -1.4)), o.secs || 26, Object.assign({ collisions: o.level || 'normal' }, o.duel)); w = R.w;
+      const H = w.M[0], G = w.M[1], log = S.log(H.race), pen = w.M.map(A => A.race.cars.map(c => c.penalty)), said = w.M.map(A => A.log.filter(e => e[1] === 'penalty' && /COLLISION/.test(e[3])).length);
+      H.net.end(); const t1 = w.t + 2; w.run(W => W.t > t1); const same = table(H.race) === table(G.race) && !!H.race.result;
+      const asked = log.filter(x => x.askedAt < Infinity), cost = log.filter(x => x.sec > 0), bad = refused(w), touches = R.hits.length;
+      const right = want === 0 ? !cost.length && pen[0].every(p => !p) : cost.length === 1 && cost.every(x => x.fault === H.race.cars[want === 1 ? 1 : 0]) && said.join() === '1,1' && pen[0][want === 1 ? 1 : 0] === cost[0].sec && !pen[0][want === 1 ? 0 : 1];
+      const ok = right && same && pen[0].join() === pen[1].join() && (o.refused ? bad > 0 : !bad) && (!o.touch || touches > 0) && (!o.free || !touches) && (!o.max || log.every(x => x.power <= o.max));
+      say(ok, 'steward', `${name}: ${touches ? '' : 'they never touched; '}told ${told} times, ${log.length} looked at, ${asked.length} ruled on, ${cost.map(x => `+${x.sec} s for car ${x.fault.id} (${x.why}, ${x.power.toFixed(1)} m/s)`).join(', ') || 'no penalty'}${!cost.length && log.length ? ' (' + log[0].why + ', ' + log[0].power.toFixed(1) + ' m/s)' : ''}; penalties ${pen.map(p => p.join('/')).join(' and ')}, said ${said.join(' and ')} times, results ${same ? 'the same' : 'DIFFER'}, refused ${bad}`);
+      if (process.env.V) for (const x of log) console.log('     ', JSON.stringify({ t: +x.t.toFixed(2), why: x.why, fault: x.fault && x.fault.id, seen: x.seen && [...x.seen].map(([a, b]) => a.id + ':' + (b ? b.id : '-')), power: x.power, told: x.told && [...x.told.values()], sec: x.sec, harm: x.harm })), console.log('     ', [...H.net.accounts.values()].flat().map(g => JSON.stringify(g)).join('\n      '));
+    } finally { World.prototype.send = send; World.prototype.run = go; }
+  };
+  const guest = f => (from, m, t) => (from === 1 ? f(m, t) : [[0, m]]), as = (m, o) => { const q = m.slice(); for (const k in o) q[k] = o[k]; return q; };
+  for (const [n, net] of [['no ping', { D: 0, J: 0, loss: 0 }], ['ping 80', L80], ['ping 100', { D: 50, J: 5, loss: 0.01 }], ['ping 200', { D: 100, J: 5, loss: 0.02 }]]) { one('both tell it, ' + n, net, 1, { touch: true }); one('the host leans over, strict, ' + n, net, 2, { touch: true, by: 0, lean: 3.4, level: 'strict' }); /* (3 to 5 m/s and nothing comes of it: no matter for 'normal') */ }
+  // into the back of the car in front, at some 9 m/s
+  // (beside each other until the one is far enough back, then in one line; after the hit he drops back again)
+  const back = by => (m, t) => (m === by ? (t < 14 || t > 17 ? 22 : -60) : 0), line = (m, t) => (m ? 1.8 : -1.8) * Math.max(0, Math.min(1, (11 - t) / 2));
+  for (const [n, net] of [['no ping', { D: 0, J: 0, loss: 0 }], ['ping 100', { D: 50, J: 5, loss: 0.01 }], ['ping 200', { D: 100, J: 5, loss: 0.02 }]]) for (const by of [1, 0]) one(`${by ? 'the guest' : 'the host'} runs into the back of the other, ${n}`, net, by ? 1 : 2, { touch: true, side: line, duel: { back: back(by), v: 42 } });
+  for (const [n, net] of [['no ping', { D: 0, J: 0, loss: 0 }], ['ping 100', { D: 50, J: 5, loss: 0.01 }], ['ping 200', { D: 100, J: 5, loss: 0.02 }]]) one('a touch side by side, ' + n, net, 0, { touch: true, side: (m, t) => (m ? 1 : -1) * (1.4 - 0.5 * Math.max(0, Math.min(1, (t - 13) / 3, (17 - t) / 1))) });
+  // whose word does not count, though both cars were hit and both machines say so
+  one('the AI had the wheel of the one who leans over', L80, 0, { touch: true, duel: { each: (A, t) => { if (A.m === 1 && t > 12 && t < 13.5) A.net.autoN = A.net.n; } } });
+  one('the AI had the wheel of the one who is hit', L80, 0, { touch: true, duel: { each: (A, t) => { if (A.m === 0 && t > 12 && t < 13.5) A.net.autoN = A.net.n; } } });
+  one('nothing is heard for a second just before', L80, 0, { touch: true, duel: { dark: t => t > 12.8 && t < 13.8 } });
+  one('the guest saw nobody at fault', L80, 0, { touch: true, tell: guest(m => [[0, as(m, { 7: -1 })]]) });
+  one('the guest blames the host', L80, 0, { touch: true, tell: guest(m => [[0, as(m, { 7: 0 })]]) });
+  one('the guest blames a car that was not there', L80, 0, { touch: true, refused: true, tell: guest(m => [[0, as(m, { 7: 3 })]]) });
+  one('penalties off', L80, 0, { touch: true, level: 'off' });
+  one('side by side, no touch', L80, 0, { lean: 0, free: true });
+  one('the guest says nothing', L80, 0, { touch: true, tell: guest(() => []) });
+  one('the host has not felt it', L80, 0, { touch: true, begin: H => { const f = H.account; H.account = function (own, ...a) { if (own.id === 1) f.call(this, own, ...a); }; } });
+  one('the guest tells it again and again for 11 s', L80, 1, { touch: true, tell: guest(m => [0, 0.5, 1, 2, 3, 5, 8, 11].map(d => [d, as(m, { 3: m[3] + d * 240, 4: m[4] + d * 240 })]).concat([[1, m], [2, m], [3, m]])) });
+  one('the guest, hit by the host, tells a hundred times the force', L80, 2, { by: 0, touch: true, max: 17, tell: guest(m => [[0, as(m, { 5: Math.max(-2e4, Math.min(2e4, m[5] * 100)), 6: Math.max(-2e4, Math.min(2e4, m[6] * 100)) })]]) });
+  one('the guest tells it for the host\'s car', L80, 0, { touch: true, refused: true, tell: guest(m => [[0, as(m, { 1: m[2], 2: m[1] })]]) });
+  if (!only || 'races'.includes(only)) for (const [seed, D] of [[3, 30], [5, 80], [7, 150]]) {
+    const w = new World({ players: 3, field: 16, at: [6, 8, 9], laps: 2, diff: 1, collisions: 'strict', netSeed: seed, auto: false, net: { D, J: D / 10, loss: 0.01 } }); for (const A of w.M) A.race.autoPlayer = true; // (driven by the AI, but told as a player's own driving)
+    w.run(W => W.M.every(A => A.race.done)); const t1 = w.t + 2; w.run(W => W.t > t1);
+    const log = S0.log(w.M[0].race), tb = w.M.map(A => table(A.race)), cost = log.filter(x => x.sec > 0), G = [...w.M[0].net.accounts.values()].flat(), man = x => w.M[0].net.humans.includes(x.a) || w.M[0].net.humans.includes(x.b);
+    const said = w.M.map(A => A.log.filter(e => e[1] === 'penalty' && /COLLISION/.test(e[3])).map(e => e[2] + e[3]).join());
+    say(!w.timeout && !refused(w) && tb.every(x => x === tb[0]) && said.every(x => x === said[0]), 'steward', `a race of three players and thirteen AI, ping ${2 * D}, strict: ${G.length} hits with a player told of, ${G.filter(g => g.from[0] >= 0 && g.from[1] >= 0).length} by both owners, ${G.filter(g => g.t >= 0 && g.seen[0] >= 0 && g.seen[0] === g.seen[1]).length} seen alike by them; ${log.length} matters, ${log.filter(man).length} with a player, ${cost.length} penalties (${cost.map(x => `car ${x.fault.id} +${x.sec}`).join(', ')}); all three tell of the same ones and have the same results`);
+    if (process.env.V) { console.log(tb.join('\n')); console.log(said.join('\n')); }
+  }
+  // two guests: the host has only their word and its own picture of them, and is the one who rules
+  for (const [n, silent] of [['two guests, ping 160 between them', false], ['two guests, one says nothing', true]]) if (!only || n.includes(only)) {
+    const w = new World({ players: 3, field: 3, at: [2, 0, 1], grid: [0, 1, 2], laps: 5, auto: false, collisions: 'normal', net: L80 }), H = w.M[0], send = w.send;
+    const G = robots(H.race, (m, t) => (m ? 1.4 - (t > 14 && t < 14.55 ? 2.6 : 0) : -1.4)); w.before = (A, k) => { if (A.m) G.drive(A.m - 1, A.race.cars[A.m - 1], k); };
+    if (silent) w.send = function (from, to, kind, m) { if (!(from === 1 && kind === 'e' && m[0] === 'imp')) send.call(this, from, to, kind, m); };
+    w.run(W => W.M.every(A => A.step > (G.T0 + 24) * 240)); H.net.end(); const t1 = w.t + 2; w.run(W => W.t > t1);
+    const log = S0.log(H.race), cost = log.filter(x => x.sec > 0), tb = w.M.map(A => table(A.race)), said = w.M.map(A => A.log.filter(e => e[1] === 'penalty' && e[2] === 1 && /COLLISION/.test(e[3])).length), pen = w.M.map(A => A.race.cars.map(c => c.penalty).join('/'));
+    say((silent ? !log.length && pen.every(p => p === '0/0/0') : cost.length === 1 && cost[0].fault.id === 1 && said.join() === '1,1,1' && new Set(pen).size === 1 && H.race.cars[1].penalty === cost[0].sec) && !refused(w) && tb.every(x => x === tb[0]) && w.M[1].net.contacts + w.M[2].net.contacts > 0, 'steward', `${n}: ${log.length} looked at, ${cost.map(x => `+${x.sec} s for car ${x.fault.id} (${x.why}, ${x.power.toFixed(1)} m/s)`).join(', ') || 'no penalty'}; penalties ${pen.join(' and ')}, said ${said.join(', ')} times, results ${tb.every(x => x === tb[0]) ? 'the same' : 'DIFFER'}, refused ${refused(w)}`);
+  }
+  // one behind the other: the last runs into the one in the middle, and that one into the first. He was pushed
+  for (const [n, net] of [['no ping', { D: 0, J: 0, loss: 0 }], ['ping 160 between the guests', L80]]) if (!only || ('pushed by a third, ' + n).includes(only)) {
+    const w = new World({ players: 3, field: 3, at: [0, 1, 2], grid: [0, 1, 2], laps: 5, auto: false, collisions: 'normal', net }), H = w.M[0], G = robots(H.race, (m, t) => [-3, 0, 3][m] * Math.max(0, Math.min(1, (11 - t) / 2)), { v: 42, rush: 18, back: (m, t) => (m === 0 ? 0 : m === 1 ? 6.2 : t < 14 || t > 17 ? 34 : -80) });
+    w.before = (A, k) => G.drive(A.m, A.race.cars[A.m], k); w.run(W => W.M.every(A => A.step > (G.T0 + 27) * 240)); H.net.end(); const t1 = w.t + 2; w.run(W => W.t > t1);
+    const log = S0.log(H.race), tb = w.M.map(A => table(A.race)), pen = w.M.map(A => A.race.cars.map(c => c.penalty).join('/')), of = (a, b) => log.filter(x => x.a.id + x.b.id === a + b && x.a.id * x.b.id === a * b);
+    if (process.env.V) for (const x of log) console.log('     ', JSON.stringify({ t: +(x.at || x.t).toFixed(2), cars: [x.a.id, x.b.id], fault: x.fault && x.fault.id, seen: x.seen && [...x.seen].map(([a, b]) => a.id + ':' + (b ? b.id : '-')), why: x.why, power: x.power }));
+    say(of(0, 1).length > 0 && of(1, 2).length > 0 && !H.race.cars[1].penalty && !H.race.cars[0].penalty && H.race.cars[2].penalty > 0 && new Set(pen).size === 1 && tb.every(x => x === tb[0]) && !refused(w), 'steward', `pushed by a third, ${n}: ${log.map(x => `cars ${x.a.id} and ${x.b.id}, ${x.power.toFixed(1)} m/s: ${x.sec ? '+' + x.sec + ' s for car ' + x.fault.id : 'nothing'} (${x.why})`).join('; ') || 'NOTHING LOOKED AT'}; penalties ${pen.join(' and ')}, results ${tb.every(x => x === tb[0]) ? 'the same' : 'DIFFER'}, refused ${refused(w)}`);
+  }
+  // the one at fault, or the one who was hit, leaves before the ruling: at once, or when both have told
+  for (const [who, name] of [[1, 'at fault'], [2, 'who was hit']]) for (const after of [0.15, 1.5]) if (!only || 'leaves'.includes(only)) {
+    const w = new World({ players: 3, field: 3, at: [2, 0, 1], grid: [0, 1, 2], laps: 5, auto: false, collisions: 'normal', net: L80 }), H = w.M[0], G = robots(H.race, (m, t) => (m === 0 ? -1.4 : 1.4 - (t > 14 && t < 14.55 ? 2.6 : 0))); let at = 0;
+    w.before = (A, k) => { if (A.m) G.drive(A.m - 1, A.race.cars[A.m - 1], k); };
+    w.run(W => W.M.every(A => A.gone || A.step > (G.T0 + 24) * 240), W => { if (!at && W.M[1].net.contacts + W.M[2].net.contacts) at = W.t; if (at && W.t > at + after && !W.M[who === 1 ? 2 : 1].gone) W.drop(who === 1 ? 2 : 1); });
+    H.net.end(); const t1 = w.t + 2; w.run(W => W.t > t1); const L = w.M.filter(A => !A.gone), tb = L.map(A => table(A.race)), pen = L.map(A => A.race.cars.map(c => c.penalty).join('/')), log = S0.log(H.race);
+    say(at > 0 && tb[0] === tb[1] && pen[0] === pen[1] && !H.race.cars[0].penalty && !H.race.cars[2].penalty && (after < 1 || H.race.cars[1].penalty > 0), 'steward', `the one ${name} leaves ${after} s after the touch: ${log.map(x => (x.sec ? '+' + x.sec + ' s for car ' + x.fault.id : 'nothing') + ' (' + x.why + ')').join('; ') || 'no matter'}; penalties ${pen.join(' and ')}, results ${tb[0] === tb[1] ? 'the same' : 'DIFFER'}`);
+  }
+  one('the guest tells it a second too early', L80, 0, { touch: true, tell: guest(m => [[0, as(m, { 3: m[3] - 240, 4: m[4] - 240 })]]) });
 };
 // ----- how smooth the other cars look -----
 // Two machines with uneven frames race a full lap or so; every frame is put together as the page draws it (js/game.js
@@ -373,14 +453,14 @@ T.wreck = () => {
     say(!bad.length && !threw && A.net.hear(1, car(1, 'M')) && A.race.cars[1].compound.id === 'M', 'wreck', 'tyres: ' + (bad.length || threw ? `taken ${bad.join(' ')} ${threw}` : 'only the five there are')); }
   // a burst of hits, with full damage
   { const ms = []; let taken = 0, on = 0, planes = 0;
-    for (const n of [0, 400]) { const w = start({ damage: 'full' }), A = w.M[0], q0 = A.net.ev.length; for (let k = 0; k < n; k++) if (A.net.hear(1, ['hit', 1, 2.4, 0.3 - k % 7 * 0.1, -1, 0, 30 + k % 20, 1, 0, 0])) taken++; on += A.net.ev.length - q0; const s = A.race.cars[1].dm && A.race.cars[1].dm.soft; if (n && s) planes = s.planes.length; const t0 = process.hrtime.bigint(); for (let k = 0; k < 240; k++) F1.Race.step(A.race, DT); ms.push(Number(process.hrtime.bigint() - t0) / 1e6); }
-    say(planes <= 4 && taken <= 12 && on <= 12 && ms[1] < ms[0] * 2.5 + 150, 'wreck', `400 hits at once: ${taken} taken, ${on} passed on, ${planes} at work in the car; the second after it took ${ms[1].toFixed(0)} ms (${ms[0].toFixed(0)} without)`); }
+    for (const n of [0, 400]) { const w = start({ damage: 'full' }), A = w.M[0], q0 = A.net.ev.length; for (let k = 0; k < n; k++) if (A.net.hear(1, ['hit', 1, 2.4, 0.3 - k % 7 * 0.1, -1, 0, 30 + k % 20, 1, 0, 0])) taken++; on += A.net.ev.length - q0; const s = A.race.cars[1].dm && A.race.cars[1].dm.soft; if (n && s) planes = s.planes.length; const t0 = process.cpuUsage(); for (let k = 0; k < 240; k++) F1.Race.step(A.race, DT); const c = process.cpuUsage(t0); ms.push((c.user + c.system) / 1000); }
+    say(planes <= 4 && taken <= 12 && on <= 12 && ms[1] < ms[0] * 2.5 + 150, 'wreck', `400 hits at once: ${taken} taken, ${on} passed on, ${planes} at work in the car; the second after it took ${ms[1].toFixed(0)} ms of the processor (${ms[0].toFixed(0)} without)`); }
   // packets full of old states of one car
-  { const w = start({ till: 8 }), A = w.M[0], q = A.race.cars[1], n = 36, b = new Uint8Array(8 + 38 * n), dv = new DataView(b.buffer); let ms = 0; const K = 30;
+  { const w = start({ till: 8 }), A = w.M[0], q = A.race.cars[1], n = 36, b = new Uint8Array(8 + 38 * n), dv = new DataView(b.buffer); const ms = [], K = 30;
     for (let p = 0; p < K; p++) {
       b[0] = 0x53; b[1] = A.net.rn; dv.setUint32(2, A.net.n - 465 + p * 4 >>> 0); b[6] = n; for (let k = 0; k < n; k++) { const o = 8 + k * 38; b[o] = 1; dv.setInt32(o + 4, q.x * 1000); dv.setInt32(o + 8, q.y * 1000); dv.setInt16(o + 14, 6000); b[o + 37] = 255 - k * 7; }
-      A.net.body[1].t = 1; const t0 = process.hrtime.bigint(); A.net.states(1, b); ms += Number(process.hrtime.bigint() - t0) / 1e6; }
-    say(ms / K < 1, 'wreck', `a packet with ${n} old states of one car costs ${(ms / K).toFixed(2)} ms`); }
+      A.net.body[1].t = 1; const t0 = process.hrtime.bigint(); A.net.states(1, b); ms.push(Number(process.hrtime.bigint() - t0) / 1e6); }
+    say(pc(ms, 0.5) < 1, 'wreck', `a packet with ${n} old states of one car costs ${pc(ms, 0.5).toFixed(2)} ms (the middle one of ${K}; ${(ms.reduce((a, v) => a + v, 0) / K).toFixed(2)} on average, which other work on the computer can drive up)`); }
   // laps nobody drove
   { const w = start({ till: 30 }), A = w.M[0], c = A.race.cars[1], ref = A.race.track.refLap, g = A.race.startTime, was = c.lapTimes.length; let took = 0;
     for (let k = 1; k <= 3; k++) if (A.net.hear(1, lap(was + k, A.race.time, 0.001))) took++;
@@ -396,7 +476,7 @@ T.wreck = () => {
   { const w = start(), A = w.M[0], was = A.net.event; let threw = false; A.net.event = () => { throw new Error('test'); }; const warn = console.warn; console.warn = () => {}; try { A.net.mail({ from: 1, e: ['ret', 1] }); } catch (e) { threw = true; } console.warn = warn; A.net.event = was; F1.Race.step(A.race, DT);
     say(!threw, 'wreck', `an error while reading a message ${threw ? 'ENDS THE RACE THREAD' : 'costs that message only'}`); }
   // every kind of message with one element of the wrong type, each in turn
-  { const w = start(), A = w.M[0], B = w.M[1], good = { lap: lap(1, A.race.time, 90), car: car(1, 'S'), hit: ['hit', 1, 1, 1, 1, 0, 9, 1, 0, 0], imp: ['imp', 1, 0, A.step - 9, A.step, 5, 5], ret: ['ret', 1], pen: ['pen', 1, 5], chq: ['chq', 99], flags: ['flags', [[1, 100, 0]], [2], 0], own: ['own', 1, 0], res: ['res', [0, 1, 2, 3, 4, 5].map(i => [i, 1, 9, 0, 9, 0, 0, 0])] }, bad = [];
+  { const w = start(), A = w.M[0], B = w.M[1], good = { lap: lap(1, A.race.time, 90), car: car(1, 'S'), hit: ['hit', 1, 1, 1, 1, 0, 9, 1, 0, 0], imp: ['imp', 1, 0, A.step - 9, A.step, 5, 5, -1], ret: ['ret', 1], pen: ['pen', 1, 5], chq: ['chq', 99], flags: ['flags', [[1, 100, 0]], [2], 0], own: ['own', 1, 0], res: ['res', [0, 1, 2, 3, 4, 5].map(i => [i, 1, 9, 0, 9, 0, 0, 0])] }, bad = [];
     for (const kd in good) for (let i = 1; i < good[kd].length; i++) for (const v of ['7', null, {}, [], NaN, 1e300, true, [[1]], 'constructor']) { const m = good[kd].slice(); if (kd === 'lap' && i === 5 && v === true || JSON.stringify(m[i]) === JSON.stringify(v)) continue; if ((kd === 'flags' && i < 3) && Array.isArray(v) && !v.length) continue; m[i] = v; for (const [M, from] of [[A, 1], [B, 0]]) { const C = M.race.cars.map(c => [c.penalty, c.lapTimes.length, c.retired].join()).join(); let r; try { r = M.net.hear(from, m); } catch (e) { r = 'threw ' + e.message; } if (r || C !== M.race.cars.map(c => [c.penalty, c.lapTimes.length, c.retired].join()).join()) bad.push(`${kd}[${i}]=${JSON.stringify(v)} ${r}`); } }
     const his = good.lap.slice(); his[1] = 0; // (a lap nobody has driven yet is taken from the host only, for a car of its own)
     const odd = Object.keys(good).filter(kd => !A.net.hear(1, good[kd]) && !B.net.hear(0, kd === 'lap' ? his : good[kd])); // (as they are, they have to be taken)
@@ -826,7 +906,7 @@ T.stood = () => {
   const depth = (a, b) => { const [ax, ay, ar, bx, by, br] = C6; F1.Race.circles(a, ax, ay, ar); F1.Race.circles(b, bx, by, br); let g = 9; for (let i = 0; i < ar.length; i++) if (ar[i]) for (let j = 0; j < br.length; j++) if (br[j]) g = Math.min(g, Math.hypot(ax[i] - bx[j], ay[i] - by[j]) - ar[i] - br[j]); return -g; };
   for (const what in when) for (const secs of [1, 3, 7]) {
     if (only[0] && !what.includes(only[0]) || only[1] && +only[1] !== secs) continue;
-    const sc = what === 'the safety car', w = new World({ players: 3, field: 8, laps: sc ? 5 : 3, sc: sc ? 'on' : 'off', most: 240, netSeed: +(process.env.SEED || 3), net: { D: 40, J: 15, loss: 0.02 } }), H = w.M[0].race, truth = [], seen = [], tp = []; let from = 0, to = 0, inside = 0, ghost = 0, called = false;
+    const sc = what === 'the safety car', w = new World({ players: 3, field: 8, laps: sc ? 5 : 3, sc: sc ? 'on' : 'off', most: 240, netSeed: +(process.env.SEED || 3), net: { D: 40, J: 15, loss: 0.02 } }), H = w.M[0].race, truth = [], seen = [], tp = []; let from = 0, to = 0, inside = 0, ghost = 0, given = 0, called = false;
     w.before = (A, k) => { const r = A.race; if (what === 'a pit stop' && r.green && !A.m) { const c = r.cars[0]; if (c.lap === 1 && !c.pitStops && !c.inPit && !c.brain.pit && c.dist > 300) { c.brain.pit = { phase: 'approach', service: 2.4, served: false }; c.pitPlan = { compound: 'M' }; } } };
     const sig = () => { if (sc && !called && H.green && H.cars.some(c => c.lap >= 2 && c.dist > 900)) { called = true; Object.assign(H.sc, { fired: true, state: 'pending', t: H.time + 2.5, car: H.cars[5] }); } };
     w.slow = (A, t) => { sig(); if (A.m || from || !H.green || !when[what](H)) return 1; from = A.step; to = from + secs * 240; return secs * 60; };
@@ -834,7 +914,9 @@ T.stood = () => {
       if (!A.m && (!from || k < to + 6000)) truth[k] = A.race.cars.map(c => [c.x, c.y, c.speed, c.netTp || 0]);
       if (A.m !== 1 || !from || k > to + 4800) return; const r = A.race, me = r.cars[1];
       seen[k] = r.cars.map(c => A.net.body[c.id] ? [c.x, c.y] : null);
-      if (!me.inPit && !me.retired && k % 4 === 0) for (const c of r.cars) { const b = A.net.body[c.id]; if (!b || c.retired || c.inPit || (c.x - me.x) ** 2 + (c.y - me.y) ** 2 > 81 || depth(c, me) < 0.15) continue; if (b.dimT > 0 || c.ghostT > 0 || b.age > NS.P.stale) ghost++; else inside++; }
+      // (a push for a bump with a car that is drawn more than a metre from its true place: nobody saw that bump)
+      for (const q of A.net.books.values()) { const b = q.push.length && A.net.body[q.rem.id]; if (b && Math.hypot(b.ex, b.ey) > 1) given++; }
+      if (!me.inPit && !me.retired && k % 4 === 0) for (const c of r.cars) { const b = A.net.body[c.id]; if (!b || c.retired || c.inPit || (c.x - me.x) ** 2 + (c.y - me.y) ** 2 > 81 || depth(c, me) < 0.15) continue; if (b.dimT > 0 || c.ghostT > 0 || b.age > NS.P.stale || !b.apart) ghost++; else inside++; }
     };
     w.run(W => W.M.every(A => A.race.done));
     const tb = w.M.map(A => table(A.race)), eq = tb.every(t => t === tb[0]), out = [[0, 0, 0, 0], [0, 0, 0, 0]];
@@ -848,7 +930,7 @@ T.stood = () => {
       O[0] = Math.max(O[0], big); O[1] = Math.max(O[1], step); O[2] = Math.max(O[2], n); O[3] += calm ? 0 : 1;
     }
     const no = refused(w), txt = O => `${O[0].toFixed(1)} m out at most, put right by ${(O[1] * 100).toFixed(0)} cm a frame at most over ${O[2]} frames${O[3] ? `, ${O[3]} NOT WITHIN 20 s` : ''}`;
-    say(from && !w.timeout && eq && !no && !inside, 'stood', `the host stands still for ${secs} s, ${what}: ${from ? '' : 'IT NEVER CAME TO THAT; '}${w.timeout ? 'TIMED OUT; ' : ''}his car ${txt(out[0])}; AI cars ${txt(out[1])}; frames with a car inside the guest's own: ${inside} solid, ${ghost} as a ghost; results ${eq ? 'the same on all 3' : 'DIFFER'}, ${no} refused`);
+    say(from && !w.timeout && eq && !no && !inside && !given, 'stood', `the host stands still for ${secs} s, ${what}: ${from ? '' : 'IT NEVER CAME TO THAT; '}${w.timeout ? 'TIMED OUT; ' : ''}his car ${txt(out[0])}; AI cars ${txt(out[1])}; frames with a car inside the guest's own: ${inside} solid, ${ghost} as a ghost, ${given} steps pushed by one; results ${eq ? 'the same on all 3' : 'DIFFER'}, ${no} refused`);
     if (!eq) tb.forEach(x => console.log('      ' + x));
   }
 };

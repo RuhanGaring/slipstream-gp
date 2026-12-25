@@ -166,23 +166,41 @@ if (!only || ['flashback', 'second', 'end', 'third'].some(w => only.includes(w))
     check('second heavy one', x.sec === 20, '+' + x.sec + ' s');
   }
   // (several players: the host hears of the hit from the machines, here number 0 with car 0 and number 1 with car 1)
+  // each says whom it holds at fault, by its own picture (car 1 where nothing else is said)
   for (const [what, tell, want, power] of [
     ['both machines felt it', (say, a, b, p) => { say(a, b, 0, p); say(b, a, 1, p); }, true],
     ['only one machine felt it', (say, a, b, p) => say(b, a, 1, p), false],
     ['one machine told it for both', (say, a, b, p) => { say(b, a, 1, p); say(a, b, 1, p); }, false],
     ['one of them made it bigger', (say, a, b, p) => { say(a, b, 0, 4); say(b, a, 1, 140); }, true, 4],
+    ['one of them saw nobody at fault', (say, a, b, p) => { say(a, b, 0, p); say(b, a, 1, p, null); }, null],
+    ['each holds the other at fault', (say, a, b, p) => { say(a, b, 0, p, b); say(b, a, 1, p, a); }, null],
+    ['both hold the wrong one at fault', (say, a, b, p) => { say(a, b, 0, p, a); say(b, a, 1, p, a); }, null],
     ['a hit with a car far away', (say, a, b, p, c) => { c.x += 300; say(a, c, 0, p); say(c, a, 1, p); c.x -= 300; }, false],
     ['no number for the force', (say, a, b) => { say(a, b, 0, NaN); say(b, a, 1, NaN); }, false],
   ]) {
     const own = F1.Stewards.contact; let once = false, r;
-    F1.Stewards.contact = (race, a, b, p) => { if (once) return; once = true; const C = race.cars; race.net = { host: true, who: C.map((c, i) => (i ? 1 : 0)), humans: [] }; try { tell((x, y, by, w) => F1.Stewards.report(race, x, y, by, w), C[0], C[1], p, C[2]); } finally { race.net = null; } };
-    try { r = stage({ ...HIT, last: 11 }, 1); } finally { F1.Stewards.contact = own; }
-    const x = r.log[0], sec = r.cars[1].penalty; check('end of the line: ' + what, (want ? sec > 0 : !sec && !r.ev.length) && (power == null || x.power === power), sec ? `+${sec} s, ${x.power.toFixed(1)} m/s` : 'no penalty, no message');
+    F1.Stewards.contact = (race, a, b, p) => { if (once) return; once = true; const C = race.cars; race.net = { host: true, who: C.map((c, i) => (i ? 1 : 0)), humans: [] }; try { tell((x, y, by, w, seen = C[1]) => F1.Stewards.report(race, x, y, by, w, undefined, seen), C[0], C[1], p, C[2]); } finally { race.net = null; } };
+    try { r = stage({ ...HIT, last: 13 }, 1); } finally { F1.Stewards.contact = own; }
+    const x = r.log[0], sec = r.cars[1].penalty; check('end of the line: ' + what, (want ? sec > 0 : !sec && !r.cars[0].penalty && (want == null || !r.ev.length)) && (power == null || x.power === power), sec ? `+${sec} s, ${x.power.toFixed(1)} m/s` : 'no penalty, ' + (r.ev.length ? 'a racing incident' : 'no message'));
   }
   {
     // (a light touch, and two and a half seconds later a third car hits the same one hard: that is not the first one's doing)
     const r = stage({ at: 'straight', ways: [go(0, 1, V), go(-LEN, 1.2, V + 3.6)], last: 15, each: (race, t) => { ram(race.cars[2], race.cars[0], 16, t, 2.8); } }, 1), [x, y] = r.log, C = r.cars, dmg = q => Math.max(0, ...(q.harm || []).map(h => h.dmg));
     check('a third car hits the same one later', r.log.length >= 2 && x.fault === C[1] && !x.sec && y.fault === C[2] && y.sec >= 10 && dmg(x) < 0.03 && dmg(y) > 0.12, r.log.map(q => `${q.power.toFixed(1)} m/s, damage ${dmg(q).toFixed(2)}, car ${C.indexOf(q.fault)} +${q.sec} s, ${q.why}`).join('; '));
+  }
+  // (the same in a room: each hit is told by both machines, but only a while after the touch: the first one after first s, the
+  // third car's after wait s. At 3.5 s it falls into the 4 s that count and is told after them)
+  for (const [ram1, first, wait] of [[2.8, 0.3, 0.3], [2.8, 0.9, 0.9], [2.8, 1.6, 1.6], [3.5, 0.1, 0.3], [3.5, 0.1, 0.9], [3.5, 0.1, 1.6]]) {
+    const direct = F1.Stewards.contact, post = []; let r;
+    F1.Stewards.contact = (race, a, b, p) => { if (!post.some(q => q.a === a && q.b === b || q.a === b && q.b === a)) post.push({ a, b, p, at: race.time }); };
+    try {
+      r = stage({ at: 'straight', ways: [go(0, 1, V), go(-LEN, 1.2, V + 3.6)], last: 17, each: (race, t) => {
+        ram(race.cars[2], race.cars[0], 16, t, ram1);
+        for (const q of post) if (!q.told && race.time >= q.at + (q === post[0] ? first : wait)) { q.told = true; race.net = { host: true, who: race.cars.map((c, i) => i), humans: [] }; for (const [x, y] of [[q.a, q.b], [q.b, q.a]]) F1.Stewards.report(race, x, y, race.cars.indexOf(x), q.p, q.at, F1.Stewards.view(race, x, y, q.p, q.at)); race.net = null; }
+      } }, 1);
+    } finally { F1.Stewards.contact = direct; }
+    const [x, y] = r.log, C = r.cars, dmg = q => Math.max(0, ...(q.harm || []).map(h => h.dmg));
+    check(`a third car hits the same one ${ram1} s later, told ${first} and ${wait} s late`, r.log.length >= 2 && x.fault === C[1] && !x.sec && y.fault === C[2] && y.sec >= 10 && dmg(x) < 0.03 && dmg(y) > 0.12, r.log.map(q => `${q.power.toFixed(1)} m/s, damage ${dmg(q).toFixed(2)}, car ${C.indexOf(q.fault)} +${q.sec} s, ${q.why}`).join('; '));
   }
   {
     const r = stage({ ...HIT, last: 9, each: (race, t) => { if (t > 2 && !race.chequered) { race.chequered = true; race.chequerT = race.time; race.finishOrder = race.cars.slice(); race.cars.forEach((c, i) => { c.finished = true; c.finishTime = 100 + i; }); } } }, 1), c = r.cars[1];
