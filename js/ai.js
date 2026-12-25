@@ -136,6 +136,66 @@
     return vt;
   }
 
+  // The gap to the car ahead, blk, bds metres on: by time when racing, by speed and distance else.
+  function keepGap(race, car, v, leadIdx, vt, lap1, blk, bds, inLane) {
+    const b = car.brain, tr = race.track, i = car.loc.i;
+    const gap = bds - car.spec.len;
+    // more room into a braking zone: dirty air costs braking grip and the car ahead may brake early
+    const nearBrake = tr.brk[i] || tr.brk[(i + Math.round(60 / tr.ds)) % tr.N];
+    // (sitting in a tow on a straight, a driver closes right up to the gearbox)
+    // (with no run to try, a driver hangs back a little and saves his tyres)
+    const wait = (b.style && v - blk.speed < 0.5 ? 2.5 * (1 - Math.min(1, b.style.nerve)) : 0) + (b.cautionT > 0 ? 0.08 * v : 0);
+    // (P.launchT > 0: off the grid the field runs nose to tail for that long, closer gaps by
+    // P.launchGap. Off: 0.6 for 8 s gave 22% more ground in the first 10 s with no more lap 1
+    // contacts, but over whole 20-car races it cost contacts, retirements and 2 s to the winner,
+    // and gentler settings were no better: tools/startlab.js, tools/abrace.js NOTHINK=1)
+    const launchPh = race.time - race.startTime < P.launchT;
+    // (setting up the exit: further back through the corner, see plan)
+    const exitW = b.exitZ && (nearBrake || Math.abs(tr.line.kap[i]) > 1 / 500) ? P.exitK * v : 0;
+    const want = (b.mode === 'tow' && blk === b.target && !nearBrake ? 1.2 + 0.03 * v : 1.5 + P.gapV * v + wait + exitW + (nearBrake && !P.folT ? P.gapBrk * v : 0)) * (launchPh ? P.launchGap : lap1 ? P.lap1Gap : 1);
+    const closing = v - blk.speed;
+    // (the car ahead braking caps this one to its speed; P.capClose: only while this one is
+    // actually closing on it, so a queue does not brake in a cascade, earlier and earlier down
+    // the grid, behind brake lights alone)
+    if (!P.folT && blk.ctl.brake > 0.25 && gap < want + 25 && (!P.capClose || closing > 0)) vt = Math.min(vt, blk.speed + Math.max(0, gap - want) * 0.5);
+    // (in a tow the run is the point: it may close right up before easing off)
+    const towing = b.mode === 'tow' && blk === b.target && !nearBrake;
+    // a car driving normally is followed by the time between the two (see follow); one in trouble, one beside our
+    // lane that the road will bring across, or any car at the crawl of a start or a queue, by its speed and distance
+    const racing = P.folT && (inLane || P.folAll) && Math.min(v, blk.speed) > P.folCrawl && !hazard(b, blk) && blk !== b.hazard;
+    if (racing) {
+      b.folN = (b.folN || 0) + 1;
+      if (b.folN % 3 === 1 || b.folO !== blk.id) {
+        const trouble = race.time - race.startTime > 8 && blk.speed < 0.8 * b.prof[blk.loc.i] * Math.min(1, b.kNow) && !(blk.ax > 1);
+        b.fcNow = race.time;
+        b.folF = follow(tr, b, car, blk, bds, Math.min(1.02, b.kNow), (towing ? 0.8 : 1.5 + wait) * (lap1 ? P.lap1Gap : 1), towing ? 0.02 : P.folT * (lap1 ? P.lap1Gap : 1) + (b.cautionT > 0 ? 0.08 : 0), trouble);
+      }
+      b.folO = blk.id;
+      // slower through the corners by that share; on the way out of them, less throttle (below)
+      // (by easing off, that is: the brakes are for a gap that would close, b.folH)
+      if (b.folF < 1) vt = Math.min(vt, Math.max(P.folNow ? v - 1.5 : 0, b.prof[leadIdx] * b.kNow * Math.max(0.6, b.folF)));
+    } else { b.folF = 1; b.folO = null; }
+    if (closing > 0 && !racing) {
+      const need = closing * closing / (2 * Math.max(0.5, gap - want));
+      if (need > (towing ? 9 : 3)) vt = Math.min(vt, blk.speed - 0.3);
+    }
+    if (racing) { if (gap < 1.5) vt = Math.min(vt, blk.speed - (1.5 - gap)); } // (nearly touching)
+    else if (gap < want) vt = Math.min(vt, blk.speed - (want - gap) * 1.2);
+    b.closeFollow = gap < want + 6; b.closeHard = b.closeFollow && !racing;
+    // stop-distance check including the leader's own deceleration
+    const room = Math.max(0.3, gap - 1.0);
+    const aLead = Math.max(0, -(blk.ax || 0));
+    // (racing: the car ahead's own braking is in the time between them already; what is left is the car that would be
+    // run into even so)
+    const aReq = racing ? (closing > 0 ? closing * closing / (2 * room) : 0) : closing > 0 ? closing * closing / (2 * room) + aLead * 0.9 : (gap < want ? aLead : 0);
+    // (on the opening lap a driver allows for less: cold tyres and brakes, dirty air, a car ahead
+    // that brakes early in the pack. The start's contacts were nearly all rear-ends into the first
+    // braking zones, closing at 40 to 90 km/h: P.lap1Brk is the share of the braking counted on then)
+    const aMax = (14 + 0.0045 * v * v) * (lap1 ? P.lap1Brk : 0.85);
+    b.followBrake = aReq > (racing ? (lap1 ? P.folBrk1 : P.folBrk) : lap1 ? 0.25 : 0.35) * aMax ? U.clamp(aReq / aMax * 1.15, 0, 1) : 0;
+    return vt;
+  }
+
   function drive(race, car, dt) {
     const b = car.brain, tr = race.track;
     car.ctl.steer = 0;
@@ -237,60 +297,7 @@
         vt = Math.min(vt, ped.v); const aB = brakesOf(car, v); if (ped.a > lift(v)) b.followBrake = Math.min(1, ped.a / aB);
         const need = tight(car, b, v), can = brakesAt(car, v, b.prof, i); if (need > P.wayLast * can) b.followBrake = Math.max(b.followBrake, Math.min(1, need / can));
       } else if (blk) {
-        const gap = bds - car.spec.len;
-        // more room into a braking zone: dirty air costs braking grip and the car ahead may brake early
-        const nearBrake = tr.brk[i] || tr.brk[(i + Math.round(60 / tr.ds)) % tr.N];
-        // (sitting in a tow on a straight, a driver closes right up to the gearbox)
-        // (with no run to try, a driver hangs back a little and saves his tyres)
-        const wait = (b.style && v - blk.speed < 0.5 ? 2.5 * (1 - Math.min(1, b.style.nerve)) : 0) + (b.cautionT > 0 ? 0.08 * v : 0);
-        // (P.launchT > 0: off the grid the field runs nose to tail for that long, closer gaps by
-        // P.launchGap. Off: 0.6 for 8 s gave 22% more ground in the first 10 s with no more lap 1
-        // contacts, but over whole 20-car races it cost contacts, retirements and 2 s to the winner,
-        // and gentler settings were no better: tools/startlab.js, tools/abrace.js NOTHINK=1)
-        const launchPh = race.time - race.startTime < P.launchT;
-        // (setting up the exit: further back through the corner, see plan)
-        const exitW = b.exitZ && (nearBrake || Math.abs(tr.line.kap[i]) > 1 / 500) ? P.exitK * v : 0;
-        const want = (b.mode === 'tow' && blk === b.target && !nearBrake ? 1.2 + 0.03 * v : 1.5 + P.gapV * v + wait + exitW + (nearBrake && !P.folT ? P.gapBrk * v : 0)) * (launchPh ? P.launchGap : lap1 ? P.lap1Gap : 1);
-        const closing = v - blk.speed;
-        // (the car ahead braking caps this one to its speed; P.capClose: only while this one is
-        // actually closing on it, so a queue does not brake in a cascade, earlier and earlier down
-        // the grid, behind brake lights alone)
-        if (!P.folT && blk.ctl.brake > 0.25 && gap < want + 25 && (!P.capClose || closing > 0)) vt = Math.min(vt, blk.speed + Math.max(0, gap - want) * 0.5);
-        // (in a tow the run is the point: it may close right up before easing off)
-        const towing = b.mode === 'tow' && blk === b.target && !nearBrake;
-        // a car driving normally is followed by the time between the two (see follow); one in trouble, one beside our
-        // lane that the road will bring across, or any car at the crawl of a start or a queue, by its speed and distance
-        const racing = P.folT && (inLane || P.folAll) && Math.min(v, blk.speed) > P.folCrawl && !hazard(b, blk) && blk !== b.hazard;
-        if (racing) {
-          b.folN = (b.folN || 0) + 1;
-          if (b.folN % 3 === 1 || b.folO !== blk.id) {
-            const trouble = race.time - race.startTime > 8 && blk.speed < 0.8 * b.prof[blk.loc.i] * Math.min(1, b.kNow) && !(blk.ax > 1);
-            b.fcNow = race.time;
-            b.folF = follow(tr, b, car, blk, bds, Math.min(1.02, b.kNow), (towing ? 0.8 : 1.5 + wait) * (lap1 ? P.lap1Gap : 1), towing ? 0.02 : P.folT * (lap1 ? P.lap1Gap : 1) + (b.cautionT > 0 ? 0.08 : 0), trouble);
-          }
-          b.folO = blk.id;
-          // slower through the corners by that share; on the way out of them, less throttle (below)
-          // (by easing off, that is: the brakes are for a gap that would close, b.folH)
-          if (b.folF < 1) vt = Math.min(vt, Math.max(P.folNow ? v - 1.5 : 0, b.prof[leadIdx] * b.kNow * Math.max(0.6, b.folF)));
-        } else { b.folF = 1; b.folO = null; }
-        if (closing > 0 && !racing) {
-          const need = closing * closing / (2 * Math.max(0.5, gap - want));
-          if (need > (towing ? 9 : 3)) vt = Math.min(vt, blk.speed - 0.3);
-        }
-        if (racing) { if (gap < 1.5) vt = Math.min(vt, blk.speed - (1.5 - gap)); } // (nearly touching)
-        else if (gap < want) vt = Math.min(vt, blk.speed - (want - gap) * 1.2);
-        b.closeFollow = gap < want + 6; b.closeHard = b.closeFollow && !racing;
-        // stop-distance check including the leader's own deceleration
-        const room = Math.max(0.3, gap - 1.0);
-        const aLead = Math.max(0, -(blk.ax || 0));
-        // (racing: the car ahead's own braking is in the time between them already; what is left is the car that would be
-        // run into even so)
-        const aReq = racing ? (closing > 0 ? closing * closing / (2 * room) : 0) : closing > 0 ? closing * closing / (2 * room) + aLead * 0.9 : (gap < want ? aLead : 0);
-        // (on the opening lap a driver allows for less: cold tyres and brakes, dirty air, a car ahead
-        // that brakes early in the pack. The start's contacts were nearly all rear-ends into the first
-        // braking zones, closing at 40 to 90 km/h: P.lap1Brk is the share of the braking counted on then)
-        const aMax = (14 + 0.0045 * v * v) * (lap1 ? P.lap1Brk : 0.85);
-        b.followBrake = aReq > (racing ? (lap1 ? P.folBrk1 : P.folBrk) : lap1 ? 0.25 : 0.35) * aMax ? U.clamp(aReq / aMax * 1.15, 0, 1) : 0;
+        vt = keepGap(race, car, v, leadIdx, vt, lap1, blk, bds, inLane);
       } else { b.closeFollow = b.closeHard = false; b.followBrake = 0; b.folF = 1; b.folO = null; }
       // Alongside into a corner: whose corner it is (2026-12-13). The car on the inside owns it when its
       // nose is at least at the other car's middle; otherwise the car ahead on the outside does. The
