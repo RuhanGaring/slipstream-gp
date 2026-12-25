@@ -34,7 +34,7 @@
     // the edge (metres, at full wet) the car keeps (tuned on heavy-rain races: recoveries 151 to 22)
     wetK: 0.82, wetMargin: 0.05, wetEdge: 0.6, wetBay: 0.14,
     // racecraft margins, tuned on full 20-car races (tools/racetune.js)
-    hitK: 0.5, trafK: 0.975, lap1K: 0.99, lap1T: 35, lap1Gap: 1, lap1Brk: 0.8, launchT: 0, launchGap: 0.6, capClose: 0, crawlK: 0, sepLook: 0.5, sepHard: 1, gapV: 0.12, gapBrk: 0.14, trafBrk: 1,
+    hitK: 0.5, trafK: 0.975, lap1K: 0.99, lap1T: 35, lap1Gap: 1, lap1Brk: 0.8, launchT: 0, launchGap: 0.6, capClose: 0, crawlK: 0, sepLook: 0.5, sepMeet: 0.8, sepHard: 1, gapV: 0.12, gapBrk: 0.14, trafBrk: 1,
     // race starts: reaction from lights out to the clutch, seconds (a quickest base, a spread from driver
     // to driver and start to start, more for a lower difficulty) and the revs held on the grid. Real
     // F1 getaways are 0.15 to 0.3 s (the player's own reaction counts too: js/race.js startClutch); the old
@@ -1272,7 +1272,8 @@
       }
     }
     // keep a car's width plus margin to anyone alongside (P.sepLook: from that many seconds before
-    // the cars overlap, at the speed they close; P.sepHard: that room is kept at once, not eased
+    // the cars overlap, at the speed they close; P.sepMeet: a car coming across from further off counts by where it is
+    // that many seconds on; P.sepHard: that room is kept at once, not eased
     // into by the lane's rate limit below, which left a moment wheel to wheel as a car arrived)
     laneNew();
     for (let k = 0; k < b.near.length; k++) {
@@ -1280,13 +1281,21 @@
       const dd = o.loc.d - car.loc.d;
       // (nose to tail in the same tracks is following, not side by side: no room to give there. A car 10 m behind
       // another used to be pushed off the line by it into every corner)
-      if (Math.abs(dd) > 4.8 || Math.abs(ds) > car.spec.len + 0.4 && Math.abs(dd) < 1.6) continue;
+      // (Two cars coming together from both sides of the road, each for the same free lane, had a third of a second from the 4.8 m at which
+      // they first made room to the touch. An AI car goes where it has decided to, a player's as it moves now)
+      let meet = 0; if (Math.abs(ds) < 20 && Math.abs(dd) > 1.6) {
+        const sg = Math.sign(dd), T = P.sepMeet, mine = latV(tr, car) * sg, to = o.isPlayer && !race.autoPlayer ? o.loc.d + latV(tr, o) * T * 0.6 : besideAt(tr, race.time, o, T, (o.loc.i + Math.round(o.speed * T / tr.ds)) % tr.N);
+        const comes = Math.max(0, (o.loc.d - to) * sg); if ((comes > 0.3 || mine > 0.5) && Math.abs(dd) - comes - Math.max(0, mine) * T <= 4.8) meet = comes + SEP;
+      }
+      if (Math.abs(dd) > 4.8 && !meet || Math.abs(ds) > car.spec.len + 0.4 && Math.abs(dd) < 1.6) continue;
       // (more while the two are coming together, by what they cover until the steering bites, and for a car at an angle to this
       // one, which is wider than it is straight)
       let room = SEP + P.sepLead * Math.max(0, (latV(tr, car) - latV(tr, o)) * Math.sign(dd)) + P.sepYaw * Math.abs(Math.sin(car.h - o.h));
       // (that extra stops the two coming together, it does not send him off: with a car's width between them already he stays where he is. One crossing
       // the road ahead of him at 24 m/s asked for fourteen metres, and he turned for the far edge)
       room = Math.min(room, Math.max(SEP, Math.abs(dd)));
+      // (what lies between the two is shared: each comes over as far as the other leaves room, and never further than its half)
+      if (meet) room = Math.max(room, Math.min(meet, Math.max(SEP, (Math.abs(dd) + SEP) / 2)));
       laneCar(ds, o.loc.d, dd > 0, ds > 0 ? closingOn(tr, car, o, ds) : closingOn(tr, o, car, -ds), car.spec.len, room);
     }
     laneSet(lo, hi); lo = LN.lo; hi = LN.hi; b.squeezed = LN.sq; const sepLo = LN.a, sepHi = LN.b;
