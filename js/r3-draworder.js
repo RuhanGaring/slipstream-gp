@@ -27,7 +27,10 @@
   // isSky(material): whether it paints the sky. farDepth: the depth buffer's value infinitely far away.
   // Not called where the shaders write the depth themselves (logarithmic depth): there skyLast does nothing.
   function init(o) {
-    renderer = o.renderer; scene = o.scene; isSky = o.isSky; farDepth = o.farDepth;
+    renderer = o.renderer;
+    scene = o.scene;
+    isSky = o.isSky;
+    farDepth = o.farDepth;
   }
 
   function skyLast(on) {
