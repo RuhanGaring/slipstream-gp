@@ -196,6 +196,38 @@
     return vt;
   }
 
+  // Following and avoiding: the nearest car ahead in his lane, now or where he is heading, and the speed it leaves him.
+  function carAhead(race, car, v, leadIdx, vt, lap1) {
+    const b = car.brain, tr = race.track, i = car.loc.i;
+    const myLat = car.loc.d, planLat = b.desired == null ? myLat : b.desired;
+    let blk = null, bds = 1e9, inLane = false;
+    for (let k = 0; k < b.near.length; k++) {
+      const o = b.near[k], ds = b.nds[k];
+      // (the bigger the closing speed the sooner it counts, and the wider: a slow car may be crossing)
+      const cl = Math.max(0, v - o.speed), side = 2.35 + Math.min(1.8, cl * 0.05);
+      if (ds <= 0 || ds > (o.speed < 20 ? 280 : Math.max(80, cl * cl / 18 + 40))) continue;
+      if (o === b.hazard && Math.abs(o.loc.d - car.loc.d) > 2.4) continue; // round it already
+      // (wheel to wheel, each with its own lane: that is settled by the room each has and by whose corner it is, below,
+      // not by standing on the brakes next to the other car)
+      if (P.sideFree && ds < car.spec.len && Math.abs(o.loc.d - car.loc.d) > P.sideFree && b.lo != null && (o.loc.d > car.loc.d ? b.hi < o.loc.d - 1.6 : b.lo > o.loc.d + 1.6)) continue;
+      // where our own line takes us by the time we get there: a car beside our lane
+      // now is in it if the line swings across before we reach it
+      const there = ds < 40 ? U.clamp(tr.line.off[o.loc.i], b.lo == null ? -halfOf(tr, 0, o.loc.i) : b.lo, b.hi == null ? halfOf(tr, 1, o.loc.i) : b.hi) : planLat;
+      if ((Math.abs(o.loc.d - myLat) < side || Math.abs(o.loc.d - planLat) < side || Math.abs(o.loc.d - there) < side) && ds < bds) { blk = o; bds = ds; inLane = Math.abs(o.loc.d - myLat) < 2.35 || Math.abs(o.loc.d - planLat) < 2.35; }
+    }
+    // (in traffic the pedals follow the way he has chosen, which has the car ahead in it: see weigh. Past that only the brakes at
+    // once for a car whose back he is about to be in whatever it was he had in mind)
+    const ped = !b.hazard && !(blk && hazard(b, blk)) ? pedalsOf(race, car, v) : null;
+    if (ped) {
+      b.closeFollow = !!(blk && bds < car.spec.len + 8); b.closeHard = false; b.folF = 1; b.folO = null; b.followBrake = 0;
+      vt = Math.min(vt, ped.v); const aB = brakesOf(car, v); if (ped.a > lift(v)) b.followBrake = Math.min(1, ped.a / aB);
+      const need = tight(car, b, v), can = brakesAt(car, v, b.prof, i); if (need > P.wayLast * can) b.followBrake = Math.max(b.followBrake, Math.min(1, need / can));
+    } else if (blk) {
+      vt = keepGap(race, car, v, leadIdx, vt, lap1, blk, bds, inLane);
+    } else { b.closeFollow = b.closeHard = false; b.followBrake = 0; b.folF = 1; b.folO = null; }
+    return vt;
+  }
+
   function drive(race, car, dt) {
     const b = car.brain, tr = race.track;
     car.ctl.steer = 0;
@@ -273,32 +305,7 @@
 
     // follow / avoid: the nearest car ahead that sits in our lane (now or where we are heading)
     if (b.near) {
-      const myLat = car.loc.d, planLat = b.desired == null ? myLat : b.desired;
-      let blk = null, bds = 1e9, inLane = false;
-      for (let k = 0; k < b.near.length; k++) {
-        const o = b.near[k], ds = b.nds[k];
-        // (the bigger the closing speed the sooner it counts, and the wider: a slow car may be crossing)
-        const cl = Math.max(0, v - o.speed), side = 2.35 + Math.min(1.8, cl * 0.05);
-        if (ds <= 0 || ds > (o.speed < 20 ? 280 : Math.max(80, cl * cl / 18 + 40))) continue;
-        if (o === b.hazard && Math.abs(o.loc.d - car.loc.d) > 2.4) continue; // round it already
-        // (wheel to wheel, each with its own lane: that is settled by the room each has and by whose corner it is, below,
-        // not by standing on the brakes next to the other car)
-        if (P.sideFree && ds < car.spec.len && Math.abs(o.loc.d - car.loc.d) > P.sideFree && b.lo != null && (o.loc.d > car.loc.d ? b.hi < o.loc.d - 1.6 : b.lo > o.loc.d + 1.6)) continue;
-        // where our own line takes us by the time we get there: a car beside our lane
-        // now is in it if the line swings across before we reach it
-        const there = ds < 40 ? U.clamp(tr.line.off[o.loc.i], b.lo == null ? -halfOf(tr, 0, o.loc.i) : b.lo, b.hi == null ? halfOf(tr, 1, o.loc.i) : b.hi) : planLat;
-        if ((Math.abs(o.loc.d - myLat) < side || Math.abs(o.loc.d - planLat) < side || Math.abs(o.loc.d - there) < side) && ds < bds) { blk = o; bds = ds; inLane = Math.abs(o.loc.d - myLat) < 2.35 || Math.abs(o.loc.d - planLat) < 2.35; }
-      }
-      // (in traffic the pedals follow the way he has chosen, which has the car ahead in it: see weigh. Past that only the brakes at
-      // once for a car whose back he is about to be in whatever it was he had in mind)
-      const ped = !b.hazard && !(blk && hazard(b, blk)) ? pedalsOf(race, car, v) : null;
-      if (ped) {
-        b.closeFollow = !!(blk && bds < car.spec.len + 8); b.closeHard = false; b.folF = 1; b.folO = null; b.followBrake = 0;
-        vt = Math.min(vt, ped.v); const aB = brakesOf(car, v); if (ped.a > lift(v)) b.followBrake = Math.min(1, ped.a / aB);
-        const need = tight(car, b, v), can = brakesAt(car, v, b.prof, i); if (need > P.wayLast * can) b.followBrake = Math.max(b.followBrake, Math.min(1, need / can));
-      } else if (blk) {
-        vt = keepGap(race, car, v, leadIdx, vt, lap1, blk, bds, inLane);
-      } else { b.closeFollow = b.closeHard = false; b.followBrake = 0; b.folF = 1; b.folO = null; }
+      vt = carAhead(race, car, v, leadIdx, vt, lap1);
       // Alongside into a corner: whose corner it is (2026-12-13). The car on the inside owns it when its
       // nose is at least at the other car's middle; otherwise the car ahead on the outside does. The
       // other one gives way: lifts and tucks in behind, rather than turning in on a car it cannot beat to
