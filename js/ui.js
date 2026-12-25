@@ -1436,7 +1436,7 @@
     const x = { sim, kind, tt: kind === 'tt', watch: kind === 'spectate', driver: D0[0] + ' ' + D0[1] }, of = f => (typeof f === 'function' ? f(x) : f);
     el.appendChild(header('setup'));
     const wrap = h('div', 'wk-body stage');
-    wrap.innerHTML = `<h1 class="pg-t">${x.tt ? 'Session setup' : 'Race setup'}</h1>`;
+    wrap.innerHTML = `<h1 class="pg-t">${x.tt ? 'Setup' : 'Race setup'}</h1>`; // (short: the bar of groups stands beside it)
     const two = h('div', 'two');
     const opts = h('div', 'opts');
     const items = [], groups = [], deps = [];
