@@ -167,4 +167,4 @@ body.compact #hint { bottom: auto; top: calc(max(10px, var(--safe-t)) + 92px); m
 /* (a message with other players' names in it, a collision for one, takes a second line instead of running off a phone or over
    the order of the race) */
 body.compact #hud-skin .ms { flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 24px); height: auto; min-height: calc(3.4 * var(--hr)); } body.compact #hud-skin .ms :is(b, span) { min-height: calc(2.6 * var(--hr)); } body.compact #hud-skin .ms span { min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; text-align: center; }
-@media (orientation: landscape) { body.compact #hud-skin .ms { max-width: clamp(287px, 100vw - 384px, 460px); } }
+@media (orientation: landscape) { body.compact #hud-skin .ms { max-width: clamp(287px, 100vw - 460px, 460px); } }
