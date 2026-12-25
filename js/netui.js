@@ -60,7 +60,7 @@
   const odd = s => (NP && NP.differs && NP.differs(s)) || [];
   // why the race cannot start yet, for host and guest alike: '' when it can
   function why(s) {
-    const o = s.pub && O() && O().room(s), far = (o && o.far) || [], L = s.list().filter(p => !far.includes(p.id)), is = f => L.filter(f), T = s.track, busy = is(p => p.trk === 'busy' && !p.away), lacks = is(p => p.trk === 'none' || p.trk === 'diff'), away = is(p => p.away), load = is(p => (p.prep | 0) < 100 && p.trk === 'ok' && !p.away), not = is(p => p.id && !p.ready && !p.away), you = p => p.id === s.me;
+    const o = s.pub && O() && O().room(s), far = (o && o.far) || [], you = p => p.id === s.me, L = s.list().filter(p => !far.includes(p.id)), is = f => L.filter(f), T = s.track, busy = is(p => p.trk === 'busy' && !p.away), lacks = is(p => p.trk === 'none' || p.trk === 'diff'), away = is(p => p.away && !you(p)), load = is(p => (p.prep | 0) < 100 && p.trk === 'ok' && !p.away), not = is(p => p.id && !p.ready && (!p.away || you(p)));
     if (!T) return s.host ? 'Choose a circuit first.' : 'The host is choosing a circuit.';
     if (!T.print && s.host) return 'Getting the circuit ready.';
     if (s.host && s.wait() === 'pair') return 'This needs exactly two players.';
@@ -68,11 +68,22 @@
     // (one player with what they are at; those after them are counted. What only a person can change comes first)
     const all = [[away, () => 'still in the last race'], [lacks, p => (p.trk === 'none' ? 'the circuit is missing there' : 'their circuit is a different one')], [busy, () => 'checking the circuit'], [load, p => `loading the circuit, ${p.prep | 0} %`], [not, () => '']].flatMap(([Q, f]) => Q.map(p => [p, f(p)])).filter(([p], k, A) => A.findIndex(x => x[0] === p) === k), mine = all.find(([p]) => you(p));
     const other = odd(s); if (other.length && !mine) return other[0].text + (other.length > 1 ? ` The same goes for ${many(other.length - 1)}.` : '');
-    if (mine && !(mine[0].ready === false && !mine[1])) return `This page is ${mine[1]}.`.replace('is their circuit is', 'has a circuit that is').replace('is the circuit is missing there', 'does not have the circuit').replace('is still in the last race', 'is still in the last race');
+    if (mine && !(mine[0].ready === false && !mine[1])) return `This page is ${mine[1]}.`.replace('is their circuit is', 'has a circuit that is').replace('is the circuit is missing there', 'does not have the circuit');
     if (mine) return all.length > 1 ? `Waiting for you and ${many(all.length - 1)}.` : 'Everybody is waiting for you.';
     if (all.length && all.every(x => !x[1])) return `Waiting for ${names(not)} to be ready.`;
     if (all.length) return `Waiting for ${all[0][0].name}: ${all[0][1]}.` + (all.length > 1 ? ` And for ${many(all.length - 1)}.` : '');
     return '';
+  }
+
+  // What is true for this player while a race is on: null when none is. (This page is on show, so it is not in a race itself.) With a
+  // race of its own the page is about to change to it, as a driver or, when the host says so, to watch. Without one the race belongs to
+  // the others, and whether it is still on once the circuit is ready here only the host will know then
+  function during(s, R) {
+    const o = s.pub && O() && O().room(s), far = !!o && (o.far || []).includes(s.me), L = s.list(), my = L.find(q => q.id === s.me) || {}, host = L.find(q => q.id === 0) || {};
+    if (s.race) return s.race.o.watch ? { label: 'A race is on', text: far ? 'You watch this race.' : 'You watch this race. You drive in the next one.' } : { label: 'The race starts', text: 'The race is being prepared.' };
+    if (s.host || R && R.load || s.trk === 'none' || s.trk === 'diff') return null;
+    if (R && R.on && !my.away) return { label: 'A race is on', text: far ? o.note : s.trk !== 'ok' || (my.prep | 0) < 100 ? 'The circuit is not ready here yet. You watch if the race is still on by then.' : 'You drive in the next one.' };
+    return host.away && !(R && R.on) ? { label: 'One moment', text: '' } : null; // (a race is just beginning or just over: the next message says which)
   }
 
   // what js/ui.js hands over with the screen: its own parts, the flags, the way to another screen
@@ -368,14 +379,14 @@
     }
     function action(s) {
       const R = NP && NP.room(s), w = why(s), my = s.my.ready, st = s.trk, T1 = s.track;
-      let label, small, off, fn, yes = false, far = '';
-      if (s.host) { off = !!s.wait(); label = odd(s).length && !off ? 'Start all the same' : 'Start the race'; small = w || 'Everybody is ready.'; fn = () => { if (!s.wait()) s.start(); else snd('back'); }; } else if (R && R.load) { off = true; label = 'Waiting for the host'; small = ''; fn = () => snd('back'); } else if (R && R.on && !s.list().every(q => !q.away)) { off = true; label = 'A race is on'; small = 'You watch it as soon as the circuit is ready here, and drive in the next one.'; fn = () => snd('back'); } else if (st === 'none' || st === 'diff') {
+      let label, small, off, fn, yes = false, far = ''; const on = during(s, R);
+      if (on) { off = true; label = on.label; small = on.text; fn = () => snd('back'); } else if (s.host) { off = !!s.wait(); label = odd(s).length && !off ? 'Start all the same' : 'Start the race'; small = w || 'Everybody is ready.'; fn = () => { if (!s.wait()) s.start(); else snd('back'); }; } else if (R && R.load) { off = true; label = 'Waiting for the host'; small = ''; fn = () => snd('back'); } else if (st === 'none' || st === 'diff') {
         off = true; label = 'Not possible here'; fn = () => snd('back'); const imp = T1 && T1.kind === 'import';
         small = st === 'none' ? (imp ? 'You do not have this imported track. Import the same mod file (Race, Circuits, Import), then come back.' : 'This circuit cannot be built here. Ask the host for another one.') : imp ? 'Your copy of this track is different. Both of you delete it and import the same mod file again.' : 'This circuit comes out differently in your browser. Use the same browser as the host, or ask for another circuit.';
       } else { off = st !== 'ok'; yes = my; label = my ? 'You are ready' : 'Ready'; small = off ? w : my ? (w || 'Everybody is ready. The host starts the race.') : w; fn = () => { if (s.trk === 'ok') s.mine({ ready: !s.my.ready }); else snd('back'); }; }
       // (an open race starts by itself: when, and who only watches it)
-      const o = s.pub && O() && O().room(s); if (o && !(R && R.on)) {
-        if (s.host && !off) label = 'Start now'; if (o.late.includes(s.me)) small = 'The circuit is not ready here yet. If the race starts before it is, you watch this one.'; else if (o.start != null) small = o.why === 'time' ? 'It starts by itself, everybody has waited long enough.' : my || s.host ? 'It starts by itself in a moment.' : 'It starts by itself in a moment. Without you on the grid if you are not ready.'; else if (off && o.people < 2) small = 'It starts by itself once two players are ready.';
+      const o = s.pub && O() && O().room(s); if (o && !on && !(R && R.on)) {
+        if (s.host && !off) label = 'Start now'; if (o.late.includes(s.me) && !s.host) small = 'The circuit is not ready here yet. If the race starts before it is, you watch this one.'; else if (o.start != null && o.late.includes(s.me)) small = 'The circuit is not ready here yet.'; else if (o.start != null) small = o.why === 'time' && o.start > 15000 ? 'It starts by itself when the time is up. Sooner if somebody is ready.' : 'It starts by itself in a moment.'; else if (off && o.people < 2) small = 'It starts by itself once two players are ready.';
         // (too far away to race, by the ping: that comes before all else; only far: a line of its own)
         const out = (o.far || []).includes(s.me); if (o.note && (s.host || out)) small = o.note; else far = o.note || ''; if (out) { off = true; yes = false; label = 'You watch this race'; fn = () => snd('back'); }
       }
