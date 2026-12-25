@@ -13,6 +13,8 @@ grid. There is no server: the browsers connect directly to each other, with the 
 | `js/netplay.js` | What a room does between and beside its races: the vote, the rematch, watching. |
 | `tools/playtest.js` | Tests of that in Node: whole sessions over a made up connection, in made up time. |
 | `tools/nettest.js` | Tests in Node: several machines over a made up network. |
+| `tools/slowhosttest.js` | A host whose computer is too slow for the race, on a made up clock. |
+| `tools/netpages.js` | The pages of that test: js/net.js twice, and threads that only count steps. |
 | `tools/mp-server` | A room server for short room codes. Written and tested locally; the game uses it when `CFG.cloud` holds its address. |
 
 A race without a session has no `race.net`, and none of this runs in it.
@@ -110,6 +112,8 @@ Only from half a second on the clock is set during a race too:
 who is behind makes up for it, who is ahead waits once. Answers that had to wait in a page that stood still are left out.
 When the host's race itself runs slower than time, for two seconds and for the three before them alike, the guest's runs
 that much slower as well. (`node tools/nettest.js clock`, 39 cases on a made up clock.)
+Where the host slows his race down on purpose (see "A host whose computer is too slow" below) he says how fast it runs
+with every answer, and the guests take that pace over at once instead of finding it out.
 
 ## When somebody's game stands still
 
@@ -122,17 +126,75 @@ for it, and nobody else sees a slower race (`RaceNet.due`):
   says that the race is catching up. Then the player has the wheel, and the AI still helps for 1.5 s, less and less, so
   that nobody lands in a corner at 250 km/h with the wheel straight (`blend`).
 - The race's own thread can stand still alone, or be slow for a moment, while the page's frames go on. The steps owed then
-  pile up, and all of them stay owed, up to 4 s. They are made up as fast as the thread goes, about 60 ms of work at a time, so
-  that the picture goes on. Until 25 December three slow requests in a row (more than 3.9 ms a step, 4.17 is all there is) made
-  it give up what it owed, and a third of a second was lost for good right after the lights.
+  pile up, and all of them stay owed, on a guest's machine up to 4 s (the host's: see below). They are made up as fast
+  as the thread goes, about 60 ms of work at a time, so that the picture goes on. Until 25 December three slow requests
+  in a row (more than 3.9 ms a step, 4.17 is all there is) made it give up what it owed, and a third of a second was
+  lost for good right after the lights.
 - The AI takes the wheel for that only while the thread is quick, that is while the race really rushes. Within 20 s after it last had the
   wheel it takes it again only when more than 1.5 s are to be made up. Below that the player drives through it: a computer that
   is slow every few seconds had the AI take the wheel 15 times a minute. (`node tools/nettest.js halt`)
 - Where the race runs in the page itself, a computer that has not made it after 12 s of trying gives up, and everybody waits for
   it once, with a message.
-- A computer that is always too slow for the race slows the race for all, evenly. The host's is the one that counts.
-  Known, for later: when its 4 s are used up, the guests stand once, for up to 1.1 s; after 10 s of slowness at the lights for
-  up to 2.4 s. And such a host stays up to 4 s behind the place he tells, so the others see his car and the AI cars by guesswork.
+- A guest whose computer is always too slow falls behind by up to 4 s and then loses time. Nothing changes for the
+  others.
+
+A host whose computer is too slow. What the host tells is where his race ought to stand, not where it does, and
+everything he owes the others see as guesswork. Until 25 December he could owe 4 s, and for as long as he was slow the
+races were 4 to 5 s apart while the guests stood still again and again. Now a slow host may owe little, and what is over that
+is given up by everybody together (`HostSpeed` in js/net.js, its numbers in `SLOW`):
+
+- A thread that only stood still is no slow computer: it may owe up to 4 s as before, makes all of it up, and nobody's race
+  slows down or stands. Slowing the race for it kept the two closer together, but the guest stood for 0.9 s where he had not
+  stood at all.
+- Who has owed more than 0.3 s for 0.8 s, with three slow requests in a row, counts as slow, and may
+  owe 1.3 s, the last half of which slows the race down to a stand. It then runs for
+  everybody as fast as his thread could drive in its last 4 s of work, by the time each step took it and not by how many
+  it was asked for: a race that has been slowed down asks for few, and would stay slow for good. It is a little slower
+  while he owes more than 0.2 s and a little quicker while he owes less. The pace changes by at most 0.55 of real time in
+  a second and comes back slower than it went, so nobody's picture jumps or stops. Under 3.2 ms a step he counts as quick
+  again.
+- As long as he owes more than a tenth of a second his thread gets its next steps the moment it is done
+  (`Game.netMore`), not with the next picture. Waiting for that cost 6 per cent of its time at 60 pictures a second and
+  13 at 25: a host at 0.97 of real time gave a race at 0.85.
+- While the pace is under 0.93 a line says so on every screen, but not on a phone held sideways, where it would lie over
+  the PIT button. It comes after 2.5 s and goes 2.5 s after the pace is over 0.96. "Waiting for the host" comes only
+  while a guest's race stands or nearly does: every 2.3 s for as long as it lasts, and after it has gone on not again for
+  10 s.
+- His thread is asked for at most 250 ms of work at once, however long a picture takes. With pictures of 240 ms it was
+  asked for 170 steps, and nobody knew for almost 2 s that it was slow.
+- A guest who is ahead of a host that slows down brakes by up to 24 per cent instead of 5. Otherwise he would have to
+  stand still at once.
+- A slow host keeps the wheel, because nothing rushes.
+- The race's own clock counts, not the one on the wall. So lap times, time limits, qualifying and penalties by time stay
+  right, and they last longer.
+
+Measured with `node tools/slowhosttest.js` (made up clock, ping 40 and 200, 25 and 60 pictures a second), how far the
+two races are apart at most:
+
+| The host's computer | before | now | the race's pace |
+|---|---|---|---|
+| at 0.4 of real time for 20 s | 5.4 s | 1.4 s, from 8 s on 0.85 and less | 0.24 for a moment, then 0.36 |
+| at 0.6 | 5.1 s | 1.0 s, then 0.5 | 0.47 for a moment, then 0.59 |
+| at 0.9 for a minute | 4.7 s | 0.5 s, then 0.3 | 0.82 for a moment, then 0.90 |
+| at 0.97 for a minute | 4.6 s | 0.4 s | 0.92 for a moment, then 0.97 |
+| good and at 0.5 in turn, a second each | 2.7 s | 0.65 s | 1 |
+| stands still once for 3 s | not measured | 3.0 s, as long as it stood | 1, nothing is lost |
+| at 0.4 for 20 s, and a picture takes him 0.2 s | 2.9 to 3.5 s without the last two rules | 2.5 s, from 8 s on 1.5 | stands for up to 3.0 s, then 0.28 |
+
+And in the browser, host and guest on the Potato preset on one computer, new code and the one before it in turn:
+
+| The host's computer | the races apart, before | now | the guest's race stood, before | now |
+|---|---|---|---|---|
+| its thread at 0.4 for 22 s, its page slowed 3 times | 5.2 s | 1.7 s, from 8 s on 1.05 | 8.6 s | 0.2 s |
+| its thread at 0.9 for 20 s | 3.5 s | 0.6 s, from 8 s on 0.4 | 0 | 0 |
+| its thread stands still once for 2.8 s | 2.8 s | 2.8 s | 0 | 0 |
+
+What it costs: a race that is slowed down lasts longer. At 0.9 it used to go on at full speed with the races 3.5 s apart; now
+it runs at 0.88 for everybody.
+
+Known: a host who is suddenly very slow is up to 1.5 s ahead of himself for some seconds, until the race has slowed
+down. Where his pictures take 0.2 s as well it is 2.5 s, and the guest's picture jerks by up to 22 cm at 80 m/s (2 cm is
+the limit everywhere else).
 
 After 15 seconds without a word from the host the race is over for a guest, and a guest not heard for so long loses the
 car to the AI. From 3 seconds on the guest reads that the connection is weak.

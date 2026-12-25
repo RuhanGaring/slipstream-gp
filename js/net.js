@@ -250,7 +250,7 @@
   const PLAYER = is.row(is.int(0, 99), NAME, is.int(0, 99), is.int(0, 1), is.bit, TRK, is.num(0, 60000), is.bit, is.int(0, 100), is.int(0, 1023)), CARNO = is.int(0, 19), BYCAR = f => x => is.obj({})(x) && Object.keys(x).length <= 20 && Object.keys(x).every(k => /^1?\d$/.test(k) && f(x[k]));
   const START = is.obj({ rn: is.int(1, 255), cars: is.list(2, 20, is.row(is.int(0, 99), is.int(0, 1))), who: BYCAR(is.int(0, 99)), names: BYCAR(NAME), codes: OPT(BYCAR(is.text(3))), grid: is.list(2, 20, CARNO), hold: is.num(0.2, 5), seed: is.int(1, 65535), track: IDENT, set: is.obj({}), q: OPT(is.one(0, 1, 5)), best: OPT(is.list(2, 20, is.num(0, 1e5))) }); // (q: this is the qualifying before the race; best: the race after it, and each car's time, 0 none)
   const FROM_HOST = {
-    q: is.row(is.any, is.num(0, 1e12), OPT(is.num(-2000, 1e9))), hi: is.row(is.any, is.int(1, 99)), go: is.or(is.row(is.any, RN), is.row(is.any, RN, is.list(1, 20, CARNO))), late: is.row(is.any, RN), no: is.row(is.any, is.text(20)), end: is.row(is.any),
+    q: is.row(is.any, is.num(0, 1e12), OPT(is.num(-2000, 1e9)), is.num(0, 1), is.bit), hi: is.row(is.any, is.int(1, 99)), go: is.or(is.row(is.any, RN), is.row(is.any, RN, is.list(1, 20, CARNO))), late: is.row(is.any, RN), no: is.row(is.any, is.text(20)), end: is.row(is.any),
     lobby: is.row(is.any, is.obj({ players: is.list(1, 99, PLAYER), track: OPT(is.obj({ n: NUM, id: IDENT, name: NAME, kind: is.one('import', 'made', 'game'), print: is.text(64), line: is.text(40, /^[a-z0-9-]*$/) })), set: is.obj({}), state: is.text(20), odd: is.list(0, CFG.MAX, is.row(is.int(0, 99), is.one(...Object.keys(NetPrint.PARTS)))) })),
     again: is.row(is.any, START, is.text(40, /^[a-z0-9-]*$/)), line: is.row(is.any, NUM, is.int(0, 30), is.int(1, 30), is.text(MSG)), odd: is.row(is.any, RN),
     start: is.row(is.any, START),
@@ -283,7 +283,7 @@
       this.pub = null; // (an open race, js/netopen.js: its relay login and more)
       this.host = host; this.me = 0; this.state = 'lobby'; this.players = new Map(); this.invites = new Map(); this.link = null; this.note = ''; this.rn = 0; this.race = null; this.over = false;
       this.my = { name: NS.cleanName(me.name) || 'Player', team: me.team | 0, driver: me.driver | 0, ready: false, kit: NetSame.kit() };
-      this.track = null; this.odd = new Map(); this.anyway = false; this.check = {}; this.set = cleanSet(me.set); this.dropped = 0; this.clock = { s: [], off: null, rtt: 0, at: 0, rate: 0, fell: 0, from: 0, prev: null }; this.pings = new Map();
+      this.track = null; this.odd = new Map(); this.anyway = false; this.check = {}; this.set = cleanSet(me.set); this.dropped = 0; this.clock = { s: [], off: null, rtt: 0, at: 0, slower: 0, lost: 0, rate: 0, fell: 0, from: 0, prev: null }; this.pings = new Map();
       if (host) { this.players.set(0, Object.assign({ id: 0, rtt: 0, trk: 'ok' }, this.my)); }
       this.onhide = () => this.bye(); addEventListener('pagehide', this.onhide);
       startBeat();
@@ -334,7 +334,7 @@
       p.heard = t;
       if (p.id < 0) { if (m[0] === 'hello') this.hello(p, m[1]); return; }
       switch (m[0]) {
-        case 'p': p.d.event(['q', m[1], this.race ? this.race.pos() : null]); p.rtt = m[2]; return;
+        case 'p': p.d.event(this.race ? this.race.clockAnswer(m[1]) : ['q', m[1], null, 1, 0]); p.rtt = m[2]; return;
         case 'me': if (this.state === 'lobby') { this.seat(p, m[1]); this.tell(); } return;
         case 'shape': if (this.track && this.track.print && m[1] === this.track.n && p.shapeN !== m[1] && this.track.kind !== 'import') { p.shapeN = m[1]; try { const a = Check.shape(F1.Race.getTrack(this.track.id)); p.d.event(['shape', m[1], b64u(new Uint8Array(a.buffer))]); } catch (e) { /* none then */ } } return;
         case 'prep': if (this.track && m[1] === this.track.n) { p.prep = m[2]; this.tell(); } return;
@@ -486,7 +486,7 @@
     }
     launch(o) {
       // (what was measured of the race before says nothing about where this one stands: a guest began seconds ahead of it)
-      { const C = this.clock; C.s.length = 0; C.off = C.prev = null; C.rate = C.fell = 0; }
+      this.forgetClock();
       this.race = new RaceNet(this, o); this.state = 'loading'; fire('start', this, o); changed();
       // (o.watch: a race that was on already when this player came: no car of their own in it)
       const t = o.cars[+(Object.keys(o.who).find(k => o.who[k] === this.me) || 0)], G0 = F1.Game, s = o.set;
@@ -539,7 +539,7 @@
       if (text.length > MSG * 3 + 100) { this.dropped++; return; } const m = JSON.parse(text); if (!fits(FROM_HOST, m)) { this.dropped++; return; }
       this.heard = now();
       switch (m[0]) {
-        case 'q': this.pong(m[1], m[2]); return;
+        case 'q': this.pong(m[1], m[2], m[3]); if (this.race) this.race.tellSlow(m[4] === 1); return;
         case 'hi': if (m[1] < CFG.MAX) { this.me = m[1]; this.state = 'lobby'; if (this.wire) { this.wire.close(); this.wire = null; } } return;
         case 'lobby': return this.lobby(m[1]);
         case 'start': return this.started(m[1]);
@@ -577,14 +577,25 @@
       if (next) { this.race.yield(); this.race = null; }
       this.rn = o.rn; this.launch({ rn: o.rn, cars: o.cars.map(c => [c[0], c[1]]), who, names, codes, grid: o.grid.slice(), hold: o.hold, seed: o.seed, track: o.track, set: cleanSet(o.set), watch, q: o.q | 0, best: Array.isArray(o.best) && o.best.length === N ? o.best.slice() : null });
     }
+    forgetClock() {
+      const C = this.clock;
+      C.s.length = 0;
+      C.off = C.prev = null;
+      C.slower = C.lost = C.rate = C.fell = 0;
+    }
     // The clock: where the host's race stands now, in steps, from questions and answers four times a second. An answer is
     // half a round trip old when it comes; the quickest round trips say it best.
-    pong(t, pos) {
+    // speed: how fast the host's race runs just now, 1 is real time (HostSpeed). What is measured is kept without that: C.lost is
+    // the steps his slower race has fallen behind real time since then
+    pong(t, pos, speed = 1) {
       const n = now(), rtt = n - t, C = this.clock; if (rtt < 0 || rtt > 10000) return;
       if (rtt > 1500 && C.s.length) return; // (asked while one of the two pages stood still)
       C.rtt = C.rtt ? C.rtt + (rtt - C.rtt) * 0.2 : rtt;
-      if (pos == null) { C.s.length = 0; C.off = C.prev = null; C.rate = C.fell = 0; return; }
-      const at = pos + rtt * 0.12 - n * 0.24;
+      if (pos == null) { this.forgetClock(); return; }
+      const slower = speed - 1;
+      if (C.off != null) C.lost += (C.slower + slower) / 2 * 0.24 * (n - C.at);
+      C.slower = slower;
+      const at = pos + rtt * 0.12 * speed - n * 0.24 - C.lost;
       // (the host has given up time that it could not make up: what was measured before no longer counts)
       let good = rtt; for (const x of C.s) good = Math.min(good, x[1]); good = good * 1.5 + 50; // (slower ones say little: they waited somewhere on one of the two ways)
       if (rtt < good) {
@@ -714,12 +725,101 @@
   // The race on its own thread: late: steps owed for so long (s) are being made up; owed: as much as that stays owed (s), however long it takes; slow: so many ms
   // a step (4.17 is all there is), three requests in a row: it gains nothing now, and the player keeps the wheel
   const FAR = 120, CATCH = { most: 16, time: 12000, rest: 20000, calm: 400, late: 0.1, owed: 4, slow: 3.9 };
+  // The host's computer is too slow for the race. Whatever his thread owes, the others are told of a race that is so far ahead of
+  // his, and see his car and the AI's by guesswork. So he may owe little, and the race runs slower for everybody instead. A quick
+  // computer that only stood still once makes it up (CATCH), and nobody notices
+  const SLOW = {
+    owe: 1.3, // s he may owe at most
+    brake: 0.5, // the last so many of them slow the race down to a stand
+    request: 250, // ms of work the thread is asked for at once, at most
+    behind: 0.3, sure: 800, // owing more than this (s) for so long (ms), with slow requests only: the computer is too slow
+    span: 4, stuck: 40, // the race then runs as fast as the thread could drive over so many seconds of work (a step counts as stuck ms at most),
+    keep: 0.2, pull: 0.5, // and a little slower or quicker for each second it owes more or less than keep
+    slew: 0.55, // so much the speed may change in a second (1 is real time)
+    up: 0.03, rise: 0.15, // back up only by this, and by so much of what is missing: a computer slow every other second is not felt
+    spare: 3.2, // ms a step: with less than this the computer is quick again, and the race is back at full speed as soon as slew allows
+    line: 0.93, clear: 0.96, told: 2500, // below line for so long (ms) everybody is told, above clear for as long no more
+    stop: 0.5, after: 0.3, // a picture longer than stop (s): the page itself stood still. A slow host's race gets so much for it
+    stands: 0.15, again: 2300, rest: 10000, // a guest's race below this speed stands; how often that is said, and how soon anew (ms)
+    fix: 0.25, harder: 0.22, // a guest's own correction changes by so much in a second, and its most while it brakes behind the host
+  };
+  const REAL = 1000 / 240; // ms: a step of the race in real time
+  const LONG = 0.1; // s: a longer picture counts as this much where something changes evenly from picture to picture
+  // How fast the host's race runs. All real time, as a rule; less when the race's thread cannot keep up
+  class HostSpeed {
+    constructor() {
+      this.speed = 1; // 1 is real time
+      this.told = false; // everybody is to be told
+      this.thread = 1; // how fast the race's thread could drive lately, whatever it was asked for
+      this.limit = 0; // s it may owe just now: more for a while after the page stood still
+      this.behindT = 0; // since when it has been behind (ms)
+      this.slow = false; // the computer counts as slow
+      this.lineT = 0; // since when the line on the screen has been due to change
+    }
+    // the time the race gets (s) of the time gone by (d, s; t: now, ms). owed: s the thread has not driven yet; cost: ms a step takes it;
+    // busy: its last requests were all slow
+    share(t, d, owed, cost, busy) {
+      const slack = 2 * Math.min(d, LONG); // (the steps of a picture or two are always under way: that is no slowness)
+      if (d > SLOW.stop) {
+        if (!this.slow) return this.afterStop(d, owed);
+        d = SLOW.after;
+      }
+      const most = (this.slow ? SLOW.owe : CATCH.owed) + slack;
+      this.limit = Math.max(most, Math.min(this.limit, owed + d + SLOW.brake));
+      // (while it makes up for a page that stood still it owes much and gains: that is no slowness either)
+      this.judge(t, owed - slack, cost, busy && this.limit <= most);
+      this.steer(d, owed, owed - slack);
+      this.announce(t);
+      return d * this.speed;
+    }
+    // a request is done: so many steps, and what each of them took (ms)
+    measure(steps, ms) {
+      const took = steps * Math.min(ms, SLOW.stuck) / 1000;
+      this.thread += (REAL / Math.min(ms, SLOW.stuck) - this.thread) * Math.min(1, took / SLOW.span);
+    }
+    // this page stood still itself, on a computer that is quick enough: all of it is made up (CATCH)
+    afterStop(d, owed) {
+      this.limit = Math.min(CATCH.most, owed + d + SLOW.brake);
+      this.behindT = 0;
+      return U.clamp(this.limit - owed, 0, d);
+    }
+    judge(t, owed, cost, busy) {
+      if (cost < SLOW.spare) this.slow = false;
+      if (owed < SLOW.behind) this.behindT = 0;
+      else if (!this.behindT) this.behindT = t;
+      else if (!this.slow && busy && t - this.behindT > SLOW.sure) {
+        this.slow = true;
+        this.thread = Math.min(1, REAL / cost);
+      }
+    }
+    steer(d, owed, late) {
+      let to = U.clamp((this.limit - owed) / SLOW.brake, 0, 1), rate = SLOW.slew;
+      if (this.slow) {
+        to = Math.min(to, this.thread * (1 + SLOW.pull * (SLOW.keep - late)));
+        if (to > this.speed) rate = SLOW.up + SLOW.rise * (1 - this.speed);
+      }
+      this.speed = U.approach(this.speed, to, rate * d);
+    }
+    announce(t) {
+      const change = this.told ? this.speed > SLOW.clear : this.slow && this.speed < SLOW.line;
+      if (!change) this.lineT = 0;
+      else if (!this.lineT) this.lineT = t;
+      else if (t - this.lineT > SLOW.told) { this.told = !this.told; this.lineT = 0; }
+    }
+  }
   class RaceNet {
     constructor(ses, o) {
       this.ses = ses; this.host = ses.host; this.o = o; this.part = !!o.q; this.madeT = now(); this.t0 = 0; this.last = 0; this.steps = 0; this.acc = 0; this.queue = []; this.link = null; this.race = null; this.ready = 0; this.over = false;
-      this.catchT = this.calmT = this.tired = this.work = this.dueT = this.top = this.slowN = this.askN = this.aiT = 0; this.cost = 2.5; this.catching = this.waits = this.untold = false;
+      this.catchT = this.calmT = this.tired = this.work = this.dueT = this.top = this.slowN = this.askN = this.aiT = 0; this.cost = this.lastCost = 2.5; this.catching = this.waits = this.untold = false;
       this.menuOn = false; this.isAway = false; this.auto = false; this.sentB = 0; this.gotB = 0;
+      this.hostSpeed = new HostSpeed(); // (it decides on the host's machine only)
+      this.speed = 1; // how fast the race runs for everybody, 1 is real time
+      this.told = false; // the line about the host's slow computer is up
+      this.fix = 0; // a guest: the correction towards the host's clock, a share of real time
+      this.askT = 0; // when the race's thread was last asked for steps
+      this.standT = 0; this.stands = false; // a guest: when it was last said that the race stands, and whether it still does
       F1.SimWorker.Link.onNet = (link, m) => { if (link === this.link) this.out(m); };
+      F1.SimWorker.Link.onSnap = link => { if (link === this.link && this.owing() && F1.Game.net === this) F1.Game.netMore(); };
       this.onfocus = () => this.away(false); addEventListener('focus', this.onfocus);
     }
     // (c: the race as this player's own settings would have it. All of it is put aside, js/netsame.js cfg)
@@ -745,7 +845,14 @@
     // the step the page's copy of the race stands at (js/game.js blendPoses)
     steps0() { return this.link && this.link.usable && !this.link.held ? this.link.have : this.steps; }
     // where this machine's race stands now, in steps (the host's: the session's clock)
-    pos() { return this.t0 ? this.steps + this.acc * 240 + (now() - this.last) * 0.24 : null; }
+    pos() {
+      if (!this.t0) return null;
+      let gone = now() - this.last;
+      if (this.hostSpeed.slow) gone = Math.min(gone, SLOW.after * 1000);
+      return this.steps + this.acc * 240 + gone * 0.24 * (this.host ? this.speed : 1);
+    }
+    // the host's answer to a guest who asks for the time (t: the guest's own clock when it asked)
+    clockAnswer(t) { return ['q', t, this.pos(), Math.round(this.speed * 1000) / 1000, this.told ? 1 : 0]; }
     // the time to add this frame (s): the time gone by, and on a guest's machine a little more or less of it, so that its
     // race stands where the host's does: 2 per cent, and up to 5 when it is far off, which nobody sees. Who stood still makes up for it alone: the
     // time missed is run as fast as the machine can, the AI at the wheel, and those who drove on notice nothing. Only when
@@ -760,24 +867,24 @@
       this.still = false;
       this.last = t; this.frameT = d; const R = this.race, C = this.ses.clock, busy = this.work > d * 600; this.dueT = t;
       if (!this.host && C.off != null) {
-        const err = this.err = C.off + C.rate * 0.24 * (t - C.at) + t * 0.24 - (this.steps + (acc + d) * 240), early = !!R && !R.green;
-        // (up to the lights nobody can move: there the clock is simply set, it stands still or is put on)
-        if (err < (early ? -12 : -FAR) && !this.catchT && !this.waits) { this.waits = true; if (F1.HUD && R && R.green) F1.HUD.message('WAITING FOR THE HOST', 'yellow', 'THE HOST\u2019S COMPUTER WAS BUSY', 2.5); }
-        if (this.waits) { if (err < -6) return 0; this.waits = false; }
-        // (a host whose computer is too slow for the race: everybody's runs as slowly as his, C.rate)
-        // (2 % up to a tenth of a second, growing evenly to 5 % at half a second)
-        const most = 0.02 + 0.03 * U.clamp((Math.abs(err) - 24) / 96, 0, 1);
-        if (err > (early ? 12 : FAR)) d += err / 240; else d *= 1 + C.rate + U.clamp(err * 0.002, -most, most);
+        d = this.keepUp(t, d, acc);
+        if (this.waits) return 0;
       }
       // (acc: left over from the frames before. busy: the frame was long because of the race's own steps, and more of them
       // at once only make the next one longer)
       // (the race on its own thread: the page's frames go on while that stands still or is slow, and the steps owed pile up. All of it stays owed,
-      // up to four seconds, and is made up as fast as it goes: thrown away after three slow requests, a third of a second was lost at the lights.
+      // on a guest's machine up to four seconds (the host's: HostSpeed), and is made up as fast as it goes: thrown away after three slow
+      // requests, a third of a second was lost at the lights.
       // Where this page stood still itself, that comes on top)
-      const L = this.link, quick = this.slowN < 3;
+      // (a race that runs slower for everybody rushes nowhere: there the player keeps the wheel)
+      const L = this.link, quick = this.slowN < 3 && !this.hostSpeed.slow;
       if (L) {
-        this.top = d > 0.5 ? Math.min(CATCH.most, acc + d) : Math.max(CATCH.owed, Math.min(this.top, acc + d));
-        if (acc + d > this.top) d = Math.max(0, this.top - acc); this.catchT = acc > CATCH.late || d > CATCH.late ? t : 0;
+        if (this.host) d = this.hostShare(t, d, acc);
+        else {
+          this.top = d > 0.5 ? Math.min(CATCH.most, acc + d) : Math.max(CATCH.owed, Math.min(this.top, acc + d));
+          if (acc + d > this.top) d = Math.max(0, this.top - acc);
+        }
+        this.catchT = acc > CATCH.late || d > CATCH.late ? t : 0;
       } else {
         if (this.catchT) { if (acc < 0.05 && d < 0.1) this.catchT = 0; else if (t - this.catchT > CATCH.time) { this.catchT = 0; this.tired = t + CATCH.rest; } } else if (d > 0.1 && !busy && t > this.tired) this.catchT = t;
         if (this.catchT) d = Math.min(d, CATCH.most - acc); else { if (busy) d = Math.min(d, 0.1); if (acc > 0.1) d += 0.1 - acc; }
@@ -789,12 +896,74 @@
       this.acc = acc + d;
       return d;
     }
-    // how many steps the race's thread is asked for at once: about 60 ms of its work, so that the picture goes on while it catches up
-    most() { return Math.min(240, Math.max(30, Math.round(60 / this.cost), Math.ceil((this.frameT || 0) * 720))); }
+    // a guest: the time to add (s) so that this race stands where the host's does. With this.waits set it stands still until he is level
+    keepUp(t, d, acc) {
+      const C = this.ses.clock, R = this.race, early = !!R && !R.green;
+      const err = this.err = C.off + C.lost + (C.rate + C.slower) * 0.24 * (t - C.at) + t * 0.24 - (this.steps + (acc + d) * 240);
+      // (up to the lights nobody can move: there the clock is simply set, it stands still or is put on)
+      if (err < (early ? -12 : -FAR) && !this.catchT) this.waits = true;
+      if (err >= -6) this.waits = false;
+      this.speed = U.approach(this.speed, 1 + C.slower, SLOW.slew * Math.min(d, LONG));
+      this.tellStands(t, this.waits || this.speed < SLOW.stands);
+      if (this.waits) return 0;
+      if (err > (early ? 12 : FAR)) return d + err / 240;
+      // (2 % up to a tenth of a second, growing evenly to 5 % at half a second. Who is ahead of a host that slows down brakes harder:
+      // otherwise it would have to stand still at once)
+      const far = U.clamp((Math.abs(err) - 24) / 96, 0, 1), most = 0.02 + (err < 0 && C.slower < 0 ? SLOW.harder : 0.03) * far;
+      const fix = U.clamp(err * 0.002, -most, most);
+      // (each word about the host's speed moves the correction a little: it may only change slowly)
+      this.fix = U.approach(this.fix, fix, SLOW.fix * Math.min(d, LONG));
+      // (C.rate: how much slower the host's race was measured to run than he says)
+      return d * Math.max(0, this.speed + C.rate + this.fix);
+    }
+    // the host: the time his race gets of the time gone by. The guests are told its speed with the clock and run as fast, so nobody's
+    // picture has to stop and wait
+    hostShare(t, d, acc) {
+      const left = this.undone(t), H = this.hostSpeed, share = H.share(t, d, acc + left / 240, this.cost, this.slowN > 2);
+      this.speed = H.speed;
+      this.tellSlow(H.told);
+      return share;
+    }
+    // the steps the race's thread has been asked for and has not driven yet, by what a step cost it lately
+    undone(t) {
+      const L = this.link, asked = L.sent - L.have;
+      return asked > 0 ? Math.max(0, asked - (t - this.askT) / this.cost) : 0;
+    }
+    // a host's thread that owes steps gets the next ones the moment it is done (js/game.js netMore): waiting for the next picture cost it 6 per
+    // cent of its time, and more on a slow page
+    owing() { return this.host && !this.over && (this.hostSpeed.slow || this.acc > CATCH.late); }
+    // the host's computer is too slow: a line on every screen for as long as that lasts (the guests hear of it with the clock). Not on
+    // a phone held sideways: there it would lie over the PIT button
+    tellSlow(on) {
+      if (on === this.told) return;
+      this.told = on;
+      if (!F1.Hints || !this.race || (on && this.race.done)) return;
+      if (on && F1.Game.mobile() && innerHeight < Math.min(innerWidth, 500)) return;
+      F1.Hints.busy(on ? `${this.host ? 'Your' : 'The host\u2019s'} computer is slow, so the race runs slower for everyone` : null);
+    }
+    // a guest's race stands, or nearly: said for as long as it does, and once it has gone on not again for a while
+    tellStands(t, on) {
+      const R = this.race;
+      if (!on || !R || !R.green || R.done) { this.stands = false; return; }
+      if (this.standT && t - this.standT < (this.stands ? SLOW.again : SLOW.rest)) return;
+      this.stands = true;
+      this.standT = t;
+      if (F1.HUD) F1.HUD.message('WAITING FOR THE HOST', 'yellow', 'THE HOST\u2019S COMPUTER IS BUSY', 2.5);
+    }
+    // How many steps the race's thread is asked for at once: about 60 ms of its work, so that the picture goes on while it catches up. More
+    // when the pictures take long, but for a host no more than SLOW.request ms of work: while a slow thread was busy with 170 steps, nobody
+    // knew for two seconds that it was slow
+    most() {
+      const work = Math.max(30, Math.round(60 / this.cost)), picture = Math.ceil((this.frameT || 0) * 720);
+      const bearable = this.host ? Math.round(SLOW.request / Math.max(this.cost, this.lastCost)) : Infinity;
+      return Math.min(240, Math.max(work, Math.min(picture, bearable)));
+    }
     // what the last request cost the race's thread, by its own clock (js/simworker.js, ms)
     pace(n) {
-      const k = this.askN, q = k ? (this.link.ms || 0) / k : 0; this.askN = n; if (!(q > 0)) return;
+      const k = this.askN, q = k ? (this.link.ms || 0) / k : 0; this.askN = n; this.askT = now(); if (!(q > 0)) return;
+      this.lastCost = q;
       this.slowN = q > CATCH.slow ? this.slowN + 1 : 0; this.cost += (Math.min(q, 12) - this.cost) * 0.2;
+      if (this.host) this.hostSpeed.measure(k, q);
     }
     asked(n) {
       if (this.link && n > 0) this.pace(n);
@@ -827,7 +996,12 @@
     menu(on) { this.menuOn = !!on; this.wheel(); }
     // (another race of the session takes over, on the same circuit)
     yield() { this.shut(); F1.Game.launchStop(); }
-    shut() { this.over = true; removeEventListener('focus', this.onfocus); if (F1.SimWorker.Link.onNet) F1.SimWorker.Link.onNet = null; }
+    shut() {
+      this.tellSlow(false);
+      this.over = true;
+      removeEventListener('focus', this.onfocus);
+      F1.SimWorker.Link.onNet = F1.SimWorker.Link.onSnap = null;
+    }
     // the player has left the race's screen (Game.quitToMenu); then where to go
     left() { if (this.over) return; if (this.go === 'lobby') this.ses.back(); else { this.shut(); if (!this.ses.over) this.ses.leave(); } }
     home() { F1.UI.go('net'); }
