@@ -360,6 +360,22 @@
     b.aReq = aReq; b.stopR = stopR;
   }
 
+  // stuck detection
+  function watchStuck(race, car, dt) {
+    const b = car.brain, tr = race.track, i = car.loc.i;
+    const head = Math.atan2(tr.ty[i], tr.tx[i]);
+    const wrongWay = Math.abs(U.wrapAngle(car.h - head)) > 1.9;
+    // lost = well off the circuit (not merely far from the racing line: on a wide straight a
+    // car passing on the other side is 12 m from it and perfectly fine)
+    const lost = outBy(tr, i, car.loc.d) > 4;
+    // (a car waiting in a queue, behind another that is stopped or crawling, is not stuck)
+    const queued = car.speed < 2.5 && !wrongWay && !lost && b.ahead && b.gapAhead < 22 && b.ahead.speed < 5;
+    if ((car.speed < 2.5 || wrongWay || lost) && !car.finished && !queued) b.stuckT += dt; else b.stuckT = Math.max(0, b.stuckT - dt);
+    // a car stopped on the racing line is a hazard: clear it quickly
+    const onLine = outBy(tr, i, car.loc.d) < 0;
+    if (b.stuckT > (car.speed < 1.5 && onLine ? 1.2 : 3) && !b.helpOnly) { race.recover(car); b.stuckT = 0; }
+  }
+
   function drive(race, car, dt) {
     const b = car.brain, tr = race.track;
     car.ctl.steer = 0;
@@ -497,19 +513,7 @@
       const rs = car.satR != null ? U.clamp((car.satR - 1.1) * 1.6, 0, 1) : 0;
       car.ctl.brake = Math.max(car.ctl.brake, b.followBrake * (rs > 0.3 ? Math.max(0.4, 1 - (rs - 0.3)) : 1)); car.ctl.throttle = 0;
     }
-
-    // stuck detection
-    const head = Math.atan2(tr.ty[i], tr.tx[i]);
-    const wrongWay = Math.abs(U.wrapAngle(car.h - head)) > 1.9;
-    // lost = well off the circuit (not merely far from the racing line: on a wide straight a
-    // car passing on the other side is 12 m from it and perfectly fine)
-    const lost = outBy(tr, i, car.loc.d) > 4;
-    // (a car waiting in a queue, behind another that is stopped or crawling, is not stuck)
-    const queued = car.speed < 2.5 && !wrongWay && !lost && b.ahead && b.gapAhead < 22 && b.ahead.speed < 5;
-    if ((car.speed < 2.5 || wrongWay || lost) && !car.finished && !queued) b.stuckT += dt; else b.stuckT = Math.max(0, b.stuckT - dt);
-    // a car stopped on the racing line is a hazard: clear it quickly
-    const onLine = outBy(tr, i, car.loc.d) < 0;
-    if (b.stuckT > (car.speed < 1.5 && onLine ? 1.2 : 3) && !b.helpOnly) { race.recover(car); b.stuckT = 0; }
+    watchStuck(race, car, dt);
   }
 
   F1.AI = { P, makeBrain, drive, forget, onContact, pitDrive, sense, relS, upcomingZone, wetPlan, pitOpen, edgeOf, pitLaneV, canJoinLane };
