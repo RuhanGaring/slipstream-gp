@@ -424,14 +424,21 @@
   const CROWN_FACES = [0, 2, 4, 0, 4, 3, 0, 3, 5, 0, 5, 2, 1, 4, 2, 1, 3, 4, 1, 5, 3, 1, 2, 5];
   const BLACK = [0, 0, 0], WHITE = [1, 1, 1];
   const COLOUR_FROM = { corners: 1, city: 2 }; // uCol.w: where a mesh has its colours, else its surface's one
-  function direct(renderer, root, skip, base) {
-    const scene = new THREE.Scene(), made = [], materials = new Map(), hidden = new THREE.MeshBasicMaterial({ visible: false });
-    made.push(hidden);
-    scene.matrixAutoUpdate = false;
-    root.updateMatrixWorld(true);
-    // One material for each surface that looks different. base: the copy's, whose uniforms all of these share; cutout: the map
-    // whose holes are cut out
-    function materialFor(colour, glow, kind, cutout) {
+  class PlainScenery {
+    // base: the copy's material, whose uniforms all of the materials here share
+    constructor(renderer, base) {
+      this.renderer = renderer;
+      this.base = base;
+      this.scene = new THREE.Scene();
+      this.scene.matrixAutoUpdate = false;
+      this.materials = new Map();
+      this.hidden = new THREE.MeshBasicMaterial({ visible: false });
+      this.made = [this.hidden];
+      this.scene.userData.free = () => { for (const x of this.made) x.dispose(); };
+    }
+    // One material for each surface that looks different. cutout: the map whose holes are cut out
+    materialFor(colour, glow, kind, cutout) {
+      const { base, materials } = this;
       const key = [kind, cutout ? cutout.uuid : '', colour.map(v => v.toFixed(3)), glow.map(v => v.toFixed(2))].join('|');
       if (materials.has(key)) return materials.get(key);
       const defines = Object.assign({ R3_ONE: 1 }, base.defines), uniforms = Object.assign({}, base.uniforms);
@@ -452,34 +459,34 @@
         { side: THREE.DoubleSide, defines, uniforms, vertexShader: base.vertexShader, fragmentShader: base.fragmentShader }
       );
       materials.set(key, material);
-      made.push(material);
+      this.made.push(material);
       return material;
     }
-    function materialLike(material, mesh) {
-      const surface = surfaceOf(renderer, material, !!mesh.isInstancedMesh), has = mesh.geometry.attributes;
-      if (!surface) return hidden;
+    materialLike(material, mesh) {
+      const surface = surfaceOf(this.renderer, material, !!mesh.isInstancedMesh), has = mesh.geometry.attributes;
+      if (!surface) return this.hidden;
       const kind = mesh.userData.city && has.cT ? 'city' : material.vertexColors && has.color ? 'corners' : 'one';
       const holes = (material.alphaTest > 0 || material.alphaToCoverage) && material.map && material.map.isTexture && has.uv;
-      return materialFor(surface.col, surface.em, kind, holes ? material.map : null);
+      return this.materialFor(surface.col, surface.em, kind, holes ? material.map : null);
     }
-    function put(mesh, at) {
+    put(mesh, at) {
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(at.matrixWorld);
       mesh.matrixWorld.copy(at.matrixWorld);
-      scene.add(mesh);
+      this.scene.add(mesh);
     }
     // the trees drawn as a card each (js/r3-trees.js), as crowns of their leaves' colour
-    function putCrowns(o, material) {
+    putCrowns(o, material) {
       const trees = o.geometry.attributes.tPos;
       if (!trees || !material) return;
       const geometry = crownGeometry(trees, Math.min(trees.count, o.geometry.instanceCount || trees.count));
-      const leaves = material.map ? texAverage(renderer, material.map).slice(0, 3) : BARE_LEAVES;
-      const mesh = new THREE.Mesh(geometry, materialFor(leaves, BLACK, 'crown', null));
-      made.push(geometry);
+      const leaves = material.map ? texAverage(this.renderer, material.map).slice(0, 3) : BARE_LEAVES;
+      const mesh = new THREE.Mesh(geometry, this.materialFor(leaves, BLACK, 'crown', null));
+      this.made.push(geometry);
       mesh.userData.crown = true;
-      put(mesh, o);
+      this.put(mesh, o);
     }
-    function putMesh(o, material) {
+    putMesh(o, material) {
       const { geometry } = o;
       let mesh;
       if (o.isInstancedMesh) {
@@ -489,37 +496,44 @@
         if (o.instanceColor) mesh.instanceColor = o.instanceColor;
         if (o.boundingSphere) mesh.boundingSphere = o.boundingSphere;
       } else mesh = new THREE.Mesh(geometry, material);
-      put(mesh, o);
+      this.put(mesh, o);
       return mesh;
     }
     // The modelled trees (js/r3-eztree.js) near the view's camera are filled anew as it moves: here every tree is its picture, as
     // it is for the view from afar, turned to the cube. (The mesh's own corners are a square twice as wide as the tree is high:
     // drawn as it stands it walled the road in, dark and green)
-    function putTreePictures(o) {
+    putTreePictures(o) {
       if (!o.geometry.attributes.aImp || !F1.R3EzTree.IMPU.uImpA.value) return;
-      const mesh = putMesh(o, materialFor(WHITE, BLACK, 'treePicture', null));
+      const mesh = this.putMesh(o, this.materialFor(WHITE, BLACK, 'treePicture', null));
       mesh.userData.crown = true;
       mesh.frustumCulled = false;
     }
-    root.traverse(o => {
-      const position = o.isMesh && o.geometry && o.geometry.attributes.position;
-      if (!position || position.count < 3 || !o.layers.isEnabled(0) || skip(o) || !standsThere(o, root)) return;
-      const materialsOfMesh = [].concat(o.material), first = materialsOfMesh[0];
+    // a mesh of the scenery: trees as crowns or pictures, everything else as it stands
+    take(o) {
+      const materials = [].concat(o.material), first = materials[0];
       if (o.geometry.isInstancedBufferGeometry) {
-        putCrowns(o, first);
+        this.putCrowns(o, first);
         return;
       }
       const tree = /^eztree_(.*)/.exec(first && first.userData.patchKey || '');
       if (tree && tree[1] === 'imp') {
-        putTreePictures(o);
+        this.putTreePictures(o);
         return;
       }
       if (tree && tree[1] !== 'far') return;
-      const alike = materialsOfMesh.map(m => materialLike(m, o));
-      if (alike.some(m => m !== hidden)) putMesh(o, Array.isArray(o.material) ? alike : alike[0]);
+      const alike = materials.map(m => this.materialLike(m, o));
+      if (alike.some(m => m !== this.hidden)) this.putMesh(o, Array.isArray(o.material) ? alike : alike[0]);
+    }
+  }
+  function direct(renderer, root, skip, base) {
+    const plain = new PlainScenery(renderer, base);
+    root.updateMatrixWorld(true);
+    root.traverse(o => {
+      const position = o.isMesh && o.geometry && o.geometry.attributes.position;
+      if (!position || position.count < 3 || !o.layers.isEnabled(0) || skip(o) || !standsThere(o, root)) return;
+      plain.take(o);
     });
-    scene.userData.free = () => { for (const x of made) x.dispose(); };
-    return scene;
+    return plain.scene;
   }
   const BARE_LEAVES = [0.1, 0.14, 0.06]; // (a tree without a picture)
   function crownGeometry(trees, n) {
