@@ -667,3 +667,14 @@ body:not(.compact) #scr-controls .say { width: calc(35vw - var(--side)); } body:
 @media (max-width: 1100px) { body:not(.compact) #scr-results .res :is(.c-stops, .c-grid) { display: none; } body:not(.compact) #scr-results .res td:not(.pos) { font-stretch: 86%; } }
 /* (the car setup's figures: name and value side by side need narrower letters below about 1400 px) */
 @media (max-width: 1400px) { body:not(.compact) :where(#screens) .cs-panel .wk-grid { gap: 0 1.5rem; } body:not(.compact) :where(#screens) .cs-panel .wk-grid > div { font-stretch: 78%; } }
+/* narrow windows: the letters stop shrinking at 12 px, so the generator's row and the wide theme card need room of their own */
+@media (max-width: 1100px) {
+  body:not(.compact) #scr-gen.g2 .ac .tf > .ic { display: none; } body:not(.compact) #scr-gen.g2 .ac .tn { font-stretch: 80%; } body:not(.compact) #scr-gen.g2 .gx-go { flex-basis: 10rem; }
+  body:not(.compact) :where(#screens) .g2 .pl .tn b { font-stretch: 76%; }
+  body:not(.compact) :where(#screens) #scr-gen .foot { bottom: .75rem; height: auto; flex-wrap: wrap; gap: .25rem 1.25rem; white-space: nowrap; }
+  body:not(.compact) #scr-themes .match .th-n { font-stretch: 76%; }
+  body:not(.compact) :where(#screens) .cats .nt .tn { font-stretch: 72%; }
+  body:not(.compact) #scr-main .nt .tn { font-stretch: 78%; }
+  body:not(.compact) :where(#screens) .cs-panel .wk-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 1.5rem; } body:not(.compact) :where(#screens) .cs-panel .wk-grid > div { height: auto; padding: .3rem 0; flex-direction: column; align-items: flex-start; line-height: 1.25; }
+}
+@media (max-width: 1000px) { body:not(.compact) #scr-themes .match.use .th-st { display: none; } } /* (the tick says it) */
