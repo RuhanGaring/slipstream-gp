@@ -8,6 +8,22 @@
   const F1 = G.F1, U = F1.U, Tracks = F1.Tracks, mod = (k, n) => ((k % n) + n) % n;
 
   // ---------- the barrier ----------
+  // (metres behind the barrier's line: the concrete wall's back, and a fence post's own back behind the fence's line)
+  const WALL_BACK = 1, POST_BACK = 0.25;
+  // How far behind the barrier's line its debris fence stands: on a plain wall's top, else behind the piece.
+  function fenceGap(kind, onWall) {
+    if (onWall) return 0.6;
+    return { tecpro: 2.4, tyre: 2.7 }[kind] || 1.5;
+  }
+  // How far behind the barrier's line, tr.barr, the barrier and its fence reach at sample k: from there on the ground is free.
+  // Known once walls() has run, which chooses the circuit's kind of concrete.
+  function backAt(tr, side, k) {
+    const S = tr.s12, from = p => mod(k - p.i0, tr.N);
+    const p = S.walls[side].find(q => from(q) <= q.i1 - q.i0);
+    if (!p) return WALL_BACK;
+    const line = (p.lap || p.d)[from(p) + (p.lead || 0)] - tr.barr[side][k];
+    return line + Math.max(WALL_BACK, fenceGap(p.kind, p.kind === 'concrete' && S.fenceOnWall) + POST_BACK);
+  }
   // X: js/render3d.js's own tools (KB: is this kit asset there; its materials; its drawn walls for when it is not)
   function* walls(root, tr, W2, GFX, X) {
     const S = tr.s12, N = tr.N, K = F1.Kit, GRAVEL = F1.SURF.GRAVEL, jobs = new Map(), r = F1.Surround.stream(tr.id, 'barrier looks'), ends = [], blocks = [];
@@ -18,6 +34,7 @@
     // the kinds a circuit uses: two or three beams, plain or stepped concrete, belted tyres or bare ones
     const beam = r.yes(0.7) ? 'armco_double' : 'armco_triple', beam2 = beam === 'armco_double' ? 'armco_triple' : 'armco_double', conc = r.yes(0.75) ? 'concrete_vertical' : 'concrete_jersey', band = r.yes(0.4);
     const wallH = 1.1, pieces = [];
+    S.fenceOnWall = conc === 'concrete_vertical'; // (the stepped kind has no room for it on its top)
     for (const sd of [0, 1]) {
       const sg = sd ? 1 : -1, W = S.walls[sd], FN = S.fences[sd]; let sponsor = 0;
       W.forEach((p, x) => {
@@ -47,7 +64,7 @@
           let c = -1; const at = q => FN.F[mod(a0 + q, N)];
           for (let q = f; q <= b + 1; q++) {
             const o = q <= b && (q >= lead ? at(q) : 0); if (o && c < 0) c = q; if (o || c < 0) continue; const z = Math.min(b, q), c0 = c; c = -1; if ((z - c0) * tr.ds < 5) continue;
-            const tall = FN.tall[mod(a0 + ((c0 + z) >> 1), N)], top = p.kind === 'concrete' && conc === 'concrete_vertical', g = top ? 0.6 : p.kind === 'tecpro' ? 2.4 : p.kind === 'tyre' ? 2.7 : 1.5, P = line(sd, a0 + c0, z - c0, (e2, k) => d[c0 + e2] + g, top ? wallH : 0), name = top ? 'debris_fence_25' : tall ? 'debris_fence_37' : 'debris_fence_33';
+            const tall = FN.tall[mod(a0 + ((c0 + z) >> 1), N)], top = p.kind === 'concrete' && S.fenceOnWall, g = fenceGap(p.kind, top), P = line(sd, a0 + c0, z - c0, (e2, k) => d[c0 + e2] + g, top ? wallH : 0), name = top ? 'debris_fence_25' : tall ? 'debris_fence_37' : 'debris_fence_33';
             if (X.KB(name)) run(name, P, { fence: 1 }); else X.wallRun(X.fen, tr, a0 + c0, a0 + z, k => sg * (d[c0 + mod(k - a0 - c0, N)] + g), top ? 1.1 : 0, top ? 3.6 : 3.3, 1.6, 1.6, 0);
           }
         }
@@ -295,5 +312,5 @@
     return K.merge(root, L, { cell: 240, lod: [45, 140], far: GFX.lite ? 420 : 900, ad: X.ad });
   }
 
-  F1.R3Surround = { walls, ground, props, decor };
+  F1.R3Surround = { walls, backAt, ground, props, decor };
 })(typeof window !== 'undefined' ? window : globalThis);
