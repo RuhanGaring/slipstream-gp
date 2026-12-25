@@ -8874,7 +8874,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const lines = () => { g.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < 576; y += 3) g.fillRect(0, y, 1024, 1); }; lines();
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     // (the race itself once it has come: a still from the game's own cameras, by night for the big cities; the drawing until then)
-    F1.Offline.get(night ? 'assets/city/screens.webp' : 'assets/city/tv.webp').then(q => q.blob()).then(createImageBitmap).then(im => { const w = night ? im.width / 3 : im.width, o = c.getContext('2d').getImageData(24, 24, 250, 528); g.drawImage(im, 0, 0, w, im.height, 0, 0, 1024, 576); lines(); g.putImageData(o, 24, 24); im.close(); t.needsUpdate = true; }).catch(() => {});
+    F1.Offline.get(night ? 'assets/city/screens.webp' : 'assets/city/tv.webp').then(createImageBitmap).then(im => { const w = night ? im.width / 3 : im.width, o = c.getContext('2d').getImageData(24, 24, 250, 528); g.drawImage(im, 0, 0, w, im.height, 0, 0, 1024, 576); lines(); g.putImageData(o, 24, 24); im.close(); t.needsUpdate = true; }).catch(e => console.warn('screens', e));
     return t;
   }
   // a stand's end: scaffold wrapped in printed scrim, navy with the event's diagonal bands (the

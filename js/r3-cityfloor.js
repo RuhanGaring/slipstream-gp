@@ -532,7 +532,7 @@
     x.clearRect(1280, 928, 768, 96); people(1280, 928, 512, 1112, 176, 11, ['#d8d5ce', '#7c2f30', '#26344f', '#8c7a58', '#20242b', '#4a5a50', '#9aa0a8', '#16181c']); people(1792, 928, 256, 1112, 172, 4, ['#d8d5ce', '#26344f', '#5c2630', '#20242b']);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = lite ? 2 : 8;
     // (the first three show the race: stills from the game's own cameras, assets/city/screens.webp, the order down their left)
-    F1.Offline.get('assets/city/screens.webp').then(q => q.blob()).then(createImageBitmap).then(im => { for (let k = 0; k < 3; k++) { const X = k * 512, Yy = 640; x.save(); x.beginPath(); x.rect(X + 134, Yy, 378, 288); x.clip(); x.drawImage(im, k * 512, 0, 512, 288, X, Yy, 512, 288); x.fillStyle = 'rgba(0,0,0,0.1)'; for (let q = 0; q < 288; q += 4) x.fillRect(X, Yy + q, 512, 1); x.restore(); x.drawImage(im, k * 512, 0, 134, 12, X, Yy, 134, 12); x.drawImage(im, k * 512, 276, 134, 12, X, Yy + 276, 134, 12); x.drawImage(im, k * 512, 12, 12, 264, X, Yy + 12, 12, 264); } t.needsUpdate = true; }).catch(() => {});
+    F1.Offline.get('assets/city/screens.webp').then(createImageBitmap).then(im => { for (let k = 0; k < 3; k++) { const X = k * 512, Yy = 640; x.save(); x.beginPath(); x.rect(X + 134, Yy, 378, 288); x.clip(); x.drawImage(im, k * 512, 0, 512, 288, X, Yy, 512, 288); x.fillStyle = 'rgba(0,0,0,0.1)'; for (let q = 0; q < 288; q += 4) x.fillRect(X, Yy + q, 512, 1); x.restore(); x.drawImage(im, k * 512, 0, 134, 12, X, Yy, 134, 12); x.drawImage(im, k * 512, 276, 134, 12, X, Yy + 276, 134, 12); x.drawImage(im, k * 512, 12, 12, 264, X, Yy + 12, 12, 264); } im.close(); t.needsUpdate = true; }).catch(e => console.warn('screens', e));
     return t;
   }
   function* suites(o, q) {
@@ -588,7 +588,7 @@
         light(1.8, 1.8, [0.6, 0.5, 0.38]);
       } else {
         // a screen, turned a little to the cars that come
-        const k = Math.floor(r() * 4), w = 6.4, u = [k * 512 + 1, 641, 510, 286]; box(-w - 0.25, w + 0.25, 3.5, 11.2, -1, -0.15, [0.03, 0.032, 0.036], 0); front(-w, w, 3.75, 10.95, -0.12, u, [1, 1, 1], 1.9);
+        const k = Math.floor(r() * 4), w = 6.4, u = [k * 512 + 1, 641, 510, 286]; box(-w - 0.25, w + 0.25, 3.5, 11.2, -1, -0.15, [0.03, 0.032, 0.036], 0); front(-w, w, 3.75, 10.95, -0.12, u, [1, 1, 1], k < 3 ? 0.5 : 1.9); // (a filmed race is far lighter than the drawn frame it stands in for: at 1.9 its road was white)
         for (const t of [-w, -w / 3, w / 3, w]) box(t - 0.12, t + 0.12, 0, 3.5, -0.9, -0.66, [0.4, 0.41, 0.42], 0); front(-w, w, -0.3, 2.2, -0.3, [780, 936, 480, 80], [0.7, 0.7, 0.7], 0);
         light(7.2, 7, k === 3 ? [0.36, 0.06, 0.08] : [0.5, 0.52, 0.56], 12.6);
       }
