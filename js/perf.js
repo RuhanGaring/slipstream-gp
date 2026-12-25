@@ -453,7 +453,7 @@
     if (hs.length >= 3 || s.p95 > 26) {
       const by = {}; for (const e of hs) { const k = e.why.split(',')[0].replace(/[0-9.]+ ?ms|\+|\(.*\)/g, '').trim(); by[k] = (by[k] || 0) + 1; }
       const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0];
-      out.push(col('#ffb347') + 'STUTTER: ' + hs.length + ' spikes in 5 s' + (top ? ', mostly ' + top[0] : '') + '</b>');
+      out.push(col('#ffb347') + 'STUTTER: ' + hs.length + ' spikes in 5 s' + (top ? ', mostly ' + esc(top[0]) : '') + '</b>');
     }
     return out.length ? out.join('\n') : col('#ffe066') + 'SLOW: ' + s.frame.toFixed(1) + ' ms a frame, spread over everything</b>';
   }
@@ -467,6 +467,8 @@
     const m = r.info.memory || {}, pr = r.info.programs ? r.info.programs.length : 0;
     return 'gpu memory: textures ' + (m.textures || 0) + '  geometries ' + (m.geometries || 0) + '  shaders ' + pr;
   }
+  // (names of meshes and materials come out of an imported track's own files: texts, never markup)
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   function draw() {
     if (!P.el) build();
     const t = now();
@@ -486,9 +488,9 @@
       sw('post') + 'post   ' + f(s.post, 2) + '  max ' + f(s.max.post) + '\n' +
       'draws ' + Math.round(s.calls) + ' (shadow ' + Math.round(s.shCalls) + ')  tris ' + (s.tris / 1e6).toFixed(2) + ' M\n' +
       'main split: scene walk + culling ' + s.walk.toFixed(1) + '  draw calls ' + s.drawT.toFixed(1) + ' ms (all passes)\n' +
-      'slowest draws (ms a frame):\n' + Object.entries(s.draws).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, v]) => '  ' + v.toFixed(2).padStart(5) + '  ' + String(Math.round(s.drawN[k])).padStart(3) + 'x  ' + k).join(NL) + '\n' +
+      'slowest draws (ms a frame):\n' + Object.entries(s.draws).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, v]) => '  ' + v.toFixed(2).padStart(5) + '  ' + String(Math.round(s.drawN[k])).padStart(3) + 'x  ' + esc(k)).join(NL) + '\n' +
       'game: ' + Object.entries(s.parts).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => k + ' ' + v.toFixed(2)).join('  ') + '\n' +
-      context(s) + '\n' + memory() + '\n' + hitches();
+      esc(context(s) + '\n' + memory() + '\n' + hitches());
     // stacked bars, one per frame; the line is 16.7 ms, the dots are the GPU time
     const c = P.cv.getContext('2d'), H = P.cv.height, k = H / 25;
     c.clearRect(0, 0, N, H);

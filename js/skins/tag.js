@@ -13,7 +13,7 @@
   const unit = () => Math.max(0.66, Math.min(2, innerWidth / 1920, innerHeight / 1080));
   const peek = id => { try { return (F1.Premade && F1.Premade[id]) || F1.Race.getTrack(id); } catch (e) { return null; } };
   const byId = id => F1.Tracks.byId(id);
-  const flag = code => `<span class="flg">${F1.UI.FLAGS[code] || `<em>${code}</em>`}</span>`;
+  const flag = code => `<span class="flg">${F1.UI.FLAGS[code] || `<em>${esc(code)}</em>`}</span>`;
 
   // ================= drawing: the land, the marks, the ribbon =================
   // A circuit's line in even steps, and a softened copy for the ribbon (which is far wider than the road and cannot
@@ -302,7 +302,7 @@
     const day = $(panes[0], '.bd-day');
     if (day && D) {
       const def = byId(D.track), done = F1.Profile.get().daily[D.key], tr = peek(D.track), m = $(day, '.bd-cd');
-      day.className = 'tg-day'; day.innerHTML = `<div class="lab"><b>Daily race</b></div><div class="txt"><b>${def.name}</b><span>${D.teamName}, ${D.laps} laps from P${D.grid}</span></div><div class="st"><b>${done ? 'P' + done : 'Not raced'}</b></div>`;
+      day.className = 'tg-day'; day.innerHTML = `<div class="lab"><b>Daily race</b></div><div class="txt"><b>${esc(def.name)}</b><span>${D.teamName}, ${D.laps} laps from P${D.grid}</span></div><div class="st"><b>${done ? 'P' + done : 'Not raced'}</b></div>`;
       $(day, '.lab').append(m); day.insertBefore(board('', (g2, w, hh, u) => { g2.lineWidth = Math.max(2, 3 * u); g2.strokeStyle = '#fff'; line(g2, tr, upright(tr, [4, 4, w - 8, hh - 8])); }), $(day, '.txt'));
       m.textContent = m.textContent.toLowerCase().replace(/^n/, 'N').replace(/(\d+)h/, '$1 h').replace(/(\d+)m/, '$1 min');
     }
@@ -314,10 +314,10 @@
       const say = panes[it.tab]._say, [t, team] = about(it.id), id = t || base, d = byId(id);
       if (it.say) say.innerHTML = `<p>${it.say.text}</p>` + (it.say.stats ? `<div class="stats">${it.say.stats}</div>` : '') + it.say.foot;
       else if (/^trk-/.test(it.id)) say.innerHTML = '<p>Straight to team select.</p>';
-      else if (it.id === 'daily') say.innerHTML = `<p>${byId(D.track).name} in the ${D.teamName}, ${D.laps} laps from P${D.grid}.</p>`;
+      else if (it.id === 'daily') say.innerHTML = `<p>${esc(byId(D.track).name)} in the ${D.teamName}, ${D.laps} laps from P${D.grid}.</p>`;
       hub.dataset.tab = it.tab;
       const low = it.tab > 1; if (low !== !!pic.low) { pic.low = low; pic.band.paint(true); }
-      if (id + team !== was) { was = id + team; pic.show(id, team); cap.innerHTML = `${flag(d.flag)}<b>${d.name}</b>`; }
+      if (id + team !== was) { was = id + team; pic.show(id, team); cap.innerHTML = `${flag(d.flag)}<b>${esc(d.name)}</b>`; }
       requestAnimationFrame(() => repaint());
     };
     for (const it of scr.items) { const f = it.onFocus; it.onFocus = () => { if (f) f(); look(it); }; }
@@ -772,10 +772,10 @@
   S.loading = (scr, ctx) => {
     const el = scr.el, o = ctx.opts, tr0 = o.tr || (F1.Premade && F1.Premade[o.def.id]) || null; let tr = tr0, p = 0;
     $(el, '.ld-3d').classList.add('own');
-    $(el, '.ld-country').innerHTML = flag(o.def.flag) + `<span>${o.def.country}</span>`;
-    $(el, '.ld-driver').innerHTML = `<i></i><span><b>${o.driver[0]} ${o.driver[1]}</b><small>${o.team.name}, number ${o.driver[3]}</small></span>`;
+    $(el, '.ld-country').innerHTML = flag(o.def.flag) + `<span>${esc(o.def.country)}</span>`;
+    $(el, '.ld-driver').innerHTML = `<i></i><span><b>${esc(o.driver[0])} ${esc(o.driver[1])}</b><small>${o.team.name}, number ${o.driver[3]}</small></span>`;
     const T = o.team, k = F1.Data.TEAMS.indexOf(T), top = h('div', 'tg-tag'), ses = $(el, '.ld-session');
-    top.innerHTML = `<span>${ses.children[0].textContent}<em>${lower(ses.children[1].textContent)}</em></span>`; ses.remove(); el.prepend(top);
+    top.innerHTML = `<span>${esc(ses.children[0].textContent)}<em>${esc(lower(ses.children[1].textContent))}</em></span>`; ses.remove(); el.prepend(top);
     const pic = h('div', 'tg-pic'), cut = 0.4;
     const ground = board('gr', (g, w, hh, u) => {
       const c = small() ? 0 : cut, b = w * c, a = c ? b + hh * SLANT : 0; g.beginPath(); g.moveTo(a, 0); g.lineTo(w, 0); g.lineTo(w, hh); g.lineTo(b, hh); g.closePath(); g.clip();
@@ -798,13 +798,13 @@
   // ---------- pause: the race goes on standing at the right of the sheet ----------
   S.pause = (scr, ctx) => {
     const el = scr.el, r = ctx.opts.race, words = $(el, '.menu'), info = $(el, '.pause-info'), id = r && r.track && r.track.id; el.classList.add('tg-pause');
-    words.className = 'tg-words'; scr.items.forEach(it => { const t = it.el.textContent; it.el.className = 'tg-w'; it.el.innerHTML = `<b data-label>${t}</b>`; });
+    words.className = 'tg-words'; scr.items.forEach(it => { const t = it.el.textContent; it.el.className = 'tg-w'; it.el.innerHTML = `<b data-label>${esc(t)}</b>`; });
     $$(info, '.sm-r b').forEach(b => { const t = b.textContent; if (/^--/.test(t)) b.textContent = 'None yet'; else if (/^[A-Z]{3,}/.test(t)) b.textContent = lower(t); });
     if (id && peek(id)) { const tr = peek(id); info.prepend(board('', (g, w, hh, u) => { g.lineWidth = Math.max(3, 6 * u); g.strokeStyle = RED; const T = upright(tr, [8 * u, 8 * u, w - 16 * u, hh - 16 * u]); line(g, tr, T); startBar(g, tr, T, 18 * u, 5 * u, '#fff'); })); }
   };
 
   // ---------- after a race ----------
-  const words = t => { const L = t.split(/\s+\/\s+/); return L.map((x, k) => (k ? `<em>${/^(SEASON|AFTER|ROUND|Q\d)/.test(x) ? lower(x) : x.toLowerCase().replace(/(^|[\s-])\S/g, c => c.toUpperCase())}</em>` : x)).join(''); };
+  const words = t => { const L = esc(t).split(/\s+\/\s+/); return L.map((x, k) => (k ? `<em>${/^(SEASON|AFTER|ROUND|Q\d)/.test(x) ? lower(x) : x.toLowerCase().replace(/(^|[\s-])\S/g, c => c.toUpperCase())}</em>` : x)).join(''); };
   // the table at the left, who and what beside it, the way on under both
   function report(scr, ctx, o = {}) {
     const el = scr.el, wrap = $(el, '.menu-wrap'), side = h('div', 'tg-aside'), tbl = $(el, '.res-scroll'); el.classList.add('tg-report');
@@ -825,7 +825,7 @@
   // one driver large: the place, the car on this circuit's land, the name and what there is to say
   function star(ctx, o) {
     const b = h('div', 'tg-first'); if (o.team >= 0) b.append(stage(o.team, raced(ctx)));
-    b.append(h('div', 'plc' + (String(o.place).length > 2 ? ' lng' : ''), o.place), h('div', 'sm', `<b>${o.name}</b><span>${o.say}</span>`)); return b;
+    b.append(h('div', 'plc' + (String(o.place).length > 2 ? ' lng' : ''), o.place), h('div', 'sm', `<b>${esc(o.name)}</b><span>${esc(o.say)}</span>`)); return b;
   }
   const teamAt = n => F1.Data.TEAMS.findIndex(x => x.name === n);
   S.results = (scr, ctx) => {
@@ -843,7 +843,7 @@
   const raced = ctx => { const o = ctx.opts || {}, r = o.race || F1.Game.race, id = r && r.track && r.track.id, c = F1.Game.champ, D = F1.Tracks.roundOf(c); return id && peek(id) ? id : D ? D.id : current(); };
   S.quali = (scr, ctx) => {
     const side = report(scr, ctx), id = raced(ctx), map = chart({ box: (w, hh, u) => [w * 0.1, hh * 0.12, w * 0.8, hh * 0.76], k: 0.8, bare: small() }), d = byId(id);
-    if (!peek(id) || !d) return; const b = h('div', 'tg-mapbox'); b.append(map, h('div', 'nm', `${flag(d.flag)}<b>${d.name}</b>`)); side.append(b); map.show(id);
+    if (!peek(id) || !d) return; const b = h('div', 'tg-mapbox'); b.append(map, h('div', 'nm', `${flag(d.flag)}<b>${esc(d.name)}</b>`)); side.append(b); map.show(id);
   };
   S.standings = (scr, ctx) => {
     const el = scr.el, side = report(scr, ctx), ch = F1.Game.champ, champ = $(el, '.summary.champ'), L = Object.values(ch.table).sort((a, b) => b.pts - a.pts || b.wins - a.wins);

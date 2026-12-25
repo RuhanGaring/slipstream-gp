@@ -13,7 +13,7 @@
 (function (G) {
   'use strict';
   const F1 = G.F1;
-  const U = F1.U;
+  const U = F1.U, esc = s => F1.Skin.esc(s);
 
   const MODES = ['chase', 'far', 'tcam', 'cockpit', 'helmet', 'nose', 'side', 'tv', 'heli', 'blimp', 'top', 'map', 'orbit', 'free'];
   const NAMES = { chase: 'CHASE', far: 'FAR CHASE', tcam: 'T-CAM', cockpit: 'COCKPIT', helmet: 'HELMET', nose: 'NOSE', side: 'SIDEPOD', tv: 'TV', heli: 'HELICOPTER', blimp: 'BLIMP', top: 'TOP DOWN', map: 'MAP', orbit: 'ORBIT', free: 'FREE CAMERA' };
@@ -179,7 +179,7 @@
       refs.tower.innerHTML = list.map((x, k) => {
         let gap = '';
         if (race.mode !== 'tt') gap = k === 0 ? 'LEADER' : x.retired ? 'OUT' : x.inPit ? 'PIT' : (lead.dist - x.dist > race.track.L ? '+' + Math.floor((lead.dist - x.dist) / race.track.L) + ' LAP' : '+' + ((lead.dist - x.dist) / Math.max(30, lead.speed || 60)).toFixed(1));
-        return `<div class="vw-row${x.id === V.focusId ? ' me' : ''}" data-id="${x.id}"${race.net && race.net.man(x) ? ' data-man' : ''}><span class="p">${race.mode === 'tt' ? '' : k + 1}</span><span class="sw" style="background:${tcol(x.team)}"></span><span class="c">${x.driver.code}</span><span class="g">${gap}</span></div>`;
+        return `<div class="vw-row${x.id === V.focusId ? ' me' : ''}" data-id="${x.id}"${race.net && race.net.man(x) ? ' data-man' : ''}><span class="p">${race.mode === 'tt' ? '' : k + 1}</span><span class="sw" style="background:${tcol(x.team)}"></span><span class="c">${esc(x.driver.code)}</span><span class="g">${gap}</span></div>`;
       }).join('');
     }
     // the timeline
@@ -192,8 +192,8 @@
       refs.time.textContent = fmt(at) + ' / ' + fmt(len);
       if (!refs.evs.dataset.done) {
         refs.evs.dataset.done = '1';
-        refs.evs.innerHTML = P.events.map((e, k) => `<i class="ev-${e.type}" data-k="${k}" title="${fmt(e.at)}  ${e.label}" style="left:${(e.at / len * 100).toFixed(2)}%"></i>`).join('');
-        refs.li.innerHTML = P.events.length ? P.events.map((e, k) => `<div class="ev-${e.type}" data-k="${k}"><span>${fmt(e.at)}</span>${e.label}</div>`).join('') : '<div class="none">NOTHING YET</div>';
+        refs.evs.innerHTML = P.events.map((e, k) => `<i class="ev-${e.type}" data-k="${k}" title="${fmt(e.at)}  ${esc(e.label)}" style="left:${(e.at / len * 100).toFixed(2)}%"></i>`).join('');
+        refs.li.innerHTML = P.events.length ? P.events.map((e, k) => `<div class="ev-${e.type}" data-k="${k}"><span>${fmt(e.at)}</span>${esc(e.label)}</div>`).join('') : '<div class="none">NOTHING YET</div>';
       }
       if (!refs.laps.dataset.done) {
         // a tick at every lap the leader starts
@@ -203,7 +203,7 @@
     }
     // gaps to the cars either side on the road
     {
-      const L = order(race).slice().sort((a, b) => (a.pos || 99) - (b.pos || 99)), k = L.indexOf(c), nm = o => (race.net ? race.net.label(o) : o.driver.code);
+      const L = order(race).slice().sort((a, b) => (a.pos || 99) - (b.pos || 99)), k = L.indexOf(c), nm = o => esc(race.net ? race.net.label(o) : o.driver.code);
       const g = o => (Math.abs((o.dist || 0) - (c.dist || 0)) / Math.max(30, c.speed || 60)).toFixed(1);
       refs.gaps.innerHTML = race.mode === 'tt' ? '' : `${k > 0 ? `<span>AHEAD ${nm(L[k - 1])} <b>${g(L[k - 1])}</b></span>` : '<span>LEADING</span>'}${k >= 0 && k < L.length - 1 ? `<span>BEHIND ${nm(L[k + 1])} <b>${g(L[k + 1])}</b></span>` : ''}`;
     }

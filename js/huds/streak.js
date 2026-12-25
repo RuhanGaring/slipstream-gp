@@ -163,8 +163,8 @@
       }
     },
     message(o) {
-      const d = h('div', 'msg ' + (o.kind || '') + (o.who ? ' own' : ''), `<b>${o.text}</b>${o.sub ? `<span>${o.sub.includes('SETTINGS >') ? o.sub.replace('>', ',') : o.sub}</span>` : ''}`);
-      for (const x of qa(d, 'b,span')) x.textContent = o.own(told(x.textContent));
+      const d = h('div', 'msg ' + (o.kind || '') + (o.who ? ' own' : ''), `<b></b>${o.sub ? '<span></span>' : ''}`);
+      d.firstChild.textContent = o.own(told(o.text)); if (o.sub) d.lastChild.textContent = o.own(told(o.sub.includes('SETTINGS >') ? o.sub.replace('>', ',') : o.sub));
       e.msgs.insertBefore(d, e.msgs.firstChild); while (e.msgs.children.length > 3) e.msgs.lastChild.remove();
       later(() => { d.classList.add('out'); later(() => d.remove(), 250); }, o.dur * 1000);
     },

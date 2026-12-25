@@ -235,14 +235,14 @@
       scr.items.forEach((it, k) => {
         const d = data[k];
         if (d.ck) {
-          it.el = h('div', 'ck' + (d.id === 'gen' ? ' new' : ''), d.id === 'gen' ? `<span class="ck-p">${icon('plus')}</span><b>New circuit</b>` : `<canvas></canvas><b>${short(d.title)}</b>`);
+          it.el = h('div', 'ck' + (d.id === 'gen' ? ' new' : ''), d.id === 'gen' ? `<span class="ck-p">${icon('plus')}</span><b>New circuit</b>` : `<canvas></canvas><b>${esc(short(d.title))}</b>`);
           if (d.id !== 'gen') line(q(it.el, 'canvas'), d.id, { w: 2.25, pad: 6 });
           grid.appendChild(it.el);
         } else if (it.tab === 3) {
-          it.el = h('div', 'ot', `<b>${d.title}</b><span>${d.text}</span>${state(d.id)}<svg class="oi" viewBox="0 0 64 64" aria-hidden="true">${TILE[d.id] || TILE.settings}</svg>`);
+          it.el = h('div', 'ot', `<b>${esc(d.title)}</b><span>${d.text}</span>${state(d.id)}<svg class="oi" viewBox="0 0 64 64" aria-hidden="true">${TILE[d.id] || TILE.settings}</svg>`);
           tiles.appendChild(it.el);
         } else {
-          it.el = h('div', 'w', `${d.title}<small>${d.day ? d.name + '. ' + d.text : d.text || ''}</small>`);
+          it.el = h('div', 'w', `${esc(d.title)}<small>${d.day ? esc(d.name) + '. ' + d.text : d.text || ''}</small>`);
           if (d.day) day0.push(it.el); else cols[it.tab].appendChild(it.el);
         }
         it.onFocus = () => fill(it, d);
@@ -259,14 +259,14 @@
         note.classList.toggle('map', !!(d.map || d.ck && d.id !== 'gen'));
         if (d.ck) {
           const gen = d.id === 'gen', def = gen ? null : F1.Tracks.byId(d.id) || (F1.Tracks.REAL || []).find(x => x.id === d.id), tr = gen ? null : peek(d.id);
-          note.innerHTML = gen ? `<h2>New circuit</h2><p>${data.find(x => x.id === 'gen').text}</p>` : `<h2>${d.title}</h2><p class="ct">${d.flag ? `<span class="flg">${d.flag}</span>` : ''}${def ? [F1.Tracks.kindName(def), def.country].filter(Boolean).join(', ') : ''}</p>${facts([[(tr.L / 1000).toFixed(3) + '<small>km</small>', 'Length'], [tr.apexes.length, 'Corners'], [/\d:\d/.test(d.best) ? d.best : 'No time', 'Your best']])}`;
+          note.innerHTML = gen ? `<h2>New circuit</h2><p>${data.find(x => x.id === 'gen').text}</p>` : `<h2>${esc(d.title)}</h2><p class="ct">${d.flag ? `<span class="flg">${d.flag}</span>` : ''}${def ? esc([F1.Tracks.kindName(def), def.country].filter(Boolean).join(', ')) : ''}</p>${facts([[(tr.L / 1000).toFixed(3) + '<small>km</small>', 'Length'], [tr.apexes.length, 'Corners'], [/\d:\d/.test(d.best) ? d.best : 'No time', 'Your best']])}`;
           if (!gen) { const cv = h('canvas', 'run'); it.el.appendChild(cv); qa(grid, '.run').forEach(x => { if (x !== cv) x.remove(); }); raf(() => light(cv, d.id, { w: 2.25, pad: 6, time: 1.8 })); }
           note.classList.remove('map');
           return;
         }
-        note.innerHTML = `<h2>${d.day ? d.name : d.eye && !/^(race|solo|watch|create)$/i.test(d.eye) ? d.eye : d.title}</h2>${d.text ? `<p>${d.text}</p>` : ''}${d.stats && d.stats.length ? facts(d.stats) : ''}`;
+        note.innerHTML = `<h2>${esc(d.day ? d.name : d.eye && !/^(race|solo|watch|create)$/i.test(d.eye) ? d.eye : d.title)}</h2>${d.text ? `<p>${d.text}</p>` : ''}${d.stats && d.stats.length ? facts(d.stats) : ''}`;
         if (d.day && cd) { const e = h('p', 'cd'); cd.textContent = calm(cd.textContent).replace(/(\d+)h/i, '$1 h').replace(/(\d+)m$/i, '$1 min'); e.appendChild(cd); note.appendChild(e); }
-        else if (d.meta && d.meta.length) note.appendChild(h('p', 'meta', d.meta.map(m => `<span>${m}</span>`).join('')));
+        else if (d.meta && d.meta.length) note.appendChild(h('p', 'meta', d.meta.map(m => `<span>${esc(m)}</span>`).join('')));
         if (d.log) note.appendChild(d.log.cloneNode(true)); if (d.next) note.appendChild(d.next.cloneNode(true));
         if (d.map) note.appendChild(circuit(d.map, { w: 2.5, pad: 5, time: 2.2 }));
       }
@@ -803,7 +803,7 @@
     },
     pause(scr, c) {
       const el = scr.el, inf = q(el, '.pause-info');
-      for (const it of scr.items) it.el.innerHTML = `<span data-label>${it.el.textContent}</span>`;
+      for (const it of scr.items) it.el.innerHTML = `<span data-label>${esc(it.el.textContent)}</span>`;
       const t = q(inf, '.sm-t'); t.textContent = calm(t.textContent); if (/^session$/i.test(t.textContent)) t.remove();
       for (const x of qa(inf, 'b')) x.textContent = x.textContent.replace(/^[A-Z]{3,}/, calm);
     },
@@ -825,7 +825,7 @@
     },
     loading(scr, c) {
       const el = scr.el, t = qa(el, '.ld-session span');
-      q(el, '.ld-session').innerHTML = `<b class="tag">${esc(title(t[0].textContent))}</b><span class="hd-n">${calm(t[1].textContent)}</span>`;
+      q(el, '.ld-session').innerHTML = `<b class="tag">${esc(title(t[0].textContent))}</b><span class="hd-n">${esc(calm(t[1].textContent))}</span>`;
       const n = q(el, '.ld-country'); n.innerHTML = (F1.UI.FLAGS && F1.UI.FLAGS[text(n, '.flag')] ? `<span class="flg">${F1.UI.FLAGS[text(n, '.flag')]}</span>` : '') + esc(title(n.lastChild.textContent));
       for (const x of qa(el, '.ld-stats span')) x.textContent = x.textContent === 'KM' ? 'km' : calm(x.textContent);
       const d = q(el, '.ld-driver b'), w = d.textContent.split(' '); d.innerHTML = `${esc(w[0])} <em>${esc(title(w.slice(1).join(' ')))}</em>`;

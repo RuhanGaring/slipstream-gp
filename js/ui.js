@@ -361,19 +361,19 @@
     // they are not on this computer: a word of it on its card, no map)
     const calC = F1.Tracks.calendar(career), calS = F1.Tracks.calendar(saved), N = F1.Game.nextCalendar().length, gone = d => F1.Tracks.missing(d.id), WAIT = 'Its circuits have to be downloaded once more. Connect to the internet and start it again.';
     const flowTo = kind => () => { F1.Game.flow = { kind }; go('mode'); };
-    const tName = id => { const d = F1.Tracks.byId(id); return d ? d.name : ''; };
+    const tName = id => { const d = F1.Tracks.byId(id); return d ? esc(d.name) : ''; };
     // one tile: id, small label above, title, a line of text, what it does, chips along the foot, a circuit drawn on it
     const t = (id, eye, title, text, fn, o = {}) => ({ id, eye, title, text, fn, meta: o.meta || [], map: o.map || null, stats: o.stats || null });
 
     const T_CAREER = career
-      ? t('career', 'CONTINUE', 'CAREER', career.offers ? 'The season is over. Your contract offers are waiting.' : gone(calC[career.round]) ? WAIT : `Season ${career.career.season}, round ${career.round + 1} of ${calC.length}: ${calC[career.round].name}.`, () => F1.Game.champResume('career'), { map: career.offers || gone(calC[career.round]) ? null : calC[career.round].id, meta: ['SEASON ' + career.career.season, 'ROUND ' + (career.round + 1)] })
+      ? t('career', 'CONTINUE', 'CAREER', career.offers ? 'The season is over. Your contract offers are waiting.' : gone(calC[career.round]) ? WAIT : `Season ${career.career.season}, round ${career.round + 1} of ${calC.length}: ${esc(calC[career.round].name)}.`, () => F1.Game.champResume('career'), { map: career.offers || gone(calC[career.round]) ? null : calC[career.round].id, meta: ['SEASON ' + career.career.season, 'ROUND ' + (career.round + 1)] })
       : t('career', 'NEW', 'CAREER', 'Start in the slowest car. Beat your team’s targets, earn a better seat, season after season.', () => F1.Game.careerStart(), { meta: ['MULTI-SEASON', 'CONTRACTS'] });
     const T_CHAMP = saved
-      ? t('champ', 'CONTINUE', 'CHAMPIONSHIP', gone(calS[saved.round]) ? WAIT : `Round ${saved.round + 1} of ${calS.length}: ${calS[saved.round].name}.`, () => F1.Game.champResume('champ'), { map: gone(calS[saved.round]) ? null : calS[saved.round].id, meta: ['ROUND ' + (saved.round + 1) + ' OF ' + calS.length] })
+      ? t('champ', 'CONTINUE', 'CHAMPIONSHIP', gone(calS[saved.round]) ? WAIT : `Round ${saved.round + 1} of ${calS.length}: ${esc(calS[saved.round].name)}.`, () => F1.Game.champResume('champ'), { map: gone(calS[saved.round]) ? null : calS[saved.round].id, meta: ['ROUND ' + (saved.round + 1) + ' OF ' + calS.length] })
       : t('champ', 'NEW', 'CHAMPIONSHIP', `${N} rounds, points for the top ten, one title. Race days or full weekends.`, flowTo('champ'), { meta: [N + ' ROUNDS'] });
     const T_QUICK = t('quick', 'RACE', 'QUICK RACE', 'Pick a circuit and a team. Lights out in under a minute.', flowTo('race'), { meta: ['ANY CIRCUIT', 'ANY TEAM'] });
     const T_LAST = last && t('last', 'JUMP BACK IN', 'RACE AGAIN', `${tName(last.track)}, ${F1.Data.TEAMS[last.team].name}. ${last.kind === 'tt' ? 'Time trial' : F1.Game.raceDefaults.laps + ' laps'}, straight to the grid.`, () => F1.Game.runLast(), { map: isGen(last.track) ? null : last.track, meta: [last.kind === 'tt' ? 'TIME TRIAL' : 'RACE', (last.mode || 'arcade').toUpperCase()] });
-    const T_DAILY = D && t('daily', 'TODAY', 'DAILY RACE', `${D.name} in the ${D.teamName}, ${D.laps} laps from P${D.grid}.`, () => F1.Game.runDaily(),
+    const T_DAILY = D && t('daily', 'TODAY', 'DAILY RACE', `${esc(D.name)} in the ${D.teamName}, ${D.laps} laps from P${D.grid}.`, () => F1.Game.runDaily(),
       { map: D.track, meta: [P.daily[D.key] ? 'BEST TODAY P' + P.daily[D.key] : 'NOT RACED YET', ...(P.streak > 1 ? ['STREAK ' + P.streak] : [])] });
     const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
     const T_PROFILE = t('profile', 'YOUR RECORD', 'DRIVER PROFILE', '', () => go('profile', { back: 'main' }),
@@ -404,7 +404,7 @@
       if (!D) return null;
       const def = F1.Tracks.byId(D.track), tr = peek(D.track), done = P.daily[D.key];
       const e = h('div', 'band bd-day', `<div class="bd-l"><div class="bd-eye">${flag(def.flag)}<span>DAILY RACE</span><i class="bd-cd"></i></div>
-        <div class="bd-title">${def.name}</div>
+        <div class="bd-title">${esc(def.name)}</div>
         <div class="bd-text">${D.teamName}, ${D.laps} laps from P${D.grid}${mode0 === 'sim' && D.weather !== 'dry' ? ', ' + (D.weather === 'light' ? 'light rain' : 'changing weather') : ''}</div>
         <div class="bd-stats">${cell(km(tr), 'Length')}${cell(tr.apexes.length, 'Corners')}${cell(lap(D.track) ? U.fmtTime(lap(D.track)) : 'NO TIME', 'Your best lap')}${cell(done ? 'P' + done : 'NOT RACED', 'Best today')}</div>
         <div class="bd-go">RACE NOW<span>&#8594;</span></div></div><canvas class="bd-map"></canvas>`);
@@ -419,7 +419,7 @@
       const out = { el: e, items: [], maps: [] };
       F1.Tracks.list().forEach((d, k) => {
         kindMark(grid, d, F1.Tracks.list()[k - 1]);
-        const c = h('div', 'ctile', `<div class="c-top">${flag(d.flag)}<span>${String(k + 1).padStart(2, '0')}</span></div><canvas></canvas><div class="c-nm">${d.name}</div><div class="c-sub">${lap(d.id) ? U.fmtTime(lap(d.id)) : F1.Tracks.kindName(d) || 'NO TIME'}</div>`);
+        const c = h('div', 'ctile', `<div class="c-top">${flag(d.flag)}<span>${String(k + 1).padStart(2, '0')}</span></div><canvas></canvas><div class="c-nm">${esc(d.name)}</div><div class="c-sub">${lap(d.id) ? U.fmtTime(lap(d.id)) : F1.Tracks.kindName(d) || 'NO TIME'}</div>`);
         grid.appendChild(c);
         out.items.push({ el: c, id: 'trk-' + d.id, fn: () => { F1.Game.flow = { kind: 'race', mode: mode0, track: d.id, team: last ? last.team : 0, driver: last ? last.driver : 0 }; go('team'); } });
         out.maps.push({ cv: c.querySelector('canvas'), id: d.id, o: { mono: true, w: 2.2, pad: 5, bare: true } });
@@ -433,13 +433,13 @@
       const sv = career || saved, kind = career ? 'CAREER, SEASON ' + career.career.season : saved ? 'CHAMPIONSHIP' : 'THE CALENDAR';
       const at = sv ? sv.round : -1;
       const rounds = sv ? F1.Tracks.calendar(sv) : F1.Game.nextCalendar();
-      const cal = rounds.map((d, k) => `<li class="${k < at || (sv && sv.offers) ? 'done' : k === at ? 'now' : ''}"><i></i>${flag(d.flag)}<b>${d.name.replace(/^(Autodromo di|Circuito di|Autódromo|Circuit de|Circuit) /, '')}</b></li>`).join('');
+      const cal = rounds.map((d, k) => `<li class="${k < at || (sv && sv.offers) ? 'done' : k === at ? 'now' : ''}"><i></i>${flag(d.flag)}<b>${esc(d.name.replace(/^(Autodromo di|Circuito di|Autódromo|Circuit de|Circuit) /, ''))}</b></li>`).join('');
       let rows, head;
       if (sv) {
         const list = Object.values(sv.table).sort((a, b) => b.pts - a.pts || b.wins - a.wins), me = list.findIndex(r => r.player);
         const show = list.slice(0, 5); if (me > 4) show[4] = list[me];
         head = 'DRIVERS’ STANDINGS';
-        rows = show.map(r => `<tr class="${r.player ? 'me' : ''}"><td>${list.indexOf(r) + 1}</td><td><i style="background:${r.color}"></i>${r.name}</td><td>${r.pts}</td></tr>`).join('');
+        rows = show.map(r => `<tr class="${r.player ? 'me' : ''}"><td>${list.indexOf(r) + 1}</td><td><i style="background:${esc(r.color)}"></i>${esc(r.name)}</td><td>${r.pts}</td></tr>`).join('');
       } else {
         head = 'THE FIELD';
         rows = F1.Data.TEAMS.slice(0, 5).map((x, k) => `<tr><td>${k + 1}</td><td><i style="background:${tcol(x)}"></i>${x.name}</td><td>${x.rating}</td></tr>`).join('');
@@ -613,7 +613,7 @@
     DE: '<svg viewBox="0 0 5 3" preserveAspectRatio="none"><path d="M0 0h5v1H0z"/><path fill="#dd0000" d="M0 1h5v1H0z"/><path fill="#ffce00" d="M0 2h5v1H0z"/></svg>',
     US: `<svg viewBox="0 0 38 20" preserveAspectRatio="none"><path fill="#b22234" d="M0 0h38v20H0z"/><path stroke="#fff" stroke-width="1.54" d="M0 2.3h38M0 5.4h38M0 8.5h38M0 11.5h38M0 14.6h38M0 17.7h38"/><path fill="#3c3b6e" d="M0 0h15.2v10.8H0z"/><g fill="#fff">${[2, 5, 8, 11].map(y => [2, 5, 8, 11, 13.5].map(x => `<circle cx="${x + (y % 2 ? 0 : 1.2) - 0.5}" cy="${y * 0.82 + 0.8}" r=".6"/>`).join('')).join('')}</g></svg>`,
   };
-  const flag = code => `<span class="flg">${FLAGS[code] || `<em>${code}</em>`}</span>`;
+  const flag = code => `<span class="flg">${FLAGS[code] || `<em>${esc(code)}</em>`}</span>`;
   // what the menus draw and list of a circuit (one of the default circuits has a light copy, js/default-maps.js)
   const peek = id => (F1.Premade && F1.Premade[id]) || F1.Race.getTrack(id);
   // the name of a kind of place before the first of its circuits in a row of them (a grid has none: .kd in the styles)
@@ -664,7 +664,7 @@
     const dropped = F1.Tracks.DEFS.concat(F1.Tracks.REAL).filter(d => F1.Tracks.isOld(d.id) && (P.tracks[d.id] || F1.Game.bestLap(d.id, 'arcade') || F1.Game.bestLap(d.id, 'sim')));
     const rows = F1.Tracks.list().concat(dropped).map(d => {
       const r = P.tracks[d.id] || {}, a = F1.Game.bestLap(d.id, 'arcade'), s = F1.Game.bestLap(d.id, 'sim');
-      return `<tr><td>${d.name}</td><td>${r.races || 0}</td><td>${r.best ? 'P' + r.best : '-'}</td><td>${a ? U.fmtTime(a) : '-'}</td><td>${s ? U.fmtTime(s) : '-'}</td></tr>`;
+      return `<tr><td>${esc(d.name)}</td><td>${r.races || 0}</td><td>${r.best ? 'P' + r.best : '-'}</td><td>${a ? U.fmtTime(a) : '-'}</td><td>${s ? U.fmtTime(s) : '-'}</td></tr>`;
     }).join('');
     const tbl = h('div', 'pf-tbl', `<table class="res"><tr><th>CIRCUIT</th><th>RACES</th><th>BEST</th><th>ARCADE LAP</th><th>SIM LAP</th></tr>${rows}</table>`);
     const tro = h('div', 'pf-tro', T.map(t => `<div class="${P.trophies[t[0]] ? 'got' : ''}"><b>${t[1]}</b><span>${t[2]}</span></div>`).join(''));
@@ -720,7 +720,7 @@
     const rail = h('div', 'rail stage');
     const tiles = [];
     const tile = (top, name, sub, cls) => {
-      const e = h('div', 'tile' + (cls ? ' ' + cls : ''), `<div class="tl-top">${top}</div><canvas></canvas><div class="tl-nm">${name}</div><div class="tl-sub">${sub}</div>`);
+      const e = h('div', 'tile' + (cls ? ' ' + cls : ''), `<div class="tl-top">${top}</div><canvas></canvas><div class="tl-nm">${esc(name)}</div><div class="tl-sub">${esc(sub)}</div>`);
       rail.appendChild(e); tiles.push(e);
       return e;
     };
@@ -741,7 +741,7 @@
         el: e,
         onFocus: () => {
           const tr = peek(d.id);
-          setInfo(d.name, `${flag(d.flag)}<span>${d.country.toUpperCase()}</span><span class="dot"></span><span>${d.imported ? 'IMPORTED TRACK' : `${F1.Tracks.kindName(d).toUpperCase()}</span><span class="dot nof"></span><span class="nof">CIRCUIT ${k + 1} OF ${nOurs}`}</span>`, d.blurb, statCells(tr, F1.Game.bestLap(d.id, flow.mode)));
+          setInfo(d.name, `${flag(d.flag)}<span>${esc(d.country.toUpperCase())}</span><span class="dot"></span><span>${d.imported ? 'IMPORTED TRACK' : `${F1.Tracks.kindName(d).toUpperCase()}</span><span class="dot nof"></span><span class="nof">CIRCUIT ${k + 1} OF ${nOurs}`}</span>`, d.blurb, statCells(tr, F1.Game.bestLap(d.id, flow.mode)));
           requestAnimationFrame(() => drawTrackMap(cv, tr, { corners: true, w: 6, pad: 30 }));
         },
         activate: () => { flow.track = d.id; go(flow.kind === 'spectate' ? 'setup' : 'team'); },
@@ -1150,7 +1150,7 @@
     const trainIt = () => { const m = cur(); if (m && !naming && F1.TrainLab) { F1.GenMenu.hold(flow, m); F1.LearnJob.restore(m.id); F1.TrainLab.open(m.id, { onClose: () => go('genSaved') }); } };
     maps.forEach(m => {
       const best = F1.Game.bestLap(m.id, flow.mode);
-      const e = h('div', 'gx-card', `<canvas></canvas><b></b><small>${F1.GenMenu.label(m.style, m.id)}  /  SEED ${m.seed}</small><small>${m.km.toFixed(2)} KM  /  ${m.corners} CORNERS  /  ${best ? U.fmtTime(best) : 'NOT RACED'}</small><small class="gx-ai">${(() => { F1.LearnJob.restore(m.id); const di = F1.LearnJob.deepInfo(m.id); return di && !di.partial && !di.none ? 'AI: FULLY TRAINED' : di ? 'AI: PART TRAINED' : F1.LearnJob.status(m.id).state === 'done' ? 'AI: QUICK LEARNED' : 'AI: NOT TRAINED'; })()}</small>`);
+      const e = h('div', 'gx-card', `<canvas></canvas><b></b><small>${F1.GenMenu.label(m.style, m.id)}  /  SEED ${esc(m.seed)}</small><small>${m.km.toFixed(2)} KM  /  ${m.corners} CORNERS  /  ${best ? U.fmtTime(best) : 'NOT RACED'}</small><small class="gx-ai">${(() => { F1.LearnJob.restore(m.id); const di = F1.LearnJob.deepInfo(m.id); return di && !di.partial && !di.none ? 'AI: FULLY TRAINED' : di ? 'AI: PART TRAINED' : F1.LearnJob.status(m.id).state === 'done' ? 'AI: QUICK LEARNED' : 'AI: NOT TRAINED'; })()}</small>`);
       e.querySelector('b').textContent = m.name;
       grid.appendChild(e);
       items.push({ el: e, activate: () => { if (!naming) open(m); } });
@@ -1504,8 +1504,8 @@
       const def = kind === 'champ' ? null : F1.Tracks.byId(flow.track) || F1.Tracks.list()[0], rounds = def ? null : F1.Game.nextCalendar(flow.career);
       teamVars(sum, t);
       const wk = wxOf(R, x), low = s => s.charAt(0) + s.slice(1).toLowerCase(), wx = wk === 'rain' ? low(OPT.rainLv.text(rainOf(R))) + ' rain' : wk === 'cloudy' ? 'Cloudy, ' + OPT.cloudLv.text(cloudOf(R)).toLowerCase() : low(OPT.weather.text(wk));
-      info.innerHTML = `${def ? `<div class="wk-trk"><div><div class="wk-nm">${def.name}</div><div class="wk-ct">${def.flag && FLAGS[def.flag] ? flag(def.flag) : ''}<span>${def.country.toUpperCase()}</span></div></div><canvas></canvas></div>`
-          : `<div class="wk-trk"><div><div class="wk-nm">${rounds.length} rounds</div><div class="wk-ct"><span>${rounds.map(x => x.name).join('  /  ').toUpperCase()}</span></div></div></div>`}
+      info.innerHTML = `${def ? `<div class="wk-trk"><div><div class="wk-nm">${esc(def.name)}</div><div class="wk-ct">${def.flag && FLAGS[def.flag] ? flag(def.flag) : ''}<span>${esc(def.country.toUpperCase())}</span></div></div><canvas></canvas></div>`
+          : `<div class="wk-trk"><div><div class="wk-nm">${rounds.length} rounds</div><div class="wk-ct"><span>${esc(rounds.map(x => x.name).join('  /  ').toUpperCase())}</span></div></div></div>`}
         ${x.watch ? '<div class="wk-drv"><span class="dn"><small>From the stands</small>SPECTATING<em>Every car, every camera</em></span></div>' : `<div class="wk-drv"><span class="no">${d[3]}</span><span class="dn"><small>${d[0]}</small>${d[1].toUpperCase()}<em>${t.name}</em></span></div>`}
         <div class="wk-grid">
           <div><span>Handling</span><b>${sim ? 'Simulation' : 'Arcade'}</b></div>
@@ -1592,7 +1592,7 @@
     teamVars(sum, t);
     two.appendChild(opts); two.appendChild(sum);
     wrap.appendChild(two);
-    if (def) wrap.querySelector('.pg-t').insertAdjacentHTML('beforeend', `<small class="cs-for">${def.name}</small>`);
+    if (def) wrap.querySelector('.pg-t').insertAdjacentHTML('beforeend', `<small class="cs-for">${esc(def.name)}</small>`);
     else wrap.querySelector('.pg-t').insertAdjacentHTML('beforeend', '<small class="cs-for">Every round</small>');
     el.appendChild(wrap);
     items.push({ el: reset, activate: () => { Object.assign(cur, St.preset('balanced')); rows.forEach(q => q.row.render()); preset.render(); changed(); } });
@@ -2064,7 +2064,7 @@
       // a device the detection missed (or a pad it took for a wheel) can be set by hand
       all.forEach(gp => {
         const d = W.ids(gp), cfg = W.cfgOf();
-        add(c1, optRow('Use as', d.name, ['pad', 'wheel'], () => (cfg.force[d.key] || (W.isWheel(gp, cfg) ? 'wheel' : 'pad')), v => { cfg.force[d.key] = v; save(); go('wheel', o); }, v => (v === 'wheel' ? 'RACING WHEEL' : 'GAMEPAD')), all.indexOf(gp) ? null : 'DEVICES');
+        add(c1, optRow('Use as', esc(d.name), ['pad', 'wheel'], () => (cfg.force[d.key] || (W.isWheel(gp, cfg) ? 'wheel' : 'pad')), v => { cfg.force[d.key] = v; save(); go('wheel', o); }, v => (v === 'wheel' ? 'RACING WHEEL' : 'GAMEPAD')), all.indexOf(gp) ? null : 'DEVICES');
       });
     } else {
       const p = dev.prof;
@@ -2310,12 +2310,12 @@
     const tc = o.team.base === '#121417' ? o.team.accent : o.team.base;
     el.innerHTML = `
       <canvas class="ld-3d"></canvas><div class="ld-fade"></div>
-      <div class="ld-num">${num}</div>
+      <div class="ld-num">${esc(num)}</div>
       <div class="stage ld-left">
         <div class="ld-session"><span>${session}</span><span>${handling}</span></div>
-        <div class="ld-country"><span class="flag">${def.flag}</span>${def.country.toUpperCase()}</div>
-        <div class="ld-track">${def.name}</div>
-        <div class="ld-blurb">${def.blurb}</div>
+        <div class="ld-country"><span class="flag">${esc(def.flag)}</span>${esc(def.country.toUpperCase())}</div>
+        <div class="ld-track">${esc(def.name)}</div>
+        <div class="ld-blurb">${esc(def.blurb)}</div>
         <div class="ld-learn"></div>
         <div class="ld-stats">
           <div><b class="ld-km">${tr ? (tr.L / 1000).toFixed(3) : '-.---'}</b><span>KM</span></div>
@@ -2324,7 +2324,7 @@
           ${o.span ? `<div><b>${o.span[0]}</b><span>${o.span[1]}</span></div>` : o.laps ? `<div><b>${o.laps}</b><span>LAPS</span></div>` : ''}
           <div><b>${o.best ? U.fmtTime(o.best) : '--:--.---'}</b><span>YOUR BEST</span></div>
         </div>
-        <div class="ld-driver" style="--tc:${tc}"><i></i><span><b>${o.driver[0]} ${o.driver[1].toUpperCase()}</b><small>${o.team.name.toUpperCase()}  /  #${o.driver[3]}</small></span></div>
+        <div class="ld-driver" style="--tc:${tc}"><i></i><span><b>${esc(o.driver[0])} ${esc(o.driver[1].toUpperCase())}</b><small>${o.team.name.toUpperCase()}  /  #${o.driver[3]}</small></span></div>
       </div>
       <div class="ld-foot">
         <div class="ld-tip"><span class="lbl">TIP</span>${TIPS[Math.floor(Math.random() * TIPS.length)]}</div>
@@ -2380,7 +2380,7 @@
   S.pause = o => {
     const el = h('div');
     const wrap = h('div', 'menu-wrap stage');
-    wrap.innerHTML = `<div class="crumbs">${o.race.track.name.toUpperCase()}</div><div class="h1">${o.race.net ? 'RACE MENU' : 'PAUSED'}</div>`;
+    wrap.innerHTML = `<div class="crumbs">${esc(o.race.track.name.toUpperCase())}</div><div class="h1">${o.race.net ? 'RACE MENU' : 'PAUSED'}</div>`;
     const menu = h('div', 'menu');
     const entries = o.race.net ? F1.NetUI.pauseMenu(sure) : [['RESUME', () => F1.Game.resume()], ...(F1.Game.canReplay() ? [['REPLAY', () => F1.Game.watchReplay(() => F1.Game.backToPause())], ['SAVE RACE DATA', e => { labelOf(e).textContent = F1.Replay.saveRace(F1.Game.race, { difficulty: F1.Game.raceDefaults.difficulty }) ? 'SAVED TO DOWNLOADS' : 'NOTHING TO SAVE'; }]] : []), ['RESTART', sure(() => F1.Game.restart())], ['SETTINGS', () => go('settings', { back: 'pause' })], ['CONTROLS', () => go('controls', { back: 'pause' })], ...(o.race.quali != null || o.race.practice ? [['END SESSION', () => F1.Game.endQuali()], [F1.Game.flow.kind === 'champ' ? 'QUIT TO MENU' : 'QUIT WEEKEND', sure(() => F1.Game.quitToMenu())]] : [[o.race.mode === 'tt' ? 'END SESSION' : F1.Game.flow.kind === 'spectate' ? 'STOP WATCHING' : 'QUIT TO MENU', o.race.mode === 'tt' ? () => go('ttend', { race: o.race }) : F1.Game.flow.kind === 'spectate' ? () => F1.Game.quitToMenu() : sure(() => F1.Game.quitToMenu())]])];
     const items = entries.map(([t, fn]) => { const e = h('div', 'mi', t); menu.appendChild(e); return { el: e, activate: () => fn(e) }; });
@@ -2392,7 +2392,7 @@
     const p = watched || o.race.player;
     const info = h('div', 'summary pause-info');
     const lapStr = o.race.mode === 'tt' ? `${Math.max(0, p.lapTimes.length)} laps` : `${U.clamp(p.lap, 1, o.race.laps)} / ${o.race.laps}`;
-    info.innerHTML = `<div class="sm-t">${watched ? 'WATCHING  ' + p.driver.last.toUpperCase() : 'SESSION'}</div>
+    info.innerHTML = `<div class="sm-t">${watched ? 'WATCHING  ' + esc(p.driver.last.toUpperCase()) : 'SESSION'}</div>
       <div class="sm-r"><span>${o.race.mode === 'tt' ? 'Laps completed' : 'Lap'}</span><b>${lapStr}</b></div>
       ${o.race.mode !== 'tt' ? `<div class="sm-r"><span>Position</span><b>P${p.pos}</b></div>` : ''}
       <div class="sm-r"><span>Best lap</span><b>${U.fmtTime(p.bestLap)}</b></div>
@@ -2410,7 +2410,7 @@
     const ideal = secs.every(s => isFinite(s)) ? secs[0] + secs[1] + secs[2] : null;
     const pb = F1.Game.bestLap(tr.id, race.handling);
     const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
-    wrap.innerHTML = `<div class="crumbs">${tr.name.toUpperCase()}</div><div class="h1">SESSION COMPLETE</div>`;
+    wrap.innerHTML = `<div class="crumbs">${esc(tr.name.toUpperCase())}</div><div class="h1">SESSION COMPLETE</div>`;
     wrap.appendChild(h('div', 'pf-stats tt', stat(p.lapTimes.length, 'Laps') + stat(valid.length, 'Clean laps') + stat(U.fmtTime(p.bestLap), 'Best today') + stat(ideal ? U.fmtTime(ideal) : '--:--.---', 'Ideal lap') + stat(pb ? U.fmtTime(pb) : '--:--.---', 'All-time best')));
     if (ideal && p.bestLap && p.bestLap - ideal > 0.05) wrap.appendChild(h('div', 'debrief', `<div class="db-tip">Your best sectors joined up are ${(p.bestLap - ideal).toFixed(3)} s quicker than your best lap. There is more in it.</div>`));
     const acts = h('div', 'res-actions'), items = [];
@@ -2428,14 +2428,14 @@
     const wrap = h('div', 'menu-wrap stage');
     const race = o.race, res = race.result, mine = c => (race.net ? c === race.player && !(F1.Game.net && F1.Game.net.o.watch) : c.isPlayer); // (whoever only watched a multiplayer race has no car in it)
     const champ = F1.Game.flow && F1.Game.flow.kind === 'champ' && F1.Game.champ;
-    wrap.innerHTML = `<div class="crumbs">${champ ? 'ROUND ' + (champ.round + 1) + ' OF ' + F1.Tracks.calendar(champ).length + '  /  ' : ''}${race.track.name.toUpperCase()}</div><div class="h1">RACE CLASSIFICATION</div>`;
+    wrap.innerHTML = `<div class="crumbs">${champ ? 'ROUND ' + (champ.round + 1) + ' OF ' + F1.Tracks.calendar(champ).length + '  /  ' : ''}${esc(race.track.name.toUpperCase())}</div><div class="h1">RACE CLASSIFICATION</div>`;
     const pod = h('div', 'podium');
     [1, 0, 2].forEach(k => {
       const c = res[k];
       if (!c) return;
       const d = h('div', `pod p${k + 1}${mine(c) ? ' me' : ''}`);
       d.style.setProperty('--tc', c.team.base === '#121417' ? c.team.accent : c.team.base);
-      d.innerHTML = `<div class="pp">P${k + 1}</div><div class="pd">${c.driver.first} ${c.driver.last}</div><div class="pt">${c.team.name.toUpperCase()}</div>`;
+      d.innerHTML = `<div class="pp">P${k + 1}</div><div class="pd">${esc(c.driver.first)} ${esc(c.driver.last)}</div><div class="pt">${c.team.name.toUpperCase()}</div>`;
       pod.appendChild(d);
     });
     wrap.appendChild(pod);
@@ -2447,7 +2447,7 @@
       else if (!race.byLap && c.lapTimes.length < leader.lapTimes.length) time = '+' + (leader.lapTimes.length - c.lapTimes.length) + ' LAP';
       else { const g = c.total - leader.total; time = '+' + g.toFixed(g > 0 && g < 0.001 ? 4 : 3); } // (a photo finish)
       const fl = race.fastest && race.fastest.car === c;
-      return `<tr class="${mine(c) ? 'me' : ''}"><td class="pos">${k + 1}</td><td><span class="sw" style="background:${c.team.base === '#121417' ? c.team.accent : c.team.base}"></span>${c.driver.first} ${c.driver.last.toUpperCase()}</td>
+      return `<tr class="${mine(c) ? 'me' : ''}"><td class="pos">${k + 1}</td><td><span class="sw" style="background:${c.team.base === '#121417' ? c.team.accent : c.team.base}"></span>${esc(c.driver.first)} ${esc(c.driver.last.toUpperCase())}</td>
         <td>${c.team.name}</td><td>${time}${c.penalty ? ` <span class="pen">(+${c.penalty}s)</span>` : ''}</td><td class="${fl ? 'fl' : ''}">${U.fmtTime(c.bestLap)}</td><td>${race.sim ? c.pitStops : '-'}</td><td>${c.gridPos}</td><td class="pts">${c.points || ''}</td></tr>`;
     }).join('');
     const tbl = h('div');
@@ -2508,19 +2508,19 @@
       const w = list[0];
       const banner = h('div', 'summary champ');
       if (ch.titleWon && ch.titleWon.length) { const tb = h('div', 'debrief', '<div class="db-tro"><b>TROPHY</b>World Champion<span>Win the championship</span></div>'); wrap.appendChild(tb); }
-      banner.innerHTML = `<div class="sm-t">WORLD CHAMPION</div><div class="ch-nm">${w.name}</div><div class="ch-tm">${w.team.toUpperCase()}  /  ${w.pts} POINTS</div>`;
+      banner.innerHTML = `<div class="sm-t">WORLD CHAMPION</div><div class="ch-nm">${esc(w.name)}</div><div class="ch-tm">${esc(w.team.toUpperCase())}  /  ${w.pts} POINTS</div>`;
       wrap.appendChild(banner);
     }
     const tbl = h('div');
     tbl.className = 'res-scroll ' + (done ? 'res-final' : 'res-champ');
-    tbl.innerHTML = `<table class="res"><tr><th>POS</th><th>DRIVER</th><th>TEAM</th>${ch.quali ? '<th>POLES</th>' : ''}<th>WINS</th><th>PODIUMS</th><th class="r">PTS</th></tr>${list.map((r, k) => `<tr class="${r.player ? 'me' : ''}"><td class="pos">${k + 1}</td><td><span class="sw" style="background:${r.color}"></span>${r.name}</td><td>${r.team}</td>${ch.quali ? `<td>${r.poles || 0}</td>` : ''}<td>${r.wins}</td><td>${r.pods}</td><td class="pts">${r.pts}</td></tr>`).join('')}</table>`;
+    tbl.innerHTML = `<table class="res"><tr><th>POS</th><th>DRIVER</th><th>TEAM</th>${ch.quali ? '<th>POLES</th>' : ''}<th>WINS</th><th>PODIUMS</th><th class="r">PTS</th></tr>${list.map((r, k) => `<tr class="${r.player ? 'me' : ''}"><td class="pos">${k + 1}</td><td><span class="sw" style="background:${esc(r.color)}"></span>${esc(r.name)}</td><td>${esc(r.team)}</td>${ch.quali ? `<td>${r.poles || 0}</td>` : ''}<td>${r.wins}</td><td>${r.pods}</td><td class="pts">${r.pts}</td></tr>`).join('')}</table>`;
     wrap.appendChild(tbl);
     const acts = h('div', 'res-actions');
     const items = [];
     const mk = (t, fn) => { const b = h('div', 'btn', `<span>${t}</span><span class="arrow">&#8594;</span>`); acts.appendChild(b); items.push({ el: b, activate: fn }); };
     if (done && ch.career) { mk('CONTRACT OFFERS', () => go('offers')); mk('SAVE AND QUIT', () => F1.Game.quitToMenu()); }
     else if (done) mk('MAIN MENU', () => F1.Game.quitToMenu());
-    else { mk('NEXT ROUND  ' + cal[ch.round + 1].name.toUpperCase(), () => F1.Game.champNext()); mk('SAVE AND QUIT', () => F1.Game.quitToMenu()); }
+    else { mk('NEXT ROUND  ' + esc(cal[ch.round + 1].name.toUpperCase()), () => F1.Game.champNext()); mk('SAVE AND QUIT', () => F1.Game.quitToMenu()); }
     wrap.appendChild(acts);
     el.appendChild(wrap);
     return tableKeys(tbl, { el, items, nav: 'h', top: true, leave: items[items.length - 1] });
@@ -2548,12 +2548,12 @@
     const el = h('div');
     const wrap = h('div', 'menu-wrap stage');
     const ev = o.round ? `ROUND ${o.round} OF ${F1.Tracks.calendar(F1.Game.champ).length}` : 'GRAND PRIX WEEKEND';
-    wrap.innerHTML = `<div class="crumbs">${ev}  /  ${o.track.toUpperCase()}</div><div class="h1">${o.practice ? 'FREE PRACTICE' : 'QUALIFYING  ' + o.name}</div>`;
+    wrap.innerHTML = `<div class="crumbs">${ev}  /  ${esc(o.track.toUpperCase())}</div><div class="h1">${o.practice ? 'FREE PRACTICE' : 'QUALIFYING  ' + o.name}</div>`;
     const sw = c => (c.team.base === '#121417' ? c.team.accent : c.team.base);
     const rows = o.rows.map((r, k) => {
       const t = r.t == null ? 'NO TIME' : k === 0 ? (o.name === 'Q3' ? 'POLE' : 'FASTEST') : '+' + (r.t - o.pole).toFixed(3);
       const line = o.cut != null && k === o.cut ? '<tr class="cutline"><td colspan="5">ELIMINATED</td></tr>' : '';
-      return `${line}<tr class="${r.me ? 'me' : ''}${r.out ? ' out' : ''}"><td class="pos">${r.pos}</td><td><span class="sw" style="background:${sw(r)}"></span>${r.name.toUpperCase()}</td><td>${r.team.name}</td><td>${r.t == null ? '-' : U.fmtTime(r.t)}</td><td>${t}</td></tr>`;
+      return `${line}<tr class="${r.me ? 'me' : ''}${r.out ? ' out' : ''}"><td class="pos">${r.pos}</td><td><span class="sw" style="background:${sw(r)}"></span>${esc(r.name.toUpperCase())}</td><td>${r.team.name}</td><td>${r.t == null ? '-' : U.fmtTime(r.t)}</td><td>${t}</td></tr>`;
     }).join('');
     const tbl = h('div');
     tbl.className = 'res-scroll res-quali';

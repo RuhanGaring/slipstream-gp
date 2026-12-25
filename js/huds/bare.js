@@ -66,7 +66,7 @@
         cls(r.el, 'b-row' + (c.me ? ' me' : '') + (c.fastest ? ' fl' : '') + (c.out ? ' out' : ''));
       }
     },
-    message(o) { const d = Skin.h('div', 'b-msg ' + o.kind, o.own(o.text) + (o.sub ? `<small>${o.own(o.sub)}</small>` : '')); e.msgs.appendChild(d); while (e.msgs.children.length > 3) e.msgs.firstChild.remove(); setTimeout(() => d.remove(), o.dur * 1000); },
+    message(o) { const d = Skin.h('div', 'b-msg ' + o.kind, Skin.esc(o.own(o.text)) + (o.sub ? `<small>${Skin.esc(o.own(o.sub))}</small>` : '')); e.msgs.appendChild(d); while (e.msgs.children.length > 3) e.msgs.firstChild.remove(); setTimeout(() => d.remove(), o.dur * 1000); },
     big(text) { const b = e.t.big; b.textContent = text; clearTimeout(b._t); b._t = setTimeout(() => { b.textContent = ''; }, 1200); },
     map(m, draw) { draw(e.map, 160, { edge: null, lineW: 3 }); },
     pit(o) {
