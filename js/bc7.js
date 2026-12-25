@@ -10,6 +10,7 @@
 // threads decode it, build its mipmaps (in linear light for colour maps) and encode every level;
 // the result goes into IndexedDB, so every later load takes the compressed copy straight away,
 // without even decoding the WebP. Until a texture's copy is ready the game uses the plain one.
+// A texture that takes too long to pack comes with the game ready packed (shipped, tools/packtex.py).
 //
 // The encoder: BC7 mode 6 (one subset, RGBA endpoints of 7 bits plus a shared low bit each, 16
 // levels between them), endpoints from the block's principal axis, then two rounds of
@@ -415,7 +416,7 @@
   function want(e, t) {
     if (t) e.waiting.add(t);
     if (e.pending) return;
-    e.pending = cached(e.file).then(c => c || again(e.file)).then(c => {
+    e.pending = (SHIP.has(e.file) ? unpacked(SHIP.get(e.file)) : cached(e.file).then(c => c || again(e.file))).then(c => {
       e.pending = null;
       if (!c || c.levels.length !== e.levels.length) { console.warn('BC7: no bytes for', e.file); return; }
       c.levels.forEach((l, i) => { e.levels[i].data = new Uint8Array(l.data); });
@@ -433,8 +434,25 @@
     store(file, { w: val.w, h: val.h, levels: val.levels });
     return val;
   }
+  // ---- textures that come ready packed (tools/packtex.py) ----
+  // The very bytes the encoder would make, from a file of the game: nothing is kept in IndexedDB,
+  // and a second upload reads the file again.
+  const SHIP = new Map(); // file -> the path of its packed copy
+  const ships = () => supported() && typeof DecompressionStream === 'function' && /^https?:$/.test(location.protocol) && !!(G.F1.Offline && G.F1.Offline.get);
+  async function unpacked(path) {
+    const b = await G.F1.Offline.get(path), two = new Uint8Array(await b.slice(0, 2).arrayBuffer());
+    // (a server may have unpacked it already)
+    const a = new Uint8Array(await (two[0] === 0x1f && two[1] === 0x8b ? new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))) : b).arrayBuffer());
+    const [ver, w, h] = new Uint16Array(a.buffer, 0, 3), n = (a.length - 6) / 16, levels = [];
+    if (ver !== api.VERSION) throw new Error(path + ': packed by another version');
+    // (in the file the first bytes of all blocks stand together, then all second ones: it packs smaller)
+    const out = new Uint8Array(n * 16); for (let k = 0, i = 6; k < 16; k++) for (let j = k; j < out.length; j += 16) out[j] = a[i++];
+    for (let x = w, y = h, at = 0; ; x = Math.max(1, x >> 1), y = Math.max(1, y >> 1)) { const s = ((x + 3) >> 2) * ((y + 3) >> 2) * 16; levels.push({ w: x, h: y, data: out.slice(at, at + s).buffer }); at += s; if (x === 1 && y === 1) { if (at !== out.length) throw new Error(path + ': wrong size'); break; } }
+    return { w, h, levels };
+  }
+  async function shipped(t, file, path) { const val = await unpacked(path); SHIP.set(file, path); stats.shipped++; return apply(t, val, file); }
   // stats for F8 and the tools
-  const stats = { cached: 0, encoded: 0, swapped: 0, failed: 0, ms: 0 };
+  const stats = { shipped: 0, cached: 0, encoded: 0, swapped: 0, failed: 0, ms: 0 };
   // ask for the compressed copy of a car texture: the cached one at once (true), else queue the
   // encoding and swap it in when done (false)
   async function upgrade(t, file, blob, srgb) {
@@ -449,5 +467,5 @@
     }).catch(e => { stats.failed++; console.warn('BC7', file, e); });
     return false;
   }
-  G.F1.BC7 = Object.assign(G.F1.BC7 || {}, api, { supported, cached, upgrade, apply, stats, mem: api2, pending: () => waiting.length + jobs.size });
+  G.F1.BC7 = Object.assign(G.F1.BC7 || {}, api, { supported, cached, upgrade, apply, ships, shipped, stats, mem: api2, pending: () => waiting.length + jobs.size });
 })(typeof window !== 'undefined' ? window : globalThis);

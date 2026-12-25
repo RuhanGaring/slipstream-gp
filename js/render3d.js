@@ -3135,6 +3135,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     for (const g of bases) for (const w of GEO_OF.get(g)) w.dispose();
   }
   function dropBuilt(b) {
+    if (F1.R3Crew && F1.R3Crew.release) F1.R3Crew.release(b.root); // (or its pit crews keep all of it until the next circuit is built)
     if (b.wetMask) { if (b.wetMask.top) b.wetMask.top.dispose(); b.wetMask.tex.dispose(); if (b.wetMask.trk) b.wetMask.trk.dispose(); b.wetMask = null; }
     if (b.waterTex) { b.waterTex.tex.dispose(); b.waterTex = null; }
     if (b.tunMask) { b.tunMask.tex.dispose(); b.tunMask = null; }
@@ -3184,7 +3185,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // the same, built a few milliseconds at a time (one build per circuit at once)
   const stepping = new Map();
   function setTrackAsync(tr, W2) {
-    if (state.tr === tr) return Promise.resolve();
+    if (state.tr === tr && !trackStale(tr)) return Promise.resolve();
     if (!stepping.has(tr)) stepping.set(tr, stepG(setTrackG(tr, W2)).finally(() => stepping.delete(tr)));
     return stepping.get(tr);
   }
@@ -3223,17 +3224,20 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // (and the stones a car throws, the dust on it: the mean of spillTex's stones, the same tint)
     { const t = new THREE.Color().setRGB(0.597, 0.503, 0.402); if (M.gravel.userData.spillK) t.multiply(M.gravel.userData.spillK); F1.R3Dirt.look(tr, t); }
   }
+  // A circuit stands as it was built for Low or for the presets above. Raced twice in a row with the graphics changed between, it was
+  // taken as it stood until 2026-12-24: High without its crowds, rock and trees after a race on Low, Low with all of them after High
+  const trackStale = tr => { const b = state.cache.get(tr.id); return !!(b && b.tr === tr && b.lite !== !!GFX.lite); };
   function* setTrackG(tr, W2) {
     materials();
     T.photo('mtn', 1, false); // (the ranges' landform, read by the forests' mask (forestG): fetched early, so it is in by then)
     if (!state.keepTex) { state.keepTex = new Set(); for (const k in MATS) for (const f in MATS[k]) { const v = MATS[k][f]; if (v && v.isTexture) state.keepTex.add(v); } }
-    if (state.tr === tr) return;
+    if (state.tr === tr && !trackStale(tr)) return;
     leaveCircuit();
     let built = state.cache.get(tr.id);
     if (built && built.tr !== tr) { if (state.root === built.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
     // (built for the lite presets, lighter and without its crowds, or for the others: built again when the graphics have
     // crossed that line since, not taken as it is)
-    if (built && built.lite !== !!GFX.lite) { if (state.root === built.root) { scene.remove(state.root); state.root = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
+    if (built && built.lite !== !!GFX.lite) { if (state.root === built.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
     if (!built) { const lite = !!GFX.lite; built = yield* buildTrackG(tr, W2); built.lite = lite; }
     if (state.tr === tr) return; // (built whole meanwhile)
     leaveCircuit(); // (again: frames of the old circuit may have been drawn while this one was built)
@@ -3386,6 +3390,24 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     root.userData.farList = root.children.filter(o => o.userData.far && o.geometry);
     for (const o of root.userData.farList) if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
     return { tr, root, gantry, water: null, tvCams, grass: null, turf: null, wheel: null, imported: true };
+  }
+  // The tyre marks' material, one for every circuit. (Made out here, not in the circuit's own build: what a material does as its shader
+  // is made holds on to all that is around it, and the first circuit of a session stayed in memory, some 200 MB, until the page closed)
+  function tyreMarkMat() {
+    const m = std({ color: '#070708', roughness: 0.85, metalness: 0, envMapIntensity: 0.25, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    m.onBeforeCompile = sh => {
+      sh.vertexShader = 'attribute float acr; varying float vAcr;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vAcr = acr;');
+      // (vAcr runs -1 to 1 across the mark, but with multisampling a sample at the edge of a
+      // triangle can sit just outside it, where it extrapolates past 1: 1.3^6 made the alpha
+      // -3.8, and blending with a negative alpha multiplied the road beneath about five times,
+      // the white dots over the road ahead and, larger, the coloured flashes. Kept in 0..1)
+      sh.fragmentShader = 'varying float vAcr;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.a *= clamp(1.0 - pow(min(abs(vAcr), 1.0), 6.0), 0.0, 1.0);')
+        // (rubber laid on asphalt is duller than the asphalt: into a low sun the marks shone pale
+        // over the road, whose own glare is held down, uRoadGlare in js/r3-shaders.js)
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directSpecular *= 0.12; reflectedLight.indirectSpecular *= 0.35;');
+    };
+    m.customProgramCacheKey = () => 'tyreMarks2';
+    return m;
   }
   function* buildTrackG(tr, W2) {
     const own = tr.def.imported && F1.R3AC ? F1.R3AC.meshes(tr.id) : null;
@@ -4157,21 +4179,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(mk.c), 4, true)); // a byte a channel
       g.setAttribute('acr', new THREE.BufferAttribute(new Int8Array(mk.a), 1));
       g.setIndex(nv > 65535 ? new THREE.BufferAttribute(new Uint32Array(mk.ix), 1) : new THREE.BufferAttribute(new Uint16Array(mk.ix), 1)); g.computeBoundingSphere();
-      if (!M.tyreMarks) {
-        M.tyreMarks = std({ color: '#070708', roughness: 0.85, metalness: 0, envMapIntensity: 0.25, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-        M.tyreMarks.onBeforeCompile = sh => {
-          sh.vertexShader = 'attribute float acr; varying float vAcr;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vAcr = acr;');
-          // (vAcr runs -1 to 1 across the mark, but with multisampling a sample at the edge of a
-          // triangle can sit just outside it, where it extrapolates past 1: 1.3^6 made the alpha
-          // -3.8, and blending with a negative alpha multiplied the road beneath about five times,
-          // the white dots over the road ahead and, larger, the coloured flashes. Kept in 0..1)
-          sh.fragmentShader = 'varying float vAcr;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.a *= clamp(1.0 - pow(min(abs(vAcr), 1.0), 6.0), 0.0, 1.0);')
-            // (rubber laid on asphalt is duller than the asphalt: into a low sun the marks shone pale
-            // over the road, whose own glare is held down, uRoadGlare in js/r3-shaders.js)
-            .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directSpecular *= 0.12; reflectedLight.indirectSpecular *= 0.35;');
-        };
-        M.tyreMarks.customProgramCacheKey = () => 'tyreMarks2';
-      }
+      if (!M.tyreMarks) M.tyreMarks = tyreMarkMat();
       add(g, M.tyreMarks, { order: 1 });
     }
 
@@ -6614,7 +6622,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       };
       const at = (i0, j0, i1, j1) => { const a = u[j0 * (nx + 1) + i0], c = u[j1 * (nx + 1) + i1], t = a / (a - c); return [X0 + (i0 + (i1 - i0) * t) * C, Z0 + (j0 + (j1 - j0) * t) * C]; };
       const st = HB && !GFX.lite ? new Acc(true) : null;
-      if (st) { yield* HB.quay(tr, { u, nx, nz, S: C, X0, Z0, b, gy, wall: st, plain: q, pave: cope }); if (st.k) add((yield* geoOf(st)), M.quayStone || (M.quayStone = std({ map: ashlar(), vertexColors: true, roughness: 0.86, normalMap: T.has('concrete_n') ? T.photo('concrete_n', 1, false) : null })), { cast: false }); }
+      if (HB) { yield* HB.quay(tr, { u, nx, nz, S: C, X0, Z0, b, gy, wall: st, plain: q, pave: cope, lite: !st }); if (st && st.k) add((yield* geoOf(st)), M.quayStone || (M.quayStone = std({ map: ashlar(), vertexColors: true, roughness: 0.86, normalMap: T.has('concrete_n') ? T.photo('concrete_n', 1, false) : null })), { cast: false }); }
       else for (let j = 0; j < nz; j++) for (let i = 0, _yj = (j & 7) === 7 ? yield 'quay' : 0; i < nx; i++) {
         const e = [], L0 = u[j * (nx + 1) + i] > 0, L1 = u[j * (nx + 1) + i + 1] > 0, L2 = u[(j + 1) * (nx + 1) + i + 1] > 0, L3 = u[(j + 1) * (nx + 1) + i] > 0;
         if (L0 !== L1) e.push(at(i, j, i + 1, j));
@@ -6653,7 +6661,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
         const c = rgb(it.col), far = HB && tr.hash && (() => { let d = 1e9; tr.hash.near(it.x, it.y, 130, i => { d = Math.min(d, (it.x - tr.x[i]) ** 2 + (it.y - tr.y[i]) ** 2); }); return d > 120 * 120; })(); L.push({ x: it.x, z: it.y, h: -it.h, len: it.l, far, tall: it.tall || 1, kind: it.kind ? it.kind : (mast ? 'sail' : it.l > 38 ? 'mega' : it.l > 16 || (it.l > 12 && br() < 0.6) ? 'yacht' : 'launch') + W, col: [c[0] / 0.85, c[1] / 0.85, c[2] / 0.85], lit: br() < 0.35 ? 0.1 : 0.3 + br() * 0.7 });
       }
       // (the quay's edge stands four metres outside the line the berths were measured from: what lies stern to it is let out to keep clear)
-      if (HB && !GFX.lite) for (const q of L) { const ux = Math.cos(q.h), uz = -Math.sin(q.h), a = site.inland(q.x + ux * q.len / 2, q.z + uz * q.len / 2), c = site.inland(q.x - ux * q.len / 2, q.z - uz * q.len / 2), m = Math.max(a, c) + 6.4, s = a > c ? -1 : 1; if (m > 0 && m < 7 && Math.abs(a - c) > q.len * 0.4) { q.x += ux * s * m; q.z += uz * s * m; } }
+      if (HB) for (const q of L) { const ux = Math.cos(q.h), uz = -Math.sin(q.h), a = site.inland(q.x + ux * q.len / 2, q.z + uz * q.len / 2), c = site.inland(q.x - ux * q.len / 2, q.z - uz * q.len / 2), m = Math.max(a, c) + 6.4, s = a > c ? -1 : 1; if (m > 0 && m < 7 && Math.abs(a - c) > q.len * 0.4) { q.x += ux * s * m; q.z += uz * s * m; } }
       if (L.length && F1.Boats) yield* F1.Boats.build({ root, std, lite: !!GFX.lite }, L, 0.15);
     }
     // the tunnel under the seafront hotel (js/r3-tunnel.js)
@@ -8871,7 +8879,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const lines = () => { g.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < 576; y += 3) g.fillRect(0, y, 1024, 1); }; lines();
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     // (the race itself once it has come: a still from the game's own cameras, by night for the big cities; the drawing until then)
-    F1.Offline.get(night ? 'assets/city/screens.webp' : 'assets/city/tv.webp').then(q => q.blob()).then(createImageBitmap).then(im => { const w = night ? im.width / 3 : im.width, o = c.getContext('2d').getImageData(24, 24, 250, 528); g.drawImage(im, 0, 0, w, im.height, 0, 0, 1024, 576); lines(); g.putImageData(o, 24, 24); im.close(); t.needsUpdate = true; }).catch(() => {});
+    F1.Offline.get(night ? 'assets/city/screens.webp' : 'assets/city/tv.webp').then(createImageBitmap).then(im => { const w = night ? im.width / 3 : im.width, o = c.getContext('2d').getImageData(24, 24, 250, 528); g.drawImage(im, 0, 0, w, im.height, 0, 0, 1024, 576); lines(); g.putImageData(o, 24, 24); im.close(); t.needsUpdate = true; }).catch(e => console.warn('screens', e));
     return t;
   }
   // a stand's end: scaffold wrapped in printed scrim, navy with the event's diagonal bands (the
@@ -12538,8 +12546,13 @@ void main() {
     } catch (e) { /* best effort */ }
     renderer.toneMapping = tm; renderer.setRenderTarget(prev);
   }
+  // (a graphics change builds the shaders too, in the background. A race started meanwhile builds its own, all of them, once its
+  // circuit stands, so the first one stops. Until 2026-12-25 it went on beside it: after its 30 seconds it drew the cars, but
+  // the floodlights had gone off with the circuit left behind, so these were other shaders than the ones it had prepared.
+  // Forty were built one by one, 2 to 4 seconds each with the page standing still)
+  let pcRun = 0;
   function precompile(cars, race) {
-    const tIn = performance.now();
+    const tIn = performance.now(), my = ++pcRun, over = () => my !== pcRun || (!race && !!(G.__game && G.__game.Game && G.__game.Game.state === 'loading'));
     // (a race with its own time of day compiles with the floodlights in: js/r3-shaders.js setFlood)
     if (race !== undefined) {
       const cfg = race && race.cfg, nf = !!(cfg && cfg.tod != null && cfg.tod !== 'track');
@@ -12629,7 +12642,7 @@ void main() {
       (function wait() {
         let ok = true;
         for (const q of renderer.info.programs || []) { try { if (q.isReady && !q.isReady()) { ok = false; break; } } catch (e) { /* a program that failed: not waited for */ } }
-        if (ok || performance.now() - t0 > (race ? 150000 : 30000)) res(); else F1.U.later(wait, 10); // (unslowed in a hidden tab)
+        if (ok || over() || performance.now() - t0 > (race ? 150000 : 30000)) res(); else F1.U.later(wait, 10); // (unslowed in a hidden tab)
       })();
     });
     // First every step's programs are handed to the driver, none of them waited for: it builds them
@@ -12754,6 +12767,7 @@ void main() {
     const drawn = listed.then(t1 => allReady().then(async () => {
       const t2 = performance.now();
       U.measure('shaders: wait', t1, t2);
+      if (over()) return;
       const passes = [], nCars = Math.max(1, live.size), CARS = 4;
       for (const step of steps) {
         const kids = state.root ? state.root.children.length : 0, CH = 150;
@@ -12765,6 +12779,7 @@ void main() {
       shaderJob.draws = passes.length;
       for (const [step, whole, chunk, cars] of passes) {
         await U.wait(0);
+        if (over()) { bodies.forEach(b => F1.R3Car.setLod(b, 0, true)); restore(); return; }
         const td = performance.now();
         target();
         pose(step, probeEnv => {
@@ -13931,5 +13946,5 @@ void main() {
   F1.R3 = { wipe, uncache, offStands, cornersOf, kerbPal, flagPanels: (race, now) => flagPanels(race, now == null ? clock + 1 : now), updateSC, scLoadFile, // (flagPanels, updateSC, scLoadFile: for the test tools)
     // (a background build of shaders under way: render() draws nothing until it ends)
     building: () => !!compiling || precompiling > 0, shaderCount,
-    towerDebug: () => ({ towersIn, shadows: !!TOWERS.shadows, key: state.towerKey, on: towersOn(), nightK: state.nightK, L: TOWERS.map(s => ({ I: +s.intensity.toFixed(4), cs: s.castShadow, map: !!s.shadow.map, p: s.position.toArray().map(v => +v.toFixed(1)), inScene: !!s.parent })) }), liveCars: () => live, setTrackAsync, stepG, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, probeKeepWarm, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
+    towerDebug: () => ({ towersIn, shadows: !!TOWERS.shadows, key: state.towerKey, on: towersOn(), nightK: state.nightK, L: TOWERS.map(s => ({ I: +s.intensity.toFixed(4), cs: s.castShadow, map: !!s.shadow.map, p: s.position.toArray().map(v => +v.toFixed(1)), inScene: !!s.parent })) }), liveCars: () => live, setTrackAsync, trackStale, stepG, todRenderer: () => renderer, lightCards, todCam: () => camera, todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood, todDebug: () => ({ exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity, B: state.base && { sunI: state.base.sunI, floodKey: state.base.floodKey, hemi: state.base.hemi }, eDef: state.tod0 && state.tod0.eDef, hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id }), prepareReflections, probeKeepWarm, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette, dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize, setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length, GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; }, get busy() { return !!compiling || ctxLost; } };
 })(typeof window !== 'undefined' ? window : globalThis);
