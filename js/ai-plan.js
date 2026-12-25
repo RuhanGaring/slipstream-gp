@@ -25,6 +25,31 @@
     }
   }
 
+  // A new braking zone ahead: how late he brakes for it, and whether he gets it wrong.
+  function nextBraking(race, car, v, sinceStart, br, zk) {
+    const b = car.brain, tr = race.track;
+    b.zoneK = zk;
+    const g = b.rng() + b.rng() + b.rng() - 1.5, st = b.style;
+    b.brkK = U.clamp(st.brk * (1 + g * st.brkVar), 0.92, 1.08);
+    // A mistake needs a cause (2026-12-13; it used to come at a base rate on an empty road too): someone
+    // on the gearbox, dirty air off a car close ahead, a car alongside, worn or hot rears, a wet road,
+    // cold tyres. Alone on the road, on good tyres in the dry, a driver does not get a stop wrong.
+    if (br.z && sinceStart > 6) {
+      const vv = Math.max(10, v), wr = Math.max(car.wheels[0].wear, car.wheels[1].wear, car.wheels[2].wear, car.wheels[3].wear);
+      const cold = Math.max(0, Math.min(1, (F1.Car.toptOf ? F1.Car.toptOf(car, tr) - 25 - Math.min(car.wheels[0].temp, car.wheels[2].temp) : 0) / 30));
+      const c = {
+        push: b.behind && b.gapBehind / vv < 1 ? 0.9 * (1 - b.gapBehind / vv) : 0,
+        dirty: b.ahead && b.gapAhead / vv < 0.8 ? 0.7 * (1 - b.gapAhead / vv / 0.8) : 0,
+        side: b.alongside ? 0.8 : 0,
+        rear: Math.max(0, wr - 0.3) * 1.6 + (b.hotRear || 0) * 0.6,
+        wet: Math.min(1, car.wetness) * 1.6,
+        cold: cold * 0.8,
+      };
+      const cause = c.push + c.dirty + c.side + c.rear + c.wet + c.cold;
+      if (cause > 0.05 && b.rng() < st.err * P.errK * cause * (b.cautionT > 0 ? 0.5 : 1)) misjudge(race, car, b, br.z, c);
+    }
+  }
+
   // The planner outputs a lateral corridor [lo, hi] (absolute offsets from the
   // centreline). The driver follows the racing line clamped into that corridor.
   function plan(race, car, dt) {
@@ -58,26 +83,7 @@
     // been in was overwritten with another, and nobody braked for it for the rest of the race)
     const zk = br.z ? br.z.s0 : br.z;
     if (b.style && zk !== b.zoneK) {
-      b.zoneK = zk;
-      const g = b.rng() + b.rng() + b.rng() - 1.5, st = b.style;
-      b.brkK = U.clamp(st.brk * (1 + g * st.brkVar), 0.92, 1.08);
-      // A mistake needs a cause (2026-12-13; it used to come at a base rate on an empty road too): someone
-      // on the gearbox, dirty air off a car close ahead, a car alongside, worn or hot rears, a wet road,
-      // cold tyres. Alone on the road, on good tyres in the dry, a driver does not get a stop wrong.
-      if (br.z && sinceStart > 6) {
-        const vv = Math.max(10, v), wr = Math.max(car.wheels[0].wear, car.wheels[1].wear, car.wheels[2].wear, car.wheels[3].wear);
-        const cold = Math.max(0, Math.min(1, (F1.Car.toptOf ? F1.Car.toptOf(car, tr) - 25 - Math.min(car.wheels[0].temp, car.wheels[2].temp) : 0) / 30));
-        const c = {
-          push: b.behind && b.gapBehind / vv < 1 ? 0.9 * (1 - b.gapBehind / vv) : 0,
-          dirty: b.ahead && b.gapAhead / vv < 0.8 ? 0.7 * (1 - b.gapAhead / vv / 0.8) : 0,
-          side: b.alongside ? 0.8 : 0,
-          rear: Math.max(0, wr - 0.3) * 1.6 + (b.hotRear || 0) * 0.6,
-          wet: Math.min(1, car.wetness) * 1.6,
-          cold: cold * 0.8,
-        };
-        const cause = c.push + c.dirty + c.side + c.rear + c.wet + c.cold;
-        if (cause > 0.05 && b.rng() < st.err * P.errK * cause * (b.cautionT > 0 ? 0.5 : 1)) misjudge(race, car, b, br.z, c);
-      }
+      nextBraking(race, car, v, sinceStart, br, zk);
     }
     // refresh longitudinal distances to the cars we are tracking
     b.nds = b.nds || [];
