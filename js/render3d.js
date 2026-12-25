@@ -12554,8 +12554,9 @@ void main() {
     if (keepCars && keepCars.has(car)) { if (o.visible) { o.visible = false; const vp = o.userData.velParts; for (let i = 0; i < vp.length; i++) vp[i].visible = false; } return; }
     takeOut(o, car);
   }
-  // A model leaves the scene at once, but what only it used is freed after the next picture (freeGone): the model that takes
-  // its place, a car made anew, asks for the same shaders then, and freed before it they would all be built again.
+  // A model leaves the scene at once, but what only it used is freed after the next picture (freeGone). Its shaders stay
+  // longer (js/r3-programs.js): the model that takes its place, a car made anew, asks for the same ones, some of them only
+  // when a part is first drawn, a few pictures on.
   const goneCars = [];
   function takeOut(o, car) {
     scene.remove(o);
@@ -12563,7 +12564,11 @@ void main() {
     live.delete(car);
     goneCars.push(o);
   }
-  function freeGone() { while (goneCars.length) freeCar(goneCars.pop()); }
+  function freeGone() {
+    if (!goneCars.length) return;
+    F1.R3Programs.keep(renderer);
+    while (goneCars.length) freeCar(goneCars.pop());
+  }
   // On an imported circuit a car is drawn on the very plane its physics stands on (js/car.js meshPlane), carried from
   // the last step's place to the drawn one; in a replay, which has none, on the driving mesh under it
   function meshUnder(tr, c) {
@@ -13627,7 +13632,11 @@ void main() {
     // (what the draws built: the shadow maps' own programs among them)
     const tq = performance.now(), postP = F1.R3Post.Q.on ? F1.R3Post.precompile() : null;
     ylog('post', tq); ylog('sync part', tIn);
-    return Promise.all([drawn.then(allReady).catch(() => {}), postP]).then(() => { rt.dispose(); U.measure('shaders: all', t0, performance.now()); });
+    return Promise.all([drawn.then(allReady).catch(() => {}), postP]).then(() => {
+      rt.dispose();
+      if (!over()) F1.R3Programs.tidy(renderer);
+      U.measure('shaders: all', t0, performance.now());
+    });
   }
 
   // Live reflections (GFX.liveRefl: 1 on High, 2 on Ultra, 0 off). The cars otherwise reflect the
@@ -14460,7 +14469,7 @@ void main() {
       renderer.render(scene, camera);
       sun.color.setRGB(sr, sg, sb, THREE.LinearSRGBColorSpace);
     }
-    if (goneCars.length) freeGone();
+    freeGone();
     if (++probeN >= cpuK.probe) { probeN = 0; probeStep(o.focus); }
     if (G.__grab) G.__grab(renderer.domElement); // (debug: each finished frame, for frame-by-frame capture)
   }
