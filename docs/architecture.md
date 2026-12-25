@@ -102,6 +102,7 @@ it to `tools/load.js` if the Node tools need it too.
 | Is the code sound? | `node tools/codecheck.js` (names, load order, unused code, sizes, style) |
 | All quick checks together | `node tools/checkall.js` |
 | Do the same races still come out the same, to the last bit? | `node tools/racehash.js`, or with two folders to see where they part |
+| Was code only moved, not changed? | `node tools/movecheck.js` (against the last commit, or any other) |
 | Did the car's handling change? | `node tools/physsuite.js` |
 | Flashback, race thread | `node tools/fbtest.js`, `node tools/rewindtest.js` |
 | Damage, soft body, setup, weather | `node tools/dmgtest.js`, `softtest.js`, `setuptest.js`, `wxtest.js` |

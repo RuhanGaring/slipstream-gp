@@ -29,20 +29,12 @@
 // Known faults stand in tools/codecheck-baseline.json. That list may only get shorter: put the code right rather than
 // adding to it. A fault that is meant to be so goes into ALLOW below with its reason.
 //
-// No packages: the parser is the copy of acorn inside Node itself (a flag makes it reachable, so the script starts
-// itself again with it). Nothing in here is part of the game.
+// No packages: the parser comes with Node (tools/parser.js). Nothing in here is part of the game.
 'use strict';
 const fs = require('fs'), path = require('path'), cp = require('child_process');
-const style = require('./codestyle.js');
+const style = require('./codestyle.js'), parser = require('./parser.js');
 
-if (require.main === module && !process.execArgv.includes('--expose-internals')) {
-  const r = cp.spawnSync(process.execPath, ['--expose-internals', '--no-warnings', __filename, ...process.argv.slice(2)], { stdio: 'inherit' });
-  process.exit(r.status === null ? 2 : r.status);
-}
-let acorn;
-try { acorn = require('internal/deps/acorn/acorn/dist/acorn'); } catch (e) {
-  console.error('codecheck: this Node (' + process.version + ') does not hand out its parser (needs --expose-internals).'); process.exit(2);
-}
+if (require.main === module) parser.restart(__filename);
 
 const FILE_LINES = 1500, FN_LINES = 60, GROW = 1.1;
 const COUNTED = /^(wide|dense|debug) /;
@@ -82,9 +74,7 @@ const FN_MEMBERS = new Set(['prototype', 'call', 'apply', 'bind', 'name', 'lengt
 
 // ---------- one file: scopes, references, and every touch of F1.* ----------
 function readFile(rel, src) {
-  const opt = { ecmaVersion: 'latest', locations: true, allowHashBang: true, allowReturnOutsideFunction: true, sourceType: 'script' };
-  let ast;
-  try { ast = acorn.parse(src, opt); } catch (e) { ast = acorn.parse(src, { ...opt, sourceType: 'module', allowReturnOutsideFunction: false }); }
+  const ast = parser.parse(src);
   const f = { rel, src, ast, lines: src.split('\n').length - (src.endsWith('\n') ? 1 : 0), fns: [], refs: [], f1: [], top: null, emptyCatch: [], inner: [], text: false, sim: /F1simMods/.test(src) && /push\(simModule\)/.test(src), props: new Set() };
   const mk = (parent, fn) => ({ parent, fn, names: new Map() });
   const declare = (sc, name, kind, node, init) => {

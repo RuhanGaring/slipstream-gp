@@ -4,6 +4,7 @@ const path = require('path');
 const vm = require('vm');
 const CORE = ['util.js', 'tracks.js', 'car.js', 'damage.js', 'softbody.js', 'raceline.js', 'ai.js', 'race.js'];
 module.exports = function load(files = CORE) {
+  files = files.flatMap(f => (f === 'ai.js' ? module.exports.aiFiles(path.join(__dirname, '..')) : [f]));
   // generated circuits ride along with the track module everywhere
   // (GEN2=1: the live generator as well, js/trackgen2.js, for runs on freshly generated gen2-* circuits)
   if (files.includes('tracks.js') && !files.includes('trackgen.js')) files = files.flatMap(f => (f === 'tracks.js' ? [f, 'trackgen.js'].concat(process.env.GEN2 ? ['trackgen2.js'] : [], ['trackgen2-fixed.js']) : [f]));
@@ -34,4 +35,10 @@ module.exports = function load(files = CORE) {
   // driving-technique overrides for tuning runs (tools/drivetune.js), workers included
   if (process.env.AIP && globalThis.F1 && globalThis.F1.AI) Object.assign(globalThis.F1.AI.P, JSON.parse(process.env.AIP));
   return globalThis.F1;
+};
+
+// The drivers are several files, js/ai-*.js and js/ai.js last. The page names them and their order; nobody else has to.
+module.exports.aiFiles = root => {
+  const page = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  return [...page.matchAll(/src="js\/(ai(?:-\w+)?\.js)/g)].map(match => match[1]);
 };
