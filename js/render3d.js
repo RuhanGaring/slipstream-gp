@@ -3135,6 +3135,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     for (const g of bases) for (const w of GEO_OF.get(g)) w.dispose();
   }
   function dropBuilt(b) {
+    if (F1.R3Crew && F1.R3Crew.release) F1.R3Crew.release(b.root); // (or its pit crews keep all of it until the next circuit is built)
     if (b.wetMask) { if (b.wetMask.top) b.wetMask.top.dispose(); b.wetMask.tex.dispose(); if (b.wetMask.trk) b.wetMask.trk.dispose(); b.wetMask = null; }
     if (b.waterTex) { b.waterTex.tex.dispose(); b.waterTex = null; }
     if (b.tunMask) { b.tunMask.tex.dispose(); b.tunMask = null; }
@@ -3389,6 +3390,24 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     root.userData.farList = root.children.filter(o => o.userData.far && o.geometry);
     for (const o of root.userData.farList) if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
     return { tr, root, gantry, water: null, tvCams, grass: null, turf: null, wheel: null, imported: true };
+  }
+  // The tyre marks' material, one for every circuit. (Made out here, not in the circuit's own build: what a material does as its shader
+  // is made holds on to all that is around it, and the first circuit of a session stayed in memory, some 200 MB, until the page closed)
+  function tyreMarkMat() {
+    const m = std({ color: '#070708', roughness: 0.85, metalness: 0, envMapIntensity: 0.25, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    m.onBeforeCompile = sh => {
+      sh.vertexShader = 'attribute float acr; varying float vAcr;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vAcr = acr;');
+      // (vAcr runs -1 to 1 across the mark, but with multisampling a sample at the edge of a
+      // triangle can sit just outside it, where it extrapolates past 1: 1.3^6 made the alpha
+      // -3.8, and blending with a negative alpha multiplied the road beneath about five times,
+      // the white dots over the road ahead and, larger, the coloured flashes. Kept in 0..1)
+      sh.fragmentShader = 'varying float vAcr;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.a *= clamp(1.0 - pow(min(abs(vAcr), 1.0), 6.0), 0.0, 1.0);')
+        // (rubber laid on asphalt is duller than the asphalt: into a low sun the marks shone pale
+        // over the road, whose own glare is held down, uRoadGlare in js/r3-shaders.js)
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directSpecular *= 0.12; reflectedLight.indirectSpecular *= 0.35;');
+    };
+    m.customProgramCacheKey = () => 'tyreMarks2';
+    return m;
   }
   function* buildTrackG(tr, W2) {
     const own = tr.def.imported && F1.R3AC ? F1.R3AC.meshes(tr.id) : null;
@@ -4160,21 +4179,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(mk.c), 4, true)); // a byte a channel
       g.setAttribute('acr', new THREE.BufferAttribute(new Int8Array(mk.a), 1));
       g.setIndex(nv > 65535 ? new THREE.BufferAttribute(new Uint32Array(mk.ix), 1) : new THREE.BufferAttribute(new Uint16Array(mk.ix), 1)); g.computeBoundingSphere();
-      if (!M.tyreMarks) {
-        M.tyreMarks = std({ color: '#070708', roughness: 0.85, metalness: 0, envMapIntensity: 0.25, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-        M.tyreMarks.onBeforeCompile = sh => {
-          sh.vertexShader = 'attribute float acr; varying float vAcr;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vAcr = acr;');
-          // (vAcr runs -1 to 1 across the mark, but with multisampling a sample at the edge of a
-          // triangle can sit just outside it, where it extrapolates past 1: 1.3^6 made the alpha
-          // -3.8, and blending with a negative alpha multiplied the road beneath about five times,
-          // the white dots over the road ahead and, larger, the coloured flashes. Kept in 0..1)
-          sh.fragmentShader = 'varying float vAcr;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.a *= clamp(1.0 - pow(min(abs(vAcr), 1.0), 6.0), 0.0, 1.0);')
-            // (rubber laid on asphalt is duller than the asphalt: into a low sun the marks shone pale
-            // over the road, whose own glare is held down, uRoadGlare in js/r3-shaders.js)
-            .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directSpecular *= 0.12; reflectedLight.indirectSpecular *= 0.35;');
-        };
-        M.tyreMarks.customProgramCacheKey = () => 'tyreMarks2';
-      }
+      if (!M.tyreMarks) M.tyreMarks = tyreMarkMat();
       add(g, M.tyreMarks, { order: 1 });
     }
 

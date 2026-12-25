@@ -1357,5 +1357,5 @@
     return 0.05 * U.smooth((u - 0.1) / 0.08) * (1 - U.smooth((u - 0.94) / 0.03));
   }
 
-  F1.R3Crew = { build, update, lift, settle, wheels, ROLES, get state() { return S; } };
+  F1.R3Crew = { build, release: root => { if (S && S.root === root) S = null; }, update, lift, settle, wheels, ROLES, get state() { return S; } };
 })(typeof window !== 'undefined' ? window : globalThis);
