@@ -5681,9 +5681,10 @@ void main() {
     // city blocks (street circuit): js/r3-city.js, modelled after Monaco's; the drawn boxes below where its texture
     // arrays cannot be had (no KTX2, a page opened from disk)
     yield 'b3275';
-    if (W2.town && tr.__standRect && tr.__standRect.length) {
+    clearGantry(tr, W2);
+    if (W2.town && tr.__standRect) {
       const H0 = W2.decor.filter(it => { if (it.house0) Object.assign(it, it.house0); return it.type === 'building' && it.base == null; }); // (a second build starts from the plan again)
-      const R0 = offStands(H0, tr.__standRect, 'y', 'h'); for (const it of R0.gone) it.type = 'gone';
+      const R0 = offStands(H0, tr.__standRect.concat([gantryFoot(tr)]), 'y', 'h'); for (const it of R0.gone) it.type = 'gone';
       tr.__offStands = [R0.cut.length, R0.gone.length, H0.length];
     }
     const bigC = !!(W2.town && W2.town.big && F1.BigCity && F1.BigCity.usable()), city3 = !bigC && !!(W2.town && F1.R3City && F1.R3City.usable());
@@ -9743,7 +9744,7 @@ void main() {
   // Every house that reaches into a stand gives up that part of its ground (the largest rectangle left beside or behind the
   // stand, 0.6 m clear of it), and one with less than 8 by 6 m left goes. Drawn only: the plan and the circuit stay.
   // list: { x, z, a, w, d } (kz, kd: the names of z and d there), changed in place, what they were in house0;
-  // stands: tr.__standRect. Returns { keep, cut, gone }.
+  // stands: tr.__standRect, and the start gantry's foot. Returns { keep, cut, gone }.
   function offStands(list, stands, kz = 'z', kd = 'd') {
     const keep = [], cut = [], gone = [], CL = 0.6;
     for (const it of list) {
@@ -11521,6 +11522,24 @@ void main() {
     const pitSide = !tr.pit || tr.pit.side > 0 ? 1 : 0;
     if (side === pitSide) return 1.2;
     return (tr.s12 ? F1.R3Surround.backAt(tr, side, k) : WALL_AND_FENCE) + GANTRY.foot;
+  }
+
+  // The ground under that column's foot and the ladder behind it, as offStands takes it: the middle, the direction along the
+  // track, half the length along it, half the depth.
+  function gantryFoot(tr) {
+    const side = tr.pit && tr.pit.side > 0 ? 0 : 1, k = Math.floor(4 / tr.ds);
+    const off = (tr.barr[side][k] + gantryColumn(tr, side, k)) * (side ? 1 : -1);
+    const [x, z, h] = Tracks.pointAt(tr, 4, off);
+    return [x, z, Math.cos(h), Math.sin(h), 0.95, 1.2];
+  }
+
+  // No tree or palm whose crown would reach into that column.
+  function clearGantry(tr, W2) {
+    const [x, z] = gantryFoot(tr);
+    for (const it of W2.decor) {
+      const tree = it.type === 'tree' || it.type === 'palm';
+      if (tree && Math.hypot(it.x - x, it.y - z) < it.r + 1) it.type = 'gone';
+    }
   }
 
   // One part of the kit's gantry with its columns `half` metres from the middle: the beam stretched, the columns moved.
