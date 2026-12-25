@@ -624,6 +624,7 @@ body.compact :where(#screens) .g2 .gx-rows .opt .pips { left: 2.75rem; right: 2.
 #scr-themes .th-card.busy .th-pic::after { background: var(--go); transform: scaleX(var(--p, 0)); transform-origin: left; transition: transform .2s linear; }
 #scr-themes .ac.back { position: absolute; left: 0; bottom: -4.25rem; width: 9.5rem; height: 3rem; }
 #scr-themes .ac.back .tf { --cut: .75rem; }
+#scr-themes .foot { pointer-events: none; } /* (its empty part lies over the button) */
 #scr-themes .ac.back .tn { font-size: 1.125rem; }
 
 body.compact #scr-themes .menu-wrap { position: static; max-width: none; padding: calc(var(--top) + .5rem) var(--side) calc(var(--bar) + 1rem); }
