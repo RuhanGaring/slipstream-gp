@@ -47,9 +47,6 @@
     classic: { width: [14, 15], len: [4300, 5900], gMax: 0.11, gCorner: 0.08, gHair: 0.05, gGrid: 0.02, minR: 10, sep: 58, range: [8, 60], slope: 0.55, corners: [8, 22], looks: ['kestrel', 'varenna'] },
   };
   const STYLE_LIST = ['city', 'park', 'mountain', 'modern'];
-  // <layout> (written by tools/f1layout_prep.js from the real centrelines; do not edit by hand)
-  const LAYOUT = {"city":{"from":"Circuit de Monaco","cpk":[3.62,6.27],"square":[0,0.56],"hairpins":[1,3],"sweep":[0.22,0.59],"bendy":[0.18,0.44],"grid":[0,0.88],"aspect":[1.89,5.83]}};
-  // </layout>
   // <real> (written by tools/f1elev_fit.py from tools/data/f1_elevation.json; do not edit by hand)
   const REAL = {"city": {"from": ["Circuit de Monaco", "Baku City Circuit", "Circuito de Madring"], "range": [26.95, 47.04], "g100": [4.05, 14.69], "share4": [7.86, 62.45], "ratio": [1.48, 2.69], "climbs": [2, 5], "crestR": 444}, "park": {"from": ["Circuit de Barcelona-Catalunya", "Silverstone Circuit", "Hockenheimring", "Hungaroring", "Autodromo Nazionale Monza", "Autodromo Enzo e Dino Ferrari", "Aut\u00f3dromo Internacional do Algarve", "Circuit Zandvoort", "Circuit de Nevers Magny-Cours", "Aut\u00f3dromo do Estoril", "Aut\u00f3dromo Internacional Nelson Piquet", "Indianapolis Motor Speedway"], "range": [2.89, 42.9], "g100": [0.5, 11.88], "share4": [0.0, 33.82], "ratio": [1.17, 3.79], "climbs": [1, 7], "crestR": 972}, "mountain": {"from": ["Red Bull Ring", "Circuit de Spa-Francorchamps", "Suzuka International Racing Course", "Aut\u00f3dromo Jos\u00e9 Carlos Pace - Interlagos", "N\u00fcrburgring", "Autodromo Internazionale del Mugello", "Kyalami Grand Prix Circuit", "Watkins Glen International"], "range": [36.38, 117.49], "g100": [4.25, 20.3], "share4": [11.34, 62.57], "ratio": [1.03, 2.7], "climbs": [1, 7], "crestR": 529}, "modern": {"from": ["Bahrain International Circuit", "Shanghai International Circuit", "Circuit Paul Ricard", "Circuit of the Americas", "Yas Marina Circuit", "Sepang International Circuit", "Intercity Istanbul Park", "Losail International Circuit"], "range": [4.17, 45.47], "g100": [1.75, 11.56], "share4": [0.0, 49.8], "ratio": [1.33, 6.13], "climbs": [1, 7], "crestR": 798}};
   // </real>
@@ -1438,7 +1435,7 @@
     const pontoons = [];
     const fingers = [];
     const crossesP = (a, b) => pontoons.some(([c, d]) => segDist(a, b, c, d) < 25);
-    for (let k = 0, n = 6 + Math.floor(r() * 6), t = 0; pontoons.length < n && t < 60; t++) {
+    for (let n = 6 + Math.floor(r() * 6), t = 0; pontoons.length < n && t < 60; t++) {
       const onSide = r() < 0.5;
       let a, b;
       if (onSide) { const y = -T.D * L(0.12, 0.88), x = T.sx * y; a = [x + 1, y]; b = [x + L(60, 140), y + L(-10, 10)]; }

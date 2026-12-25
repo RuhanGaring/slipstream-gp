@@ -161,7 +161,7 @@
   function meet(p, d, q, e) { const c = d[0] * e[1] - d[1] * e[0]; if (Math.abs(c) < 0.02) return null; const t = ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / c; return [p[0] + d[0] * t, p[1] + d[1] * t]; }
   // The corner points of the lap, with what the organisers made of each junction.
   function layLap(g, r, best, want) {
-    const R = (a, b) => a + (b - a) * r(), bay = g.kind === 'bay', runs = best.runs, legs = [], w = g.nc + 1;
+    const R = (a, b) => a + (b - a) * r(), bay = g.kind === 'bay', runs = best.runs, legs = [];
     for (const q of runs) {
       const P = [g.node[q.nodes[0]]];   // (the run's own bends, where the avenue bends)
       for (let k = 1; k < q.nodes.length; k++) {
