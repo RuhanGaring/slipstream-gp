@@ -12,6 +12,7 @@ const { spawn } = require('child_process'), os = require('os'), path = require('
 const CHECKS = [
   ['code', 'names, load order, unused functions, sizes', 'codecheck.js', []],
   ['setup', 'each car setup field does what it does on a real car', 'setuptest.js', []],
+  ['camber', 'neither end of the front camber wins everywhere, and more of it costs tyre', 'cambertest.js', [], true],
   ['flashback', 'a race put back is the race it was', 'fbtest.js', [], false, [/snapshot under 2 ms/, 'a time, which says something on an idle computer only']],
   ['race', 'the same races come out the same twice', 'racehash.js', ['--twice'], true],
   ['physics', 'the car against real figures', 'physsuite.js', [], false, [/step cost/, 'a time, which says something on an idle computer only']],

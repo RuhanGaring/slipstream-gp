@@ -16,8 +16,8 @@
     F('rw', 'Rear wing aero', 'Aerodynamics', 0, 50, 1, 25, '', 0, 'The main trade of the setup: more angle plants the rear in fast corners and costs top speed. The straight-line mode opens the wing, so drag falls but the gap to a low-drag car stays.'),
     F('dOn', 'Differential on throttle', 'Transmission', 10, 100, 5, 50, '%', 0, 'How hard the rear wheels are locked together under power. Higher puts more traction down out of slow corners, but pushes the car wide and snaps it round if the rears let go.'),
     F('dOff', 'Differential off throttle', 'Transmission', 10, 100, 5, 30, '%', 0, 'Locking on a closed throttle. Higher steadies the rear into braking zones and stops the inside wheel locking. Lower lets the car rotate on entry.'),
-    F('camF', 'Front camber', 'Suspension geometry', -3.5, -2.5, 0.05, -2.7, '°', 2, 'More negative keeps the loaded front tyre flat in hard cornering, and costs braking grip and front tyre life.'),
-    F('camR', 'Rear camber', 'Suspension geometry', -2.2, -0.7, 0.05, -0.9, '°', 2, 'More negative holds the rear in fast corners. Less negative gives a bigger contact patch for traction and kinder rear tyres.'),
+    F('camF', 'Front camber', 'Suspension geometry', -3.5, -2.5, 0.05, -2.7, '°', 2, 'More negative grips better in long fast corners. Less negative brakes shorter, grips better in slow corners and is kinder to the inner edge of the tyre.'),
+    F('camR', 'Rear camber', 'Suspension geometry', -2.2, -0.7, 0.05, -0.9, '°', 2, 'More negative holds the rear in fast corners. Less negative pulls better out of slow corners and is kinder to the inner edge of the tyre.'),
     F('toeF', 'Front toe-out', 'Suspension geometry', 0, 0.5, 0.01, 0.05, '°', 2, 'Toe-out turns each front wheel out a touch: the inside wheel points into the corner before the lock does, the loaded outside wheel a little less. A fine tool for the feel of the first degrees of lock; every hundredth scrubs the tyres on the straights, adding heat, wear and drag.'),
     F('toeR', 'Rear toe-in', 'Suspension geometry', 0, 0.5, 0.01, 0.15, '°', 2, 'Toe-in steadies the rear under power and over bumps, and makes the car lazier to rotate. It scrubs too: more heat, wear and drag at the rear.'),
     F('sF', 'Front suspension', 'Suspension', 1, 41, 1, 21, '', 0, 'Spring and damper rate. Stiffer holds the floor at its working height and answers the wheel faster, and rides kerbs and bumps worse. Softer finds grip over rough surfaces.'),
@@ -80,6 +80,9 @@
     // (from the car's own, as everything here: a setup nobody touched is the car itself. As plain numbers they stayed
     // at the old car's 57 per cent, -3.2 and -2 from the physics overhaul of 2026-12-02 until 2026-12-24)
     out.camberF = sp.camberF + (s.camF - BASE.camF); out.camberR = sp.camberR + (s.camR - BASE.camR);
+    // what was moved, for the grip of a leaning tyre (js/car.js setupSideGrip); not there on an axle left as it is
+    if (s.camF !== BASE.camF) out.camSetF = s.camF - BASE.camF;
+    if (s.camR !== BASE.camR) out.camSetR = s.camR - BASE.camR;
     out.toeF = (s.toeF - BASE.toeF) * DEG; out.toeR = (s.toeR - BASE.toeR) * DEG;
     // (toe works only through the wheels' own angles, js/car.js: each front wheel is turned out by
     // toeF, so on turn-in the inside wheel already points into the corner and the outside one,
