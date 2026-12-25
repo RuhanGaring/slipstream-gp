@@ -42,7 +42,7 @@
     strict: { light: 2, band: 0.35, share: 0.62, room: 3.1, spare: 1, lap1: false, free: false },
   };
   const ASK = 1, RULE = 4; // s after the contact: when it is looked at, and when it is ruled on
-  const LATE = 1.5; // s more in a race with other players: so long may the word of another hit in those 4 s be on its way
+  const LATE = 1.5; // s more in a race with other players, for every contact: so long may the word of another hit in those 4 s be on its way
   const HURRY = 0.35, EASY = 0.8, WARY = 1.2; // s from seeing something to the brakes biting: nobody is faster; anybody manages; with time to spare
   const LEN = 5.6, WID = 2, MIRROR = 1.1; // a car's length and width; how far its mirrors are behind its front axle (m)
 
@@ -128,7 +128,7 @@
     if (a.inPit || b.inPit || a.finished || b.finished) return null;
     const w = of(race), t = race.time, when = at == null ? t : at;
     const old = w.cases.find(x => !x.done && (x.a === a && x.b === b || x.a === b && x.b === a));
-    const mark = () => { w.hits = w.hits.filter(h => t - h.t < 6); w.hits.push({ t: when, a, b, power }); };
+    const mark = () => { w.hits = w.hits.filter(h => t - h.t < 8); w.hits.push({ t: when, a, b, power }); }; // (doubt asks for those up to 2 s before a touch, 5.5 s after it)
     // (the same two again: one matter. What was only a touch before the hit does not decide who caused the hit)
     if (old && (old.power >= 2.5 || power < 2 * old.power)) { old.power = Math.max(old.power, power); mark(); return old; }
     if (old) w.cases.splice(w.cases.indexOf(old), 1);
@@ -266,11 +266,13 @@
   // ---------- the ruling ----------
   const names = (race, x) => [x.a, x.b].map(c => (race.net && race.net.label ? race.net.label(c) : c.driver.code)).join(' AND ');
   const say = (race, type, car, text, extra) => race.events.push(Object.assign({ t: race.time, type, car, text }, extra));
+  // (a contact in a race with other players: their machines may still tell of another hit)
+  const room = (race, x) => !!(race.net || x.told);
   // what it did to one of the two (0 or 1), from just before the contact to now, or to the moment a third car hits him: what
   // comes of that is a matter of its own. (By the record at the moment of that touch, however late it is told)
   function harm(race, x, k) {
     const c = k ? x.b : x.a, o = k ? x.a : x.b, was = k ? x.was.b : x.was.a; if (!was) return { places: 0, dmg: 0 };
-    const w = of(race), from = x.at == null ? x.t : x.at; let end = x.told ? from + RULE : Infinity, j = 0; // (from: when they touched, js/netsim.js may tell it later)
+    const w = of(race), from = x.at == null ? x.t : x.at; let end = room(race, x) ? from + RULE : Infinity, j = 0; // (from: when they touched, js/netsim.js may tell it later)
     for (const h of w.hits) if (h.t > from && h.power >= 2.5 && (h.a === c && h.b !== o || h.b === c && h.a !== o)) end = Math.min(end, h.t);
     while (j < N - 1 && j < w.k - 1 && w.t[(w.k - 1 - j) % N] > end) j++;
     const q = end < Infinity ? row(w, race.cars.indexOf(c), j) : null, by = t => !!t && t <= end;
@@ -281,10 +283,10 @@
     const mark = (f, k, is) => { if (is && !f[k]) f[k] = race.time; }; // (when it was first so)
     [x.a, x.b].forEach((c, k) => { mark(x.spun, k, Math.cos(c.h) * tr.tx[c.loc.i] + Math.sin(c.h) * tr.ty[c.loc.i] < 0.2); mark(x.off, k, c.wheels.every(w => w.outside)); mark(x.out, k, c.retired || c.incident); });
     const worth = () => x.power >= p.light || [0, 1].some(k => { const h = harm(race, x, k); return h.spun || h.out || h.dmg > 0.05 || h.places >= 2; });
-    if (age >= ASK && x.askedAt === Infinity && !unsure(x) && worth()) { x.askedAt = race.time; say(race, 'steward', x.a, 'UNDER INVESTIGATION', { other: x.b, names: names(race, x) }); }
-    // (what another player's machine tells comes late: a hit by a third car within the 4 s must be known by then. What came
-    // of it is counted up to the 4 s all the same, see harm)
-    if (age >= RULE && (!x.told || race.time >= x.at + RULE + LATE)) rule(race, x, p);
+    if (age >= ASK && x.askedAt === Infinity && !unsure(x) && worth()) { x.askedAt = race.time; say(race, 'steward', x.a, 'UNDER INVESTIGATION', { other: x.b, names: names(race, x) }); if (race.net && race.net.ruling) race.net.ruling(x, true); }
+    // (what another player's machine tells comes late: a hit by a third car within the 4 s must be known by then, also when
+    // both cars of this contact run on the host's machine. What came of it is counted up to the 4 s all the same, see harm)
+    if (age >= RULE && (!room(race, x) || race.time >= x.at + RULE + LATE)) rule(race, x, p);
   }
   // what it costs: [seconds, why]
   function price(x, h, p, again) {
@@ -297,7 +299,7 @@
   function rule(race, x, p) {
     x.done = true; x.doneAt = race.time;
     if (x.askedAt === Infinity) return; // (a light touch: nobody heard of it)
-    const w = of(race); if (x.told && x.fault) doubt(w, x);
+    const w = of(race); if (room(race, x) && x.fault) doubt(w, x);
     const H = [harm(race, x, 0), harm(race, x, 1)], h = H[x.fault === x.a ? 1 : 0];
     let sec = 0;
     if (x.fault && !unsure(x)) {
@@ -330,9 +332,9 @@
     x.told.set(own, Math.max(power, x.told.get(own) || 0)); x.far = x.far || 0.4; x.power = Math.min(...x.told.values());
   }
   // And nobody is punished unless both owners' pictures of it, and the host's, blame the same one. seen: the car at fault as
-  // this owner's machine has it (view), null for nobody, or when that machine cannot tell
+  // this owner's machine has it (view), null for nobody, or when that machine cannot tell; none where both cars run on the host's
   function doubt(w, x) {
-    let why = [...x.seen.values()].some(c => c !== x.fault) ? 'the two machines did not see it the same way' : '';
+    let why = x.seen && [...x.seen.values()].some(c => c !== x.fault) ? 'the two machines did not see it the same way' : '';
     // (the word of a third car's hit may have come after the matter was opened)
     if (pushed(w, x.a, x.b, x.at) || pushed(w, x.b, x.a, x.at)) why = 'one of them had just been hit by a third car';
     if (why) { x.fault = null; x.why = why; }

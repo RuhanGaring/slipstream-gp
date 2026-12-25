@@ -91,10 +91,10 @@ machine's word. Better a penalty too few than one that is unjust:
   2 s before (a menu, a hidden page, time to make up), the other car was drawn more than 1 m off its place, or its owner
   had been silent in the second before. A car on its way back to its place is not hit at all.
 - Whoever a third car had hit in the 2 s before is not to blame, also when the word of that comes late: the ruling waits
-  5.5 s from the touch. What happens to the two after a third car hits them is not counted either.
+  5.5 s from the touch, also when both cars run on the host's machine and only the third is a guest's. What happens to the two after a third car hits them is not counted either.
 - A player who leaves before both have told of the hit is not punished. After that the penalty stays with the car.
 - After the ruling neither side can bring the same hit up again. An account for a car that is not the sender's is refused.
-- The ruling goes to everybody (`rul`), the seconds with the host's other penalties (`pen`).
+- The ruling goes to everybody (`rul`), and before it that the hit is under investigation (`rul` with -2), the seconds with the host's other penalties (`pen`).
 
 What it cannot do: a changed game that never tells of its hits, or blames nobody, is never punished. That is a matter for
 reports. With a high ping more hits go without a penalty, because the two pictures differ more. Tests: `node
