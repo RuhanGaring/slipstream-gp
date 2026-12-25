@@ -655,3 +655,5 @@ body.compact #scr-themes .ac.back { display: none; }
   body.compact #scr-themes .th-row { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   body.compact #scr-themes .th-n { height: 2.75rem; }
 }
+/* (a trophy won stands under it all: the lines above it move together, so that it stays over the tiles) */
+@media (max-height: 863px) { body:not(.compact) :where(#screens) .fin .say:has(.won) .say-l li { padding: .15rem 0; } body:not(.compact) :where(#screens) .fin .say:has(.won) .pod3 li { height: 1.875rem; } }
