@@ -357,7 +357,7 @@
     for (let i = 0; i <= nu; i++) { const kk = RANK[F.colR[i]]; yield 'big city signs';
       for (let j = 0; j < nv; j++) for (const sd of [-1, 1]) for (let v = F.vs[j] + RANK[F.rowR[j]].hw + 24, k = 0; v < F.vs[j + 1] - RANK[F.rowR[j + 1]].hw - 20; v += 26 + r() * 14, k++) {
         const u = F.us[i] + sd * (kk.hw + 5.4), [x, z] = F.to(u, v); if (dist(x, z) > 130 || !free(x, z, 3.4) || big.built(x, z, 3)) continue; const al = dirOf(u, v, 0, 4), t = r();
-        if (dry && kk.med && t < 0.22) put('bc_pylon', x, z, K.heading(al[0], al[1]), Math.floor(r() * 3)); else if (t < 0.34) { const to = dirOf(u, v, -sd, 0); put('bc_busstop', x - to[0] * -2.6, z - to[1] * -2.6, headZ(to[0], to[1])); } else if (t < 0.8) put('bc_planter', x, z, K.heading(al[0], al[1]), dry ? 1 : Math.floor(r() * 3));
+        if (dry && kk.med && t < 0.22) put('bc_pylon', x, z, K.heading(al[0], al[1]), Math.floor(r() * 3)); else if (t < 0.34) { const to = dirOf(u, v, -sd, 0), bx = x + to[0] * 2.6, bz = z + to[1] * 2.6; if (free(bx, bz, 2.4) && free(bx + to[1] * 2.2, bz - to[0] * 2.2, 0.8) && free(bx - to[1] * 2.2, bz + to[0] * 2.2, 0.8)) put('bc_busstop', bx, bz, headZ(to[0], to[1])); } /* (room for it where it stands, 2.6 m nearer the kerb: one of Tanjara Bay's stood half inside the circuit's wall) */ else if (t < 0.8) put('bc_planter', x, z, K.heading(al[0], al[1]), dry ? 1 : Math.floor(r() * 3));
       } }
     for (const n of Object.keys(L)) { yield 'big city pieces'; if (L[n].length) K.instances(root, n, L[n], /gantry|footbridge|pylon/.test(n) ? wide : /lamp|signal/.test(n) ? posts : low); }
     C.pieces = Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v.length]));
@@ -707,6 +707,13 @@ void main(){ vec4 e = modelViewMatrix * vec4(position, 1.0); float d = length(e.
     if (rip) {
       sh.uniforms.uRip = { value: rip }; sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + RIPPLES).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize((viewMatrix * vec4(normalize(vec3(-hbS.x, 1.0, -hbS.y)), 0.0)).xyz);');
     }
+    // (Low and below read the sky's light itself here, and its lower half is the ground's: far out, where one sees along the water, a
+    // wave leaning a little away sent the mirrored ray under the skyline, and wide patches of the sea were the land's pale olive. Water
+    // never mirrors what lies below it, so the ray is read from nine degrees up, softly, as so many small waves blur it. And by day that
+    // light is weaker than the sky as drawn, which the higher presets mirror: measured on Cap Sirenne from the quay to the skyline, the
+    // sea gave back between a third and a quarter of theirs, and lay dark into the distance. By night the two are alike)
+    const RD = 'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );';
+    if (sh.fragmentShader.includes('material.roughness > 0.62) radiance') && sh.fragmentShader.includes(RD)) sh.fragmentShader = sh.fragmentShader.replace(RD, 'radiance += getIBLRadiance( geometryViewDir, hbN, max(material.roughness, 0.2) ) * mix(1.0, 3.3, smoothstep(0.03, 0.45, uSelfK));').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  vec3 hbN = normal; { vec3 hbU = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, hbI = normalize(vViewPosition), hbM = reflect(-hbI, normal); float hbY = dot(hbM, hbU); if (dot(hbI, hbU) > 0.0) hbN = normalize(hbI + hbM + hbU * (0.16 + 0.84 * max(hbY, 0.0) - hbY)); }');
     sh.fragmentShader = `#define SH_PANO ${pano ? 1 : 0}
 #define SH_RIP ${rip ? 1 : 0}
 #define SKY_U ${pano ? '((atan(h.y, h.x) - uShS) * 0.1591549 + 0.125)' : '0.5'}

@@ -474,7 +474,14 @@
         const head = q => { const A = P[Math.max(0, q - 1)], B = P[Math.min(L - 1, q + 1)]; return Math.atan2(B[1] - A[1], B[0] - A[0]); };
         // (a generator's own stands: measured once more as they will stand, and none at all rather than one on the road)
         if (own && P.some(([x, y], q) => boxGap(tr, x, y, SEG + 0.6, 12.5, head(q)) < 0.5)) continue;
+        // (every stand: measured as it is drawn, with a stair tower 4.25 m wide past each end. The segments were cleared before the line was
+        // eased, and without the towers: one of Lucerne's stood 6 m over the wall on the lap behind it. A piece over the wall at an end is left
+        // off, and a stand with one in its middle, or with fewer than three left, is not built)
+        const over = (q, e) => { const h = head(q); return boxGap(tr, P[q][0] + Math.cos(h) * e * 2.125, P[q][1] + Math.sin(h) * e * 2.125, SEG + Math.abs(e) * 4.25, 12.5, h) < -0.15; };
+        let q0 = 0, q1 = L - 1; while (q1 - q0 > 1 && over(q0, -1)) q0++; while (q1 - q0 > 1 && over(q1, 1)) q1--;
+        if (q1 - q0 < 2 || P.some((_, q) => q > q0 && q < q1 && over(q, 0))) continue;
         P.forEach(([x, y], q) => {
+          if (q < q0 || q > q1) return;
           const h = head(q);
           addDecor(W, { type: 'stand', x, y, h, w: SEG, d: 12, side: st.side, seed: seed + q, r: 10, run, seq: q, n: r.length, main: si === 0, kind: st.kind || null, rows: st.rows || 0 });
           W.solid.push({ x, y, r: 13 });
