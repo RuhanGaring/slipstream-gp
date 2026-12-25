@@ -1247,8 +1247,10 @@
   function setQuality(o) {
     const need = o.scale !== Q.scale || o.msaa !== Q.msaa || (o.taa != null && !!o.taa !== !!Q.taa);
     if (o.fxaa != null) o.fxaa = !!o.fxaa;
+    const passes = fxaaOn != null && o.fxaa != null && o.fxaa !== Q.fxaa;
     Object.assign(Q, o);
     if (need) dirty = true;
+    if (passes) precompile();
   }
 
   const prevVP = new THREE.Matrix4(), curVP = new THREE.Matrix4(), _pvp = new THREE.Matrix4(), SUN = new THREE.Vector3();
@@ -1473,7 +1475,7 @@
     u.uNz.value.set(Q.camNoiseShot * cam.iso / Math.min(CAM_OPEN, Math.max(1, view.exposure / NOON_EXP)), Q.camNoiseRead, Q.camNoiseWhite, cam.bayer); u.uFrameN.value = frame;
     // 7. FXAA on the finished picture (the composite then draws into an 8-bit target, without grain)
     const cw = R.domElement.width, ch = R.domElement.height;
-    if (Q.fxaa && !fxaaMat.userData.broken) {
+    if ((fxaaOn == null ? Q.fxaa : fxaaOn) && !fxaaMat.userData.broken) {
       if (!RT.ldr || RT.ldr.width !== cw || RT.ldr.height !== ch) { if (RT.ldr) RT.ldr.dispose(); RT.ldr = target(cw, ch, { type: THREE.UnsignedByteType }); }
       const grain = u.uGrain.value; u.uGrain.value = 0;
       pass(compMat, RT.ldr);
@@ -1484,17 +1486,31 @@
     } else pass(compMat, null);
   }
 
-  // compile the passes' shaders in the background before the first frame (see R3.precompile)
-  function precompile() {
-    if (!R || !R.compileAsync) return Promise.resolve();
-    const sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), g = new THREE.PlaneGeometry(2, 2);
-    for (const m of ALL) { const q = new THREE.Mesh(g, m); q.frustumCulled = false; sc.add(q); }
-    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), prev = R.getRenderTarget();
-    R.setRenderTarget(rt);
-    let p;
-    try { p = R.compileAsync(sc, cam); } catch (e) { p = Promise.resolve(); }
+  // Hands these passes to the browser to build, for the target they will draw into (null: the screen, whose colours are
+  // written another way, so it is another program), and returns their programs.
+  function compileFor(mats, target) {
+    const sc = new THREE.Scene(), g = new THREE.PlaneGeometry(2, 2), prev = R.getRenderTarget();
+    for (const m of mats) sc.add(new THREE.Mesh(g, m));
+    R.setRenderTarget(target);
+    try { R.compile(sc, quadCam); } catch (e) { /* built when first drawn */ }
     R.setRenderTarget(prev);
-    return p.catch(() => {}).then(() => { rt.dispose(); g.dispose(); });
+    g.dispose();
+    return mats.map(m => R.properties.get(m).currentProgram).filter(Boolean);
+  }
+  // Whether the picture is drawn with FXAA (null: the passes were not built ahead yet). A change in the settings waits here
+  // until its passes are built: the composite is another program then, on Direct3D the longest build of the whole game.
+  let fxaaOn = null;
+  // Compile the passes' shaders in the background before the first frame (see R3.precompile). The last one writes to the
+  // screen. Until 2026-12-26 it was built for a target like the others: a program nothing ever drew with, so the browser
+  // did not keep it and every start waited for it anew, and the one needed was built on the first frame.
+  async function precompile() {
+    if (!R || !R.compileAsync) return;
+    const fxaa = Q.fxaa && !fxaaMat.userData.broken, last = fxaa ? fxaaMat : compMat;
+    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+    const programs = compileFor(ALL.filter(m => m !== last && m !== fxaaMat), rt).concat(compileFor([last], null));
+    rt.dispose();
+    while (programs.some(p => !p.isReady())) await F1.U.wait(10);
+    if (fxaa === Q.fxaa) fxaaOn = fxaa;
   }
   // which passes this GPU could not compile (switched off), for the graphics report
   function status() { const b = ALL.filter(m => m.userData.broken).length; return { on: Q.on, ssao: Q.ssao && !ssaoMat.userData.broken, taa: Q.taa && !taaMat.userData.broken, fxaa: Q.fxaa && !fxaaMat.userData.broken, wet: WET.k, lensRain: +compMat.uniforms.uRain.value.toFixed(2), brokenPasses: b }; }
