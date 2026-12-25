@@ -3284,7 +3284,9 @@ void main() {
   }
   // A circuit stands as it was built for Low or for the presets above. Raced twice in a row with the graphics changed between, it was
   // taken as it stood until 2026-12-24: High without its crowds, rock and trees after a race on Low, Low with all of them after High
-  const trackStale = tr => { const b = state.cache.get(tr.id); return !!(b && b.tr === tr && b.lite !== !!GFX.lite); };
+  // (and an imported one for its own scenery or for the game's)
+  const madeFor = tr => (GFX.lite ? 'light' : 'full') + (tr.def.imported && F1.R3AC && F1.R3AC.wants(tr.id) ? ', original scenery' : '');
+  const trackStale = tr => { const b = state.cache.get(tr.id); return !!(b && b.tr === tr && b.madeFor !== madeFor(tr)); };
   function* setTrackG(tr, W2) {
     materials();
     T.photo('mtn', 1, false); // (the ranges' landform, read by the forests' mask (forestG): fetched early, so it is in by then)
@@ -3294,9 +3296,9 @@ void main() {
     let built = state.cache.get(tr.id);
     if (built && built.tr !== tr) { if (state.root === built.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
     // (built for the lite presets, lighter and without its crowds, or for the others: built again when the graphics have
-    // crossed that line since, not taken as it is)
-    if (built && built.lite !== !!GFX.lite) { if (state.root === built.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
-    if (!built) { const lite = !!GFX.lite; built = yield* buildTrackG(tr, W2); built.lite = lite; }
+    // crossed that line since, not taken as it is; and so when the scenery chosen for an imported one has changed)
+    if (built && built.madeFor !== madeFor(tr)) { if (state.root === built.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
+    if (!built) { const made = madeFor(tr); built = yield* buildTrackG(tr, W2); built.madeFor = made; }
     if (state.tr === tr) return; // (built whole meanwhile)
     leaveCircuit(); // (again: frames of the old circuit may have been drawn while this one was built)
     if (state.root) scene.remove(state.root);

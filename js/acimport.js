@@ -306,7 +306,7 @@
           delete F1.RealData[d.id]; F1.Race.forgetTrack(d.id); // (read afresh for the race: building it has levelled this copy)
           const S = await survey(d.id); await savedLines(d.id, S); const trial = await prove(d.id, S, def, say);
           if (left) { const x = new Error('Stopped.'); x.code = 'stopped'; throw x; }
-          const e = { v: VER, dir: d.dir, def, lite: liteOf(tr), at: Date.now(), bytes: d.bytes, tris: Math.round(d.tris), hasScenery: d.scenery, own: old ? !!old.own : false, info: d.info, trial };
+          const e = { v: VER, dir: d.dir, def, lite: liteOf(tr), at: Date.now(), bytes: d.bytes, tris: Math.round(d.tris), hasScenery: d.scenery, look: old && old.look, info: d.info, trial };
           const k = list.findIndex(q => q.def.id === d.id); if (k >= 0) list.splice(k, 1);
           list.push(e);
           if (!save()) { list.pop(); if (old) list.splice(k, 0, old); throw new Error('The browser would not save the track’s entry. Its storage may be full.'); }
@@ -324,17 +324,29 @@
     };
   }
 
-  // drawn with its own scenery? Not on the lightest presets, which are made for weak computers: there it
-  // gets the game's own trees, stands and barriers, as the other circuits have
+  // Can this computer draw the track with its own scenery at all?
   let s3tc = null;
-  function scenery(id) {
-    const e = entry(id); if (!e || !e.hasScenery || e.own) return false;
-    const g = F1.Game && F1.Game.settings && F1.Game.settings.gfx;
-    if (g && g.lite) return false;
+  function canOriginal(id) {
+    const e = entry(id);
+    if (!e || !e.hasScenery) return false;
     if (s3tc == null) { try { const c = document.createElement('canvas').getContext('webgl2'); s3tc = !!(c && c.getExtension('WEBGL_compressed_texture_s3tc') && c.getExtension('WEBGL_compressed_texture_s3tc_srgb')); const x = c && c.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); } catch (x) { s3tc = false; } }
     return s3tc;
   }
-  function setOwn(id, own) { const e = entry(id); if (!e || e.own === !!own) return; e.own = !!own; save(); if (F1.R3 && F1.R3.uncache) F1.R3.uncache(id); if (own && F1.R3AC) F1.R3AC.drop(id); }
+  // The scenery a track is raced in: 'original', its own, or 'slipstream', the game's trees, stands and barriers. The player's
+  // choice (e.look) counts on every preset. Without one it is the track's own, but the game's on the light presets, which are
+  // made for weak computers.
+  function look(id) {
+    if (!canOriginal(id)) return 'slipstream';
+    const chosen = entry(id).look, g = F1.Game && F1.Game.settings && F1.Game.settings.gfx;
+    return chosen || (g && g.lite ? 'slipstream' : 'original');
+  }
+  // (the built circuit is not touched here: js/render3d.js trackStale has it built again for the next race)
+  function setLook(id, name) {
+    const e = entry(id);
+    if (!e || e.look === name) return;
+    e.look = name;
+    save();
+  }
   // what the checks found, for the player to read
   function checked(e) {
     const c = e.info && e.info.check, t = e.trial, fixed = [], n = (k, one, many) => { if (k) fixed.push(k === 1 ? 'one ' + one : k + ' ' + many); }, out = [];
@@ -349,7 +361,12 @@
   }
   function rename(id, name) { const e = entry(id), n = String(name).replace(/[<>&"]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40); if (!e || !n) return; e.def.name = n; save(); if (F1.Race.renameTrack) F1.Race.renameTrack(id, n); }
 
-  for (const e of list) enlist(e);
+  // (until 2026-12-26 only the game's scenery was kept as a choice, as own)
+  for (const e of list) {
+    if (e.own) e.look = 'slipstream';
+    delete e.own;
+    enlist(e);
+  }
   // A fingerprint of the track as it is raced: its files as they are stored (the survey with its centre line, widths, pit lane
   // and grid, the driving meshes, the white lines), how it is driven after the checks, and the importer's own version. Two
   // players may race on it together when theirs are the same (js/net.js). Its scenery is not in it: that changes nothing.
@@ -363,5 +380,5 @@
     }
     return F1.Net.Check.sha(parts);
   }
-  F1.ACImport = { print, list: () => list.slice(), entry, open, load, remove, readScenery, scenery, setOwn, rename, checked, blocked };
+  F1.ACImport = { print, list: () => list.slice(), entry, open, load, remove, readScenery, canOriginal, look, setLook, rename, checked, blocked };
 })(typeof window !== 'undefined' ? window : globalThis);
