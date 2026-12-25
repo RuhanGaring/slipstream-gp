@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Slipstream Grand Prix</title>
-<link href="assets/fonts/fonts.css?v=202612251303" rel="stylesheet">
-<link rel="stylesheet" href="css/import.css?v=202612251303">
-<link rel="stylesheet" data-look="own" href="css/style.css?v=202612251303">
-<link rel="stylesheet" data-look="own" href="css/viewer.css?v=202612251303">
-<link rel="stylesheet" data-look="own" href="css/mobile.css?v=202612251303">
+<link href="assets/fonts/fonts.css?v=202612251331" rel="stylesheet">
+<link rel="stylesheet" href="css/import.css?v=202612251331">
+<link rel="stylesheet" data-look="own" href="css/style.css?v=202612251331">
+<link rel="stylesheet" data-look="own" href="css/viewer.css?v=202612251331">
+<link rel="stylesheet" data-look="own" href="css/mobile.css?v=202612251331">
 <!-- the look of the interface: a skin takes the place of the three sheets above -->
-<script src="js/skins.js?v=202612251303"></script>
+<script src="js/skins.js?v=202612251331"></script>
 <!-- the boot screen: drawn on the first paint, before any of the (large) scripts below load -->
 <style>
 /* Streak's look, the default theme's, complete in here: it waits for no stylesheet. Another theme (html[data-ui], set by
@@ -127,128 +127,128 @@ html:is(:not([data-ui]), [data-ui=streak]) #boot .bb u { width: 9%; background: 
 <div id="screens"></div>
 <div id="fade"></div>
 
-<script src="js/util.js?v=202612251303"></script>
-<script src="js/perf.js?v=202612251303"></script>
-<script src="js/offline.js?v=202612251303"></script>
-<script src="js/tracks.js?v=202612251303"></script>
-<script src="js/trackgen.js?v=202612251303"></script>
-<script src="js/trackgen2.js?v=202612251303"></script>
-<script src="js/acmesh.js?v=202612251303"></script>
-<script src="js/accheck.js?v=202612251303"></script>
-<script src="js/realtracks.js?v=202612251303"></script>
-<script src="js/circuitkit.js?v=202612251303"></script>
-<script src="js/surround.js?v=202612251303"></script>
-<script src="js/trackgen3.js?v=202612251303"></script>
-<script src="js/trackcity.js?v=202612251303"></script>
-<script src="js/trackharbour.js?v=202612251303"></script>
-<script src="js/trackopen.js?v=202612251303"></script>
-<script src="js/default-routes.js?v=202612251303"></script>
-<script src="js/defaults.js?v=202612251303"></script>
+<script src="js/util.js?v=202612251331"></script>
+<script src="js/perf.js?v=202612251331"></script>
+<script src="js/offline.js?v=202612251331"></script>
+<script src="js/tracks.js?v=202612251331"></script>
+<script src="js/trackgen.js?v=202612251331"></script>
+<script src="js/trackgen2.js?v=202612251331"></script>
+<script src="js/acmesh.js?v=202612251331"></script>
+<script src="js/accheck.js?v=202612251331"></script>
+<script src="js/realtracks.js?v=202612251331"></script>
+<script src="js/circuitkit.js?v=202612251331"></script>
+<script src="js/surround.js?v=202612251331"></script>
+<script src="js/trackgen3.js?v=202612251331"></script>
+<script src="js/trackcity.js?v=202612251331"></script>
+<script src="js/trackharbour.js?v=202612251331"></script>
+<script src="js/trackopen.js?v=202612251331"></script>
+<script src="js/default-routes.js?v=202612251331"></script>
+<script src="js/defaults.js?v=202612251331"></script>
 <script>
   // a championship or career begun on the circuits before these ends on them: their code and data come with the page
   // then, and only then (Tracks.OLD, js/defaults.js; before the two files below, which add to the same tables)
   try { if (F1.Tracks.oldWanted()) F1.Tracks.OLD.slice(0, 6).forEach(function (f) { document.write('<script src="' + f + document.querySelector('script[src^="js/defaults.js"]').getAttribute('src').slice(14) + '"><\/script>'); }); } catch (e) { console.warn('old circuits', e); }
 </script>
-<script src="js/default-maps.js?v=202612251303"></script>
-<script src="js/default-lines.js?v=202612251303"></script>
-<script src="js/car.js?v=202612251303"></script>
-<script src="js/damage.js?v=202612251303"></script>
-<script src="js/softbody.js?v=202612251303"></script>
-<script src="js/softworker.js?v=202612251303"></script>
-<script src="js/ggv.js?v=202612251303"></script>
-<script src="js/raceline.js?v=202612251303"></script>
-<script src="js/aimem.js?v=202612251303"></script>
-<script src="js/gripmodel.js?v=202612251303"></script>
-<script src="js/gripmodel-data.js?v=202612251303"></script>
-<script src="js/data.js?v=202612251303"></script>
-<script src="js/setup.js?v=202612251303"></script>
-<script src="js/ai.js?v=202612251303"></script>
-<script src="js/stewards.js?v=202612251303"></script>
-<script src="js/race.js?v=202612251303"></script>
-<script src="js/flashback.js?v=202612251303"></script>
-<script src="js/thinkpool.js?v=202612251303"></script>
-<script src="js/learncore.js?v=202612251303"></script>
-<script src="js/bonn.js?v=202612251303"></script>
-<script src="js/learnjob.js?v=202612251303"></script>
-<script src="js/accore.js?v=202612251303"></script>
-<script src="js/acedge.js?v=202612251303"></script>
-<script src="js/acimport.js?v=202612251303"></script>
-<script src="js/trainlab.js?v=202612251303"></script>
-<script src="js/loadmap.js?v=202612251303"></script>
-<script src="js/menubg.js?v=202612251303"></script>
-<script src="js/gen2pool.js?v=202612251303"></script>
-<script src="js/genmenu.js?v=202612251303"></script>
-<script src="js/simworker.js?v=202612251303"></script>
-<script src="js/sprites.js?v=202612251303"></script>
-<script src="js/render.js?v=202612251303"></script>
+<script src="js/default-maps.js?v=202612251331"></script>
+<script src="js/default-lines.js?v=202612251331"></script>
+<script src="js/car.js?v=202612251331"></script>
+<script src="js/damage.js?v=202612251331"></script>
+<script src="js/softbody.js?v=202612251331"></script>
+<script src="js/softworker.js?v=202612251331"></script>
+<script src="js/ggv.js?v=202612251331"></script>
+<script src="js/raceline.js?v=202612251331"></script>
+<script src="js/aimem.js?v=202612251331"></script>
+<script src="js/gripmodel.js?v=202612251331"></script>
+<script src="js/gripmodel-data.js?v=202612251331"></script>
+<script src="js/data.js?v=202612251331"></script>
+<script src="js/setup.js?v=202612251331"></script>
+<script src="js/ai.js?v=202612251331"></script>
+<script src="js/stewards.js?v=202612251331"></script>
+<script src="js/race.js?v=202612251331"></script>
+<script src="js/flashback.js?v=202612251331"></script>
+<script src="js/thinkpool.js?v=202612251331"></script>
+<script src="js/learncore.js?v=202612251331"></script>
+<script src="js/bonn.js?v=202612251331"></script>
+<script src="js/learnjob.js?v=202612251331"></script>
+<script src="js/accore.js?v=202612251331"></script>
+<script src="js/acedge.js?v=202612251331"></script>
+<script src="js/acimport.js?v=202612251331"></script>
+<script src="js/trainlab.js?v=202612251331"></script>
+<script src="js/loadmap.js?v=202612251331"></script>
+<script src="js/menubg.js?v=202612251331"></script>
+<script src="js/gen2pool.js?v=202612251331"></script>
+<script src="js/genmenu.js?v=202612251331"></script>
+<script src="js/simworker.js?v=202612251331"></script>
+<script src="js/sprites.js?v=202612251331"></script>
+<script src="js/render.js?v=202612251331"></script>
 <script>__boot(0.05, 'Loading the 3D engine')</script>
-<script src="js/vendor/three.min.js?v=202612251303"></script>
-<script src="js/bc7.js?v=202612251303"></script>
-<script src="js/carmodels.js?v=202612251303"></script>
+<script src="js/vendor/three.min.js?v=202612251331"></script>
+<script src="js/bc7.js?v=202612251331"></script>
+<script src="js/carmodels.js?v=202612251331"></script>
 <script>__boot(0.1, 'Loading textures')</script>
-<script src="js/assets/ktx_index.js?v=202612251303"></script>
-<script src="js/assets/core.js?v=202612251303"></script>
+<script src="js/assets/ktx_index.js?v=202612251331"></script>
+<script src="js/assets/core.js?v=202612251331"></script>
 <script>__boot(0.25, 'Loading the venues')</script>
-<script src="js/assets/terrain.js?v=202612251303"></script>
-<script src="js/assets/mtn.js?v=202612251303"></script>
-<script src="js/assets/rubber.js?v=202612251303"></script>
-<script src="js/assets/marks.js?v=202612251303"></script>
-<script src="js/assets/scenery.js?v=202612251303"></script>
-<script src="js/assets/venue.js?v=202612251303"></script>
-<script src="js/assets/city.js?v=202612251303"></script>
+<script src="js/assets/terrain.js?v=202612251331"></script>
+<script src="js/assets/mtn.js?v=202612251331"></script>
+<script src="js/assets/rubber.js?v=202612251331"></script>
+<script src="js/assets/marks.js?v=202612251331"></script>
+<script src="js/assets/scenery.js?v=202612251331"></script>
+<script src="js/assets/venue.js?v=202612251331"></script>
+<script src="js/assets/city.js?v=202612251331"></script>
 <script>__boot(0.6, 'Loading trees')</script>
-<script src="js/assets/trees.js?v=202612251303"></script>
-<script src="js/assets/arm.js?v=202612251303"></script>
-<script src="js/assets/handpose.js?v=202612251303"></script>
-<script src="js/assets/fabric.js?v=202612251303"></script>
+<script src="js/assets/trees.js?v=202612251331"></script>
+<script src="js/assets/arm.js?v=202612251331"></script>
+<script src="js/assets/handpose.js?v=202612251331"></script>
+<script src="js/assets/fabric.js?v=202612251331"></script>
 <script>__boot(0.86, 'Loading the renderer')</script>
-<script src="js/r3-textures.js?v=202612251303"></script>
-<script src="js/r3-shadow.js?v=202612251303"></script>
-<script src="js/r3-shaders.js?v=202612251303"></script>
-<script src="js/r3-grass.js?v=202612251303"></script>
-<script src="js/r3-trees.js?v=202612251303"></script>
-<script src="js/r3-modeltree.js?v=202612251303"></script>
-<script src="js/r3-eztree.js?v=202612251303"></script>
-<script src="js/r3-forest.js?v=202612251303"></script>
-<script src="js/r3-skyline.js?v=202612251303"></script>
-<script src="js/r3-city.js?v=202612251303"></script>
-<script src="js/r3-bigcity.js?v=202612251303"></script>
-<script src="js/r3-boats.js?v=202612251303"></script>
-<script src="js/r3-cityfloor.js?v=202612251303"></script>
-<script src="js/r3-tunnel.js?v=202612251303"></script>
-<script src="js/r3-harbour.js?v=202612251303"></script>
-<script src="js/r3-weather.js?v=202612251303"></script>
-<script src="js/r3-damage.js?v=202612251303"></script>
-<script src="js/r3-carshade.js?v=202612251303"></script>
-<script src="js/r3-post.js?v=202612251303"></script>
-<script src="js/r3-helmet.js?v=202612251303"></script>
-<script src="js/r3-lod.js?v=202612251303"></script>
-<script src="js/r3-tyre.js?v=202612251303"></script>
-<script src="js/r3-tyretune.js?v=202612251303"></script>
-<script src="js/r3-dirt.js?v=202612251303"></script>
-<script src="js/r3-car.js?v=202612251303"></script>
-<script src="js/r3-reflect.js?v=202612251303"></script>
-<script src="js/r3-pitcrew.js?v=202612251303"></script>
-<script src="js/r3-kit.js?v=202612251303"></script>
-<script src="js/r3-siteplan.js?v=202612251303"></script>
-<script src="js/surround-plan.js?v=202612251303"></script>
-<script src="js/r3-surround.js?v=202612251303"></script>
-<script src="js/r3-ac.js?v=202612251303"></script>
-<script src="js/render3d.js?v=202612251303"></script>
-<script src="js/r3-showroom.js?v=202612251303"></script>
-<script src="js/audio-engine-worklet.js?v=202612251303"></script>
-<script src="js/audio-space.js?v=202612251303"></script>
-<script src="js/engine-sounds.js?v=202612251303"></script>
-<script src="js/audio.js?v=202612251303"></script>
-<script src="js/hud.js?v=202612251303"></script>
-<script src="js/replay.js?v=202612251303"></script>
-<script src="js/hints.js?v=202612251303"></script>
-<script src="js/profile.js?v=202612251303"></script>
-<script src="js/viewer.js?v=202612251303"></script>
-<script src="js/ffb.js?v=202612251303"></script>
-<script src="js/wheel.js?v=202612251303"></script>
-<script src="js/ui.js?v=202612251303"></script>
+<script src="js/r3-textures.js?v=202612251331"></script>
+<script src="js/r3-shadow.js?v=202612251331"></script>
+<script src="js/r3-shaders.js?v=202612251331"></script>
+<script src="js/r3-grass.js?v=202612251331"></script>
+<script src="js/r3-trees.js?v=202612251331"></script>
+<script src="js/r3-modeltree.js?v=202612251331"></script>
+<script src="js/r3-eztree.js?v=202612251331"></script>
+<script src="js/r3-forest.js?v=202612251331"></script>
+<script src="js/r3-skyline.js?v=202612251331"></script>
+<script src="js/r3-city.js?v=202612251331"></script>
+<script src="js/r3-bigcity.js?v=202612251331"></script>
+<script src="js/r3-boats.js?v=202612251331"></script>
+<script src="js/r3-cityfloor.js?v=202612251331"></script>
+<script src="js/r3-tunnel.js?v=202612251331"></script>
+<script src="js/r3-harbour.js?v=202612251331"></script>
+<script src="js/r3-weather.js?v=202612251331"></script>
+<script src="js/r3-damage.js?v=202612251331"></script>
+<script src="js/r3-carshade.js?v=202612251331"></script>
+<script src="js/r3-post.js?v=202612251331"></script>
+<script src="js/r3-helmet.js?v=202612251331"></script>
+<script src="js/r3-lod.js?v=202612251331"></script>
+<script src="js/r3-tyre.js?v=202612251331"></script>
+<script src="js/r3-tyretune.js?v=202612251331"></script>
+<script src="js/r3-dirt.js?v=202612251331"></script>
+<script src="js/r3-car.js?v=202612251331"></script>
+<script src="js/r3-reflect.js?v=202612251331"></script>
+<script src="js/r3-pitcrew.js?v=202612251331"></script>
+<script src="js/r3-kit.js?v=202612251331"></script>
+<script src="js/r3-siteplan.js?v=202612251331"></script>
+<script src="js/surround-plan.js?v=202612251331"></script>
+<script src="js/r3-surround.js?v=202612251331"></script>
+<script src="js/r3-ac.js?v=202612251331"></script>
+<script src="js/render3d.js?v=202612251331"></script>
+<script src="js/r3-showroom.js?v=202612251331"></script>
+<script src="js/audio-engine-worklet.js?v=202612251331"></script>
+<script src="js/audio-space.js?v=202612251331"></script>
+<script src="js/engine-sounds.js?v=202612251331"></script>
+<script src="js/audio.js?v=202612251331"></script>
+<script src="js/hud.js?v=202612251331"></script>
+<script src="js/replay.js?v=202612251331"></script>
+<script src="js/hints.js?v=202612251331"></script>
+<script src="js/profile.js?v=202612251331"></script>
+<script src="js/viewer.js?v=202612251331"></script>
+<script src="js/ffb.js?v=202612251331"></script>
+<script src="js/wheel.js?v=202612251331"></script>
+<script src="js/ui.js?v=202612251331"></script>
 <script>__boot(0.88, 'Starting up')</script>
-<script src="js/game.js?v=202612251303"></script>
+<script src="js/game.js?v=202612251331"></script>
 </body>
 </html>
