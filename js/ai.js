@@ -308,6 +308,58 @@
     return latFn;
   }
 
+  // The hardest braking the road ahead asks for, and the room its stops need.
+  function brakingAhead(race, car, v, leadIdx, paceAt, vt, kl, own, hurtK, vtP, vtT) {
+    const b = car.brain, tr = race.track, i = car.loc.i;
+    // (a damaged car brakes for the corner it can take now, not for the one it had before)
+    const dmK = car.dm && !(tr.brk[leadIdx] || kl > 1 / 500) ? car.dm.paceK : 1;
+    // (never by a speed asked for by the car next to us or ahead: that is a speed for now, not for the corners. A car easing
+    // off by a twentieth behind another used to want every corner from 4 m ahead of it that much slower, which is a full
+    // stop on the brakes, and the car behind it more so: whole fields piled up that way on the way to the first corner)
+    // (nor by what the damage takes in the bend he is in: every place ahead has its own limit, see hurtV below)
+    const scale = (P.folNow && vt === vtT ? vtP / hurtK : vt) / Math.max(1, own ? Math.min(b.prof[leadIdx], ownAt(own, tr.N, leadIdx)) : b.prof[leadIdx]) * dmK;
+    const horizon = v * v / (car.wetness > 0.02 ? 24 * Math.min(1, (car.grip == null ? 0.972 : car.grip) / 0.972) : 24) + 15;
+    let aReq = 0, stopR = 0;
+    const sc = stopCap(car, b);
+    const lat = car.loc.d, pitV = b.pit && b.pit.phase === 'approach' && !car.inPit && pitSoon(tr, car) ? pitLaneV(tr) : null;
+    let offRun = 0;
+    // (what does not change along the loop, worked out once: this loop runs every step of every
+    // look-ahead try, and was a third of their cost)
+    const kLead = Math.min(scale / paceAt(leadIdx), b.hot ? b.hot : 1.02) / Math.max(0.5, gripAt(b, tr, leadIdx));
+    const pm = b.paceMem, pmN = pm ? pm.length : 0, pF = b.paceF || 1, live = P.live && b.gripK, cmap = live ? cornerMap(tr) : null;
+    const vv = v * v, stopTol = P.stopTol, lead = v * P.stopLead;
+    const bk = pm ? bucket10(tr, pmN) : null, prof = b.prof, kk = kLead * pF, N = tr.N, dsI = 1 / tr.ds;
+    // (behind a car: a touch earlier on the brakes for the corners, by as much as opens the gap over the next moments)
+    const hurt = car.dm && car.wingDmg > 0.05;
+    const fE = P.folNow ? Math.max(P.folE, b.folF) : 1, fD = 1 / Math.max(10, v * P.folEase);
+    for (let d = P.horNear; d < horizon; d += 4) {
+      let j = i + Math.round(d * dsI); if (j >= N) j -= N;
+      const cj = live ? cmap[j] : -1;
+      let vj = prof[j] * kk * (pm ? pm[bk[j]] : 1) * (cj >= 0 ? b.gripK[cj] : 1);
+      if (fE < 1) vj *= 1 - (1 - fE) * Math.min(1, d * fD);
+      if (pitV) vj = Math.min(vj, pitV[j]);
+      // still off the racing line when we get there? that corner is slower: brake earlier.
+      // The worst gap on the way in counts, not just the one at the corner: a car that
+      // skipped the swing out to the far side arrives on the line but pointing the wrong
+      // way, on a much tighter radius
+      offRun = Math.max(offRun, Math.abs(lat - tr.line.off[j]));
+      const offj = offRun * (1 - 0.5 * d / horizon);
+      const vLine = vj; if (own) vj = Math.min(vj, ownAt(own, N, j) * kk);
+      if (hurt) vj = Math.min(vj, hurtV(tr, b, car, j) * Math.min(1, kk));
+      else if (offj > 1) vj *= 1 - Math.min(0.22, offj * Math.min(1, Math.abs(tr.line.kap[j]) * 60) * 0.035);
+      if (v > vj) {
+        // (a hair over what his way beside the line allows a few metres on is no reason to stand on the brakes: he has ownNear s for it)
+        const a = (vv - vj * vj) / (2 * (vj < vLine ? Math.max(d, v * P.ownNear) : d)); if (a > aReq) aReq = a;
+        // the distance this car really needs to get down to vj, against what is left
+        // (the pedal's lead only counts for a stop still some way off: a point a few metres ahead
+        // that the car is a touch over is the steering's and the throttle's business)
+        const vs = vj * stopTol, r = v > vs + 0.5 ? stopDist(sc, v, vs) / Math.max(0.7 * d, d - lead) : 0;
+        if (r > stopR) stopR = r;
+      }
+    }
+    b.aReq = aReq; b.stopR = stopR;
+  }
+
   function drive(race, car, dt) {
     const b = car.brain, tr = race.track;
     car.ctl.steer = 0;
@@ -416,53 +468,7 @@
     b.horN = (b.horN || 0) + 1;
     if (b.horN >= P.horEvery || b.aReq == null) {
       b.horN = 0;
-      // (a damaged car brakes for the corner it can take now, not for the one it had before)
-      const dmK = car.dm && !(tr.brk[leadIdx] || kl > 1 / 500) ? car.dm.paceK : 1;
-      // (never by a speed asked for by the car next to us or ahead: that is a speed for now, not for the corners. A car easing
-      // off by a twentieth behind another used to want every corner from 4 m ahead of it that much slower, which is a full
-      // stop on the brakes, and the car behind it more so: whole fields piled up that way on the way to the first corner)
-      // (nor by what the damage takes in the bend he is in: every place ahead has its own limit, see hurtV below)
-      const scale = (P.folNow && vt === vtT ? vtP / hurtK : vt) / Math.max(1, own ? Math.min(b.prof[leadIdx], ownAt(own, tr.N, leadIdx)) : b.prof[leadIdx]) * dmK;
-      const horizon = v * v / (car.wetness > 0.02 ? 24 * Math.min(1, (car.grip == null ? 0.972 : car.grip) / 0.972) : 24) + 15;
-      let aReq = 0, stopR = 0;
-      const sc = stopCap(car, b);
-      const lat = car.loc.d, pitV = b.pit && b.pit.phase === 'approach' && !car.inPit && pitSoon(tr, car) ? pitLaneV(tr) : null;
-      let offRun = 0;
-      // (what does not change along the loop, worked out once: this loop runs every step of every
-      // look-ahead try, and was a third of their cost)
-      const kLead = Math.min(scale / paceAt(leadIdx), b.hot ? b.hot : 1.02) / Math.max(0.5, gripAt(b, tr, leadIdx));
-      const pm = b.paceMem, pmN = pm ? pm.length : 0, pF = b.paceF || 1, live = P.live && b.gripK, cmap = live ? cornerMap(tr) : null;
-      const vv = v * v, stopTol = P.stopTol, lead = v * P.stopLead;
-      const bk = pm ? bucket10(tr, pmN) : null, prof = b.prof, kk = kLead * pF, N = tr.N, dsI = 1 / tr.ds;
-      // (behind a car: a touch earlier on the brakes for the corners, by as much as opens the gap over the next moments)
-      const hurt = car.dm && car.wingDmg > 0.05;
-      const fE = P.folNow ? Math.max(P.folE, b.folF) : 1, fD = 1 / Math.max(10, v * P.folEase);
-      for (let d = P.horNear; d < horizon; d += 4) {
-        let j = i + Math.round(d * dsI); if (j >= N) j -= N;
-        const cj = live ? cmap[j] : -1;
-        let vj = prof[j] * kk * (pm ? pm[bk[j]] : 1) * (cj >= 0 ? b.gripK[cj] : 1);
-        if (fE < 1) vj *= 1 - (1 - fE) * Math.min(1, d * fD);
-        if (pitV) vj = Math.min(vj, pitV[j]);
-        // still off the racing line when we get there? that corner is slower: brake earlier.
-        // The worst gap on the way in counts, not just the one at the corner: a car that
-        // skipped the swing out to the far side arrives on the line but pointing the wrong
-        // way, on a much tighter radius
-        offRun = Math.max(offRun, Math.abs(lat - tr.line.off[j]));
-        const offj = offRun * (1 - 0.5 * d / horizon);
-        const vLine = vj; if (own) vj = Math.min(vj, ownAt(own, N, j) * kk);
-        if (hurt) vj = Math.min(vj, hurtV(tr, b, car, j) * Math.min(1, kk));
-        else if (offj > 1) vj *= 1 - Math.min(0.22, offj * Math.min(1, Math.abs(tr.line.kap[j]) * 60) * 0.035);
-        if (v > vj) {
-          // (a hair over what his way beside the line allows a few metres on is no reason to stand on the brakes: he has ownNear s for it)
-          const a = (vv - vj * vj) / (2 * (vj < vLine ? Math.max(d, v * P.ownNear) : d)); if (a > aReq) aReq = a;
-          // the distance this car really needs to get down to vj, against what is left
-          // (the pedal's lead only counts for a stop still some way off: a point a few metres ahead
-          // that the car is a touch over is the steering's and the throttle's business)
-          const vs = vj * stopTol, r = v > vs + 0.5 ? stopDist(sc, v, vs) / Math.max(0.7 * d, d - lead) : 0;
-          if (r > stopR) stopR = r;
-        }
-      }
-      b.aReq = aReq; b.stopR = stopR;
+      brakingAhead(race, car, v, leadIdx, paceAt, vt, kl, own, hurtK, vtP, vtT);
     }
     // safety car queue: never faster than the cap that keeps us off the car in front
     // (and nowhere near the limit: slow laps leave the tyres cold, and a driver catching the queue has nothing to win)
