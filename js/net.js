@@ -737,7 +737,7 @@
   // makes up for (s), and where the race runs in the page itself, for how long it tries and how long it leaves it when that was too slow (ms).
   // The race on its own thread: late: steps owed for so long (s) are being made up; owed: as much as that stays owed (s), however long it takes; slow: so many ms
   // a step (4.17 is all there is), three requests in a row: it gains nothing now, and the player keeps the wheel
-  const FAR = 120, CATCH = { most: 16, time: 12000, rest: 20000, calm: 400, late: 0.1, owed: 4, slow: 3.9 };
+  const FAR = 120, CATCH = { most: 16, time: 12000, rest: 20000, late: 0.1, owed: 4, slow: 3.9 };
   // A computer keeps up with the race: a step costs it less than this (ms; 4.17 is all there is), for so long (ms)
   const FIT = { step: 3.75, time: 1000 };
   const LIGHTS_SAY = 5000; // ms the lights have to wait before the screen says so, and until it says so again
@@ -823,14 +823,74 @@
       else if (t - this.lineT > SLOW.told) { this.told = !this.told; this.lineT = 0; }
     }
   }
+  // The AI at the wheel while the race catches up
+  const TURN = {
+    from: 0.5, halt: 400, // s owed from which it takes the wheel when something stood still for more than halt (ms)
+    slow: 1, // the same on a computer that is only slow: below that the player hardly notices
+    calm: 400, again: 1000, lately: 60000, // ms at its own pace before the player has it back, and when the AI had it lately (ms) already
+    time: 2000, gain: 0.4, // in this time (ms) it has to gain so much (s), or the player has it back
+    most: 3000, rush: 1.5, // after so long (ms) the player has it back when less than rush (s) is owed,
+    longest: 4000, good: 3, // and after so long in any case on a computer that needs more than good ms a step
+    rest: 20000, // ms the player then keeps it, whatever happens
+    pace: 1.4, // how fast the race makes up what is owed meanwhile, 1 is real time
+  };
+  // Who has the wheel. Given back after three slow requests and taken again with the next quick one, it changed hands up to 24 times
+  // a minute, at times for a tenth of a second
+  class WheelTurns {
+    constructor() {
+      this.ai = false; // the AI has it
+      this.gentle = false; // the player has it although something is owed
+      this.tookT = this.gaveT = 0; // when the AI last took it and gave it back (ms)
+      this.calm = 0; // ms at its own pace that are needed this time,
+      this.calmT = 0; // and when they are over
+      this.lookT = this.lookOwed = 0; // when it was last seen whether the AI gains, and what was owed then
+    }
+    had(t, ms) { return this.gaveT > 0 && t - this.gaveT < ms; }
+    // t: now (ms). acc: s owed before this picture, owed: with it. quick: the race's thread is quick enough to gain. net: the RaceNet
+    look(t, acc, owed, quick, net) {
+      const behind = net.catchT > 0, still = t - net.askT > TURN.halt, rests = this.had(t, TURN.rest);
+      if (this.ai) {
+        if (behind) this.keep(t, owed, still, net.cost);
+        if (t >= this.calmT) this.give(t, acc, net.race.green);
+      } else if (behind && quick && !rests && owed > (still || net.frameT * 1000 > TURN.halt ? TURN.from : TURN.slow)) this.take(t, owed);
+      else if (acc <= CATCH.late) this.gentle = false;
+      else if (behind && rests && owed > TURN.from) this.gentle = true;
+    }
+    take(t, owed) {
+      this.ai = true;
+      this.gentle = false;
+      this.calm = this.had(t, TURN.lately) ? TURN.again : TURN.calm;
+      this.calmT = t + this.calm;
+      this.tookT = this.lookT = t;
+      this.lookOwed = owed;
+    }
+    give(t, acc, green) {
+      this.ai = false;
+      this.gaveT = green ? t : 0; // (before the start it does not count)
+      this.gentle = acc > CATCH.late;
+    }
+    // something is still owed: the AI goes on, unless that helps no more
+    keep(t, owed, still, cost) {
+      this.calmT = t + this.calm;
+      if (still) { this.tookT = this.lookT = t; this.lookOwed = owed; } // (while the thread stands still nobody can gain)
+      const had = t - this.tookT;
+      let over = (had > TURN.most && owed < TURN.rush) || (had > TURN.longest && cost >= TURN.good);
+      if (t - this.lookT > TURN.time) {
+        over = over || owed > this.lookOwed - TURN.gain;
+        this.lookT = t; this.lookOwed = owed;
+      }
+      if (over) this.calmT = 0;
+    }
+  }
   class RaceNet {
     constructor(ses, o) {
       this.ses = ses; this.host = ses.host; this.o = o; this.part = !!o.q; this.madeT = now(); this.t0 = 0; this.last = 0; this.steps = 0; this.acc = 0; this.queue = []; this.link = null; this.race = null; this.ready = 0; this.over = false;
-      this.catchT = this.calmT = this.tired = this.work = this.dueT = this.top = this.slowN = this.askN = this.aiT = 0; this.cost = this.lastCost = 2.5; this.catching = this.waits = this.untold = false;
+      this.catchT = this.calmT = this.tired = this.work = this.dueT = this.top = this.slowN = this.askN = 0; this.cost = this.lastCost = 2.5; this.catching = this.waits = this.untold = false;
       this.menuOn = false; this.isAway = false; this.auto = false; this.sentB = 0; this.gotB = 0;
       this.fit = false; this.fitT = 0; // this computer keeps up with the race, and since when (ms)
       this.lit = false; // the host: the lights may begin
       this.waitSaidT = 0; // when the screen last said that the lights wait
+      this.turns = new WheelTurns();
       this.hostSpeed = new HostSpeed(); // (it decides on the host's machine only)
       this.speed = 1; // how fast the race runs for everybody, 1 is real time
       this.told = false; // the line about the host's slow computer is up
@@ -908,13 +968,20 @@
         if (this.catchT) { if (acc < 0.05 && d < 0.1) this.catchT = 0; else if (t - this.catchT > CATCH.time) { this.catchT = 0; this.tired = t + CATCH.rest; } } else if (d > 0.1 && !busy && t > this.tired) this.catchT = t;
         if (this.catchT) d = Math.min(d, CATCH.most - acc); else { if (busy) d = Math.min(d, 0.1); if (acc > 0.1) d += 0.1 - acc; }
       }
-      // (the wheel goes back only once the picture has run at its own pace for a moment)
-      if (this.catchT && quick) this.calmT = t + CATCH.calm;
-      // (the AI from half a second on. Within 20 s after it last had the wheel only from 1.5 s on: a thread that is slow every few seconds had it take the wheel 15 times a minute)
-      const c = this.catching ? t < this.calmT : this.catchT > 0 && quick && Math.max(d, acc) > (this.aiT && t - this.aiT < CATCH.rest ? 1.5 : 0.5); if (c && R && R.green) this.aiT = t; if (this.catching !== c) { this.catching = c; if (c) { this.untold = !(F1.HUD && R && R.green && !R.player.finished); if (!this.untold) F1.HUD.message('THE RACE IS CATCHING UP', 'yellow', 'THE AI DRIVES UNTIL IT HAS', 2); } this.wheel(); if (!c) this.untold = false; }
+      this.turns.look(t, acc, Math.max(d, acc), quick, this);
+      if (this.catching !== this.turns.ai) this.catchUp(this.turns.ai);
       this.acc = acc + d;
       if (R && !R.green) this.onGrid(t);
       return d;
+    }
+    // the AI takes the wheel while the race catches up, or gives it back
+    catchUp(on) {
+      const R = this.race;
+      this.catching = on;
+      if (on) this.untold = !(F1.HUD && R && R.green && !R.player.finished);
+      if (on && !this.untold) F1.HUD.message('YOUR COMPUTER IS BUSY', 'yellow', 'THE AI DRIVES UNTIL THE RACE HAS CAUGHT UP', 2);
+      this.wheel();
+      if (!on) this.untold = false;
     }
     // before the start: the host has to hear that this computer keeps up, and everybody reads for whom the lights wait
     onGrid(t) {
@@ -999,7 +1066,11 @@
     most() {
       const work = Math.max(30, Math.round(60 / this.cost)), picture = Math.ceil((this.frameT || 0) * 720);
       const bearable = this.host ? Math.round(SLOW.request / Math.max(this.cost, this.lastCost)) : Infinity;
-      return Math.min(240, Math.max(work, Math.min(picture, bearable)));
+      const n = Math.min(240, Math.max(work, Math.min(picture, bearable)));
+      if (!this.link || !this.turns.gentle || this.catching) return n;
+      // (the player drives through it: only a little more than the time gone by, and more of it for each second over one that is owed)
+      const share = TURN.pace + Math.max(0, this.acc - 1);
+      return Math.max(4, Math.min(n, Math.round((now() - this.askT) * 0.24 * share)));
     }
     // what the last request cost the race's thread, by its own clock (js/simworker.js, ms)
     pace(n) {

@@ -14,6 +14,7 @@ grid. There is no server: the browsers connect directly to each other, with the 
 | `tools/playtest.js` | Tests of that in Node: whole sessions over a made up connection, in made up time. |
 | `tools/nettest.js` | Tests in Node: several machines over a made up network. |
 | `tools/lightstest.js` | The same for the lights that wait for slow computers. |
+| `tools/turnstest.js` | The same for a load that comes and goes: how often the AI takes the wheel. |
 | `tools/slowhosttest.js` | A host whose computer is too slow for the race, on a made up clock. |
 | `tools/netpages.js` | The pages of that test: js/net.js twice, and threads that only count steps. |
 | `tools/mp-server` | A room server for short room codes. Written and tested locally; the game uses it when `CFG.cloud` holds its address. |
@@ -145,9 +146,12 @@ for it, and nobody else sees a slower race (`RaceNet.due`):
   as the thread goes, about 60 ms of work at a time, so that the picture goes on. Until 25 December three slow requests
   in a row (more than 3.9 ms a step, 4.17 is all there is) made it give up what it owed, and a third of a second was
   lost for good right after the lights.
-- The AI takes the wheel for that only while the thread is quick, that is while the race really rushes. Within 20 s after it last had the
-  wheel it takes it again only when more than 1.5 s are to be made up. Below that the player drives through it: a computer that
-  is slow every few seconds had the AI take the wheel 15 times a minute. (`node tools/nettest.js halt`)
+- The AI takes the wheel for that only while the thread is quick, that is while the race really rushes: from half a second
+  owed after a standstill, from a whole second on a computer that is only slow. It gives the wheel back when the race is
+  level, when it has gained less than 0.4 s in 2 s, or after 3 to 4 s. Then the player keeps it for 20 s, whatever happens,
+  and what is still owed is made up at 1.4 times real time, faster only when it is more than a second (`WheelTurns` in
+  js/net.js, its numbers in `TURN`). A computer that was slow every few seconds used to change the driver up to 24 times
+  a minute, at times for a tenth of a second. (`node tools/turnstest.js`, `node tools/nettest.js halt`)
 - Where the race runs in the page itself, a computer that has not made it after 12 s of trying gives up, and everybody waits for
   it once, with a message.
 - A guest whose computer is always too slow falls behind by up to 4 s and then loses time. Nothing changes for the
