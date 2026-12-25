@@ -89,6 +89,10 @@ body.mobile #hint { bottom: 46vh; font-size: 15px; padding: 8px 16px; } body.mob
 @media (orientation: landscape) {
   /* (left of the brake: the pedals are as wide as the game makes them) */
   #hud-skin.touch .h-dash, #hud-skin.arc.touch .h-dash { left: auto; right: calc(2 * min(17vw, 140px) + 42px + var(--safe-r)); transform: none; }
+  /* (the clock and the sectors end before the first button at the top, 316 px from the right) */
+  #hud-skin.touch .h-tr :is(.cur, .sec) { width: min(100%, max(130px, 100vw - 342px - 210 * var(--e) - var(--safe-l) - var(--safe-r))); }
+  /* (and right of the steering circle, which ends 68 px after 10.1 % of the width: 362 units are what it is wide) */
+  #hud-skin.touch .h-dash { --e: clamp(.6px, (89.9vw - 2 * min(17vw, 140px) - 116px - var(--safe-r)) / 362, .82px); } #hud-skin.touch .lamps { width: calc(195 * var(--e)) !important; height: calc(12 * var(--e)) !important; } #hud-skin.touch .h-dash .tyr canvas { width: calc(56 * var(--e)) !important; height: calc(88 * var(--e)) !important; }
   #hud-skin.touch .h-pit { left: auto; right: calc(2 * min(17vw, 140px) + 42px + var(--safe-r)); transform: none; width: min(41vw, calc(560 * var(--e))); } #hud-skin.touch .h-pit .ch > b { font-size: calc(16 * var(--e)); } #hud-skin.touch .h-pit .ch i { width: calc(46 * var(--e)); height: calc(46 * var(--e)); border-width: calc(5 * var(--e)); }
 }
 #hud-skin.touch.pits .h-dash { visibility: hidden; }
