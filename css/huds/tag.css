@@ -114,3 +114,7 @@ body.mobile #fb { top: calc(64px + var(--safe-t)); z-index: 60; }
 @media (orientation: landscape) {
   /* the messages over the strip never make it wider: it stays between the steering and the pedals */
   #hud-skin.touch .h-tells { width: 0; min-width: 100%; justify-content: center; } }
+/* (a message with other players' names in it, a collision for one, takes a second line instead of running off a phone or over
+   the order of the race) */
+#hud-skin.touch .h-msgs .m { flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 24px); } #hud-skin.touch .h-msgs :is(b, span:not(:empty)) { padding-block: calc(5 * var(--e)); } #hud-skin.touch .h-msgs span { min-width: 0; white-space: normal; overflow-wrap: anywhere; font-size: max(13px, calc(16 * var(--e))); line-height: 1.2; text-align: center; }
+@media (orientation: landscape) { #hud-skin.touch .h-msgs .m { max-width: clamp(287px, 100vw - 384px, 460px); } }

@@ -94,11 +94,12 @@
   // qualifying: the place, the own best, the way to the first place and what is left, four times a second at most
   const SAY = { out: 'Out lap', lap: 'Timed lap', in: 'In lap', done: 'Finished', gone: 'Not here' }, clock = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const MID = '#hud-skin :is(.b-mid, .hm, .hd-tc, .h-top, .h-c, .h-mid), #msgs';
-  // (there is not always room for both: the line of advice steps aside as long as a message reaches it)
+  // (there is not always room for both: the line of advice steps aside as long as a message reaches it, and where
+  // the strip has moved it down, as long as it lies on anything of the display)
   function aside() {
     const h = document.getElementById('hint'); if (!h) return; let hit = false;
     if (h.classList.contains('on')) {
-      const a = h.getBoundingClientRect(); for (const n of document.querySelectorAll(MID)) for (const x of n.querySelectorAll('*')) { if (hit || x.childElementCount || !x.textContent.trim() || x.checkVisibility && !x.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue; const b = x.getBoundingClientRect(); hit = b.bottom > a.top && b.top < a.bottom && b.right > a.left && b.left < a.right; }
+      const a = h.getBoundingClientRect(); for (const n of document.querySelectorAll(+h.dataset.np ? '#hud-skin' : MID)) for (const x of n.querySelectorAll('*')) { if (hit || x.childElementCount || !x.textContent.trim() && x.tagName !== 'CANVAS' || x.checkVisibility && !x.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue; const b = x.getBoundingClientRect(); hit = b.bottom > a.top && b.top < a.bottom && b.right > a.left && b.left < a.right; }
     }
     const v = hit ? 'hidden' : ''; if (h.style.visibility !== v) h.style.visibility = v;
   }

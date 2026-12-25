@@ -180,3 +180,7 @@ body.mobile #hint { bottom: calc(10.25 * var(--hr)); padding: calc(.5 * var(--hr
 body.mobile #fb { top: calc(4 * var(--hr)); width: min(22 * var(--hr), calc(100vw - 2 * var(--hr))); padding: calc(.75 * var(--hr)) var(--hr); gap: calc(.5 * var(--hr)); } body.mobile #fb > :is(span, b) { font-size: calc(1.25 * var(--hr)); } body.mobile #fb small { font-size: calc(.875 * var(--hr)); }
 
 @media (prefers-reduced-motion: reduce) { #hud-skin *, #fb, #hint { animation: none; transition: none; } }
+/* (a message with other players' names in it, a collision for one, takes a second line instead of running off a phone or over
+   the order of the race) */
+#hud-skin.touch .hm-m > div { flex-wrap: wrap; justify-content: center; row-gap: 0; width: max-content; max-width: calc(100vw - 24px); text-align: center; } #hud-skin.touch .hm-m span { min-width: 0; overflow-wrap: anywhere; }
+@media (orientation: landscape) { #hud-skin.touch .hm-m > div { max-width: clamp(287px, 100vw - 384px, 460px); } }

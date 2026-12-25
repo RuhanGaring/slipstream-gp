@@ -63,3 +63,7 @@ body:not(.mobile) #np-race[data-ui=silver].load .np-wait { bottom: calc(14.4rem 
 /* the starting grid while the card still stands: the circuit's name, its numbers and the players make room for it */
 body.np-loads.np-grids #scr-loading > * { visibility: hidden !important; } #np-race.load.gridded .np-wait { display: none !important; }
 #np-race.load.gridded .np-grid { background-image: linear-gradient(var(--npb), var(--npb)); background-color: #0b0c10; } #np-race[data-ui=silver].load.gridded .np-grid { background: #ecf0f3; } #np-race[data-ui=neon].load.gridded { background: rgba(11, 7, 20, .82); } #np-race[data-ui=silver].load.gridded { background: rgba(236, 240, 243, .6); }
+/* no flashbacks with other people: that button goes, and Message takes its place beside the others */
+body.mobile:has(#np-race) #touch .t-back { display: none; } body.mobile #np-race .np-msg { right: calc(200px + env(safe-area-inset-right)); } @media (orientation: landscape) { body.mobile:has(#touch.sim) #np-race .np-msg { right: calc(262px + env(safe-area-inset-right)); } }
+/* (a small phone on its side: the short word, and no way to first place, which the order of the race shows as well) */
+@media (orientation: landscape) and (max-width: 720px) { body.mobile #np-race .np-msg { width: 54px; min-width: 0; padding: 0; justify-content: center; } body.mobile #np-race .np-msg > :not(.sh) { display: none; } body.mobile #np-race .np-msg > .sh { display: block; } body.mobile #np-race .np-q > :nth-child(3) { display: none; } }

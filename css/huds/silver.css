@@ -164,3 +164,7 @@ body.compact #hint { bottom: auto; top: calc(max(10px, var(--safe-t)) + 92px); m
 /* digits of one width everywhere: a short `font:` line sets them back to normal, so this outranks them all.
    Only large numbers standing alone (a place, a start number) keep their own widths. */
 :is(#hud-skin#hud-skin#hud-skin, #touch#touch#touch, #hint#hint#hint, #fb#fb#fb) :not(h3) { font-variant-numeric: tabular-nums; }
+/* (a message with other players' names in it, a collision for one, takes a second line instead of running off a phone or over
+   the order of the race) */
+body.compact #hud-skin .ms { flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 24px); height: auto; min-height: calc(3.4 * var(--hr)); } body.compact #hud-skin .ms :is(b, span) { min-height: calc(2.6 * var(--hr)); } body.compact #hud-skin .ms span { min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; text-align: center; }
+@media (orientation: landscape) { body.compact #hud-skin .ms { max-width: clamp(287px, 100vw - 384px, 460px); } }

@@ -103,3 +103,7 @@ body.compact #fb { top: calc(7 * var(--hr)); padding: calc(1.2 * var(--hr)) calc
 
 /* the thumbs' own buttons */
 #touch .t-btn, #touch .t-pedal { border: 0; border-radius: calc(.4 * var(--hr)); background: rgba(13, 18, 32, .82); color: #fff; font-family: var(--font); font-size: 15px; font-weight: 700; } #touch .t-btn.on, #touch .t-pedal.on { background: #fff; color: #10182b; } #touch .t-drs.ready { background: var(--good); color: #04140b; } #touch .t-knob { border: calc(.3 * var(--hr)) solid #fff; background: rgba(13, 18, 32, .5); opacity: .9; } #touch .t-thr { box-shadow: inset 0 calc(-.6 * var(--hr)) 0 var(--good); } #touch .t-brk { box-shadow: inset 0 calc(-.6 * var(--hr)) 0 #ff5c4f; } #touch.tilt .t-steer::after { content: 'Tap to centre'; font-size: 14px; font-weight: 600; }
+/* (a message with other players' names in it, a collision for one, takes a second line instead of running off a phone or over
+   the order of the race) */
+#hud-skin.touch .h-msg { position: relative; flex-wrap: wrap; width: max-content; max-width: calc(100vw - 24px); padding: 4px 0 4px calc(4.4 * var(--hr)); } #hud-skin.touch .h-msg::before { position: absolute; inset: 0 auto 0 0; } #hud-skin.touch .h-msg small { min-width: 0; padding-left: calc(1.6 * var(--hr)); overflow-wrap: anywhere; } #hud-skin.touch .h-msg b:not(:last-child) { padding-right: 0; }
+@media (orientation: landscape) { #hud-skin.touch .h-msg { max-width: clamp(287px, 100vw - 384px, 460px); } }
