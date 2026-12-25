@@ -249,9 +249,7 @@
       // (in the scene as drawn: layer 0, and not hidden for good; the far scenery that hides by
       // distance is hidden only for now)
       if (!o.layers.isEnabled(0)) continue;
-      let p = o, gone = false;
-      for (; p && p !== root; p = p.parent) if (p.visible === false && !p.userData.far && !p.userData.impStand) { gone = true; break; } // (impStand: an impostor tile hidden only because the merged mesh draws it)
-      if (gone && !o.userData.far) continue;
+      if (!standsThere(o, root)) continue;
       const g = o.geometry, PA = g.attributes.position;
       if (!PA || PA.count < 3) continue;
       if (g.isInstancedBufferGeometry) {
@@ -417,6 +415,122 @@
   }
 
   // ---------- drawing it ----------
+  // The scenery itself, for the pictures the cars mirror where there is no live cube (js/r3-mirrors.js): a few cubes drawn once
+  // while a circuit loads are not worth a copy of their own, so every mesh is drawn as it stands, by the copy's light, in its
+  // surface's one colour. Trees as the copy has them. The geometry belongs to the scenery and is never let go here; what is
+  // made here is (userData.free).
+  const CROWN = [[0, 1, 0], [0, 0.25, 0], [1, 0.62, 0], [-1, 0.62, 0], [0, 0.62, 1], [0, 0.62, -1]]; // a double pyramid over the trunk's height
+  const CROWN_FACES = [0, 2, 4, 0, 4, 3, 0, 3, 5, 0, 5, 2, 1, 4, 2, 1, 3, 4, 1, 5, 3, 1, 2, 5];
+  const BLACK = [0, 0, 0], WHITE = [1, 1, 1];
+  const COLOUR_FROM = { corners: 1, city: 2 }; // uCol.w: where a mesh has its colours, else its surface's one
+  function direct(renderer, root, skip, base) {
+    const scene = new THREE.Scene(), made = [], materials = new Map(), hidden = new THREE.MeshBasicMaterial({ visible: false });
+    made.push(hidden);
+    scene.matrixAutoUpdate = false;
+    root.updateMatrixWorld(true);
+    // One material for each surface that looks different. base: the copy's, whose uniforms all of these share; cutout: the map
+    // whose holes are cut out
+    function materialFor(colour, glow, kind, cutout) {
+      const key = [kind, cutout ? cutout.uuid : '', colour.map(v => v.toFixed(3)), glow.map(v => v.toFixed(2))].join('|');
+      if (materials.has(key)) return materials.get(key);
+      const defines = Object.assign({ R3_ONE: 1 }, base.defines), uniforms = Object.assign({}, base.uniforms);
+      uniforms.uCol = { value: new THREE.Vector4(colour[0], colour[1], colour[2], COLOUR_FROM[kind] || 0) };
+      uniforms.uEm = { value: new THREE.Vector3(...glow) };
+      if (kind === 'crown') defines.R3_CROWN = 1;
+      if (kind === 'treePicture') {
+        defines.R3_IMP = 1;
+        uniforms.uImpA = F1.R3EzTree.IMPU.uImpA; uniforms.uImpG = F1.R3EzTree.IMPU.uImpG;
+      }
+      if (cutout) {
+        defines.R3_CUT = 1;
+        uniforms.uCut = { value: cutout }; uniforms.uCutM = { value: cutout.matrix || new THREE.Matrix3() };
+      }
+      const material = new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines, uniforms, vertexShader: base.vertexShader, fragmentShader: base.fragmentShader });
+      materials.set(key, material); made.push(material);
+      return material;
+    }
+    function materialLike(material, mesh) {
+      const surface = surfaceOf(renderer, material, !!mesh.isInstancedMesh), has = mesh.geometry.attributes;
+      if (!surface) return hidden;
+      const kind = mesh.userData.city && has.cT ? 'city' : material.vertexColors && has.color ? 'corners' : 'one';
+      const holes = (material.alphaTest > 0 || material.alphaToCoverage) && material.map && material.map.isTexture && has.uv;
+      return materialFor(surface.col, surface.em, kind, holes ? material.map : null);
+    }
+    function put(mesh, at) {
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.copy(at.matrixWorld); mesh.matrixWorld.copy(at.matrixWorld);
+      scene.add(mesh);
+    }
+    // the trees drawn as a card each (js/r3-trees.js), as crowns of their leaves' colour
+    function putCrowns(o, material) {
+      const trees = o.geometry.attributes.tPos;
+      if (!trees || !material) return;
+      const geometry = crownGeometry(trees, Math.min(trees.count, o.geometry.instanceCount || trees.count));
+      const leaves = material.map ? texAverage(renderer, material.map).slice(0, 3) : BARE_LEAVES;
+      const mesh = new THREE.Mesh(geometry, materialFor(leaves, BLACK, 'crown', null));
+      made.push(geometry);
+      mesh.userData.crown = true;
+      put(mesh, o);
+    }
+    function putMesh(o, material) {
+      const { geometry } = o;
+      let mesh;
+      if (o.isInstancedMesh) {
+        mesh = new THREE.InstancedMesh(geometry, material, 0);
+        mesh.count = o.count; mesh.instanceMatrix = o.instanceMatrix;
+        if (o.instanceColor) mesh.instanceColor = o.instanceColor;
+        if (o.boundingSphere) mesh.boundingSphere = o.boundingSphere;
+      } else mesh = new THREE.Mesh(geometry, material);
+      put(mesh, o);
+      return mesh;
+    }
+    // The modelled trees (js/r3-eztree.js) near the view's camera are filled anew as it moves: here every tree is its picture, as
+    // it is for the view from afar, turned to the cube. (The mesh's own corners are a square twice as wide as the tree is high:
+    // drawn as it stands it walled the road in, dark and green)
+    function putTreePictures(o) {
+      if (!o.geometry.attributes.aImp || !F1.R3EzTree.IMPU.uImpA.value) return;
+      const mesh = putMesh(o, materialFor(WHITE, BLACK, 'treePicture', null));
+      mesh.userData.crown = true; mesh.frustumCulled = false;
+    }
+    root.traverse(o => {
+      const position = o.isMesh && o.geometry && o.geometry.attributes.position;
+      if (!position || position.count < 3 || !o.layers.isEnabled(0) || skip(o) || !standsThere(o, root)) return;
+      const materialsOfMesh = [].concat(o.material), first = materialsOfMesh[0];
+      if (o.geometry.isInstancedBufferGeometry) { putCrowns(o, first); return; }
+      const tree = /^eztree_(.*)/.exec(first && first.userData.patchKey || '');
+      if (tree && tree[1] === 'imp') { putTreePictures(o); return; }
+      if (tree && tree[1] !== 'far') return;
+      const alike = materialsOfMesh.map(m => materialLike(m, o));
+      if (alike.some(m => m !== hidden)) putMesh(o, Array.isArray(o.material) ? alike : alike[0]);
+    });
+    scene.userData.free = () => { for (const x of made) x.dispose(); };
+    return scene;
+  }
+  const BARE_LEAVES = [0.1, 0.14, 0.06]; // (a tree without a picture)
+  function crownGeometry(trees, n) {
+    const placed = new Float32Array(n * 4), box = new THREE.Box3(), foot = new THREE.Vector3(), g = new THREE.InstancedBufferGeometry();
+    for (let i = 0; i < n; i++) {
+      const height = trees.getW(i);
+      foot.set(trees.getX(i), trees.getY(i), trees.getZ(i));
+      placed.set([foot.x, foot.y, foot.z, height], i * 4);
+      box.expandByPoint(foot.clone().addScalar(height)).expandByPoint(foot.set(foot.x - height, foot.y, foot.z - height));
+    }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(CROWN.flat(), 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(CROWN.flatMap(([x, y, z]) => [x, (y - 0.62) * 2, z]), 3));
+    g.setAttribute('tPos', new THREE.InstancedBufferAttribute(placed, 4));
+    g.setIndex(CROWN_FACES);
+    g.instanceCount = n;
+    g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    return g;
+  }
+  // Whether a mesh is part of the scenery now: not where it or what it hangs on is hidden, unless only for its distance (far) or
+  // because a merged mesh draws it (impStand)
+  function standsThere(o, root) {
+    if (o.userData.far) return true;
+    for (let p = o; p && p !== root; p = p.parent) if (p.visible === false && !p.userData.far && !p.userData.impStand) return false;
+    return true;
+  }
+
   // one material for every tile: lit like the scenery (see the top), drawn with both faces
   function material(defs) {
     const R3S = F1.R3S && F1.R3S.U;
@@ -428,8 +542,28 @@
     return new THREE.ShaderMaterial({
       uniforms: U, side: THREE.DoubleSide, defines: defs,
       vertexShader: [
+        // (R3_ONE: the scenery's own meshes, see direct above; uCol.w 1 by its corners' colours, 2 a town's walls, as cityCol has them)
+        '#ifdef R3_ONE',
+        '#ifdef R3_IMP', 'attribute vec4 aImp; uniform vec3 uImpG; varying vec2 vCut;', '#endif', '#ifdef R3_CUT', 'uniform mat3 uCutM; varying vec2 vCut;', '#endif',
+        'attribute vec3 color; attribute vec4 cT; attribute vec4 tPos; uniform vec4 uCol; uniform vec3 uEm; varying vec3 vCol; varying vec3 vEm; varying vec3 vW; varying vec3 vN;',
+        'void main() { vCol = uCol.rgb; if (uCol.w > 1.5) vCol *= cT.rgb * cT.rgb * 0.72; else if (uCol.w > 0.5) vCol *= color; vEm = uEm;',
+        '#ifdef USE_INSTANCING_COLOR', '  vCol *= instanceColor;', '#endif',
+        '  mat4 M = modelMatrix;',
+        '#ifdef USE_INSTANCING', '  M = modelMatrix * instanceMatrix;', '#endif',
+        '#ifdef R3_IMP',
+        '  { vec3 c = (M * vec4(0.0, 0.5, 0.0, 1.0)).xyz, v = normalize(cameraPosition - c), r = normalize(cross(vec3(0.0, 1.0, 0.0), v)), u = cross(v, r);',
+        '    vW = c + r * position.x * aImp.y * length(M[0].xyz) + u * position.y * aImp.z * length(M[1].xyz); vN = normalize(v + r * position.x + u * position.y); vCut = vec2((position.x * 0.5 + 0.5) / uImpG.x, (aImp.x + position.y * 0.5 + 0.5) / uImpG.y);',
+        '  }', '#else',
+        '#ifdef R3_CUT', '  vCut = (uCutM * vec3(uv, 1.0)).xy;', '#endif',
+        '#ifdef R3_CROWN', '  vec3 q = vec3(tPos.x + position.x * tPos.w * 0.32, tPos.y + position.y * tPos.w, tPos.z + position.z * tPos.w * 0.32);', '#else', '  vec3 q = position;', '#endif',
+        '  vW = (M * vec4(q, 1.0)).xyz; vN = mat3(M) * normal;', '#endif',
+        '#else',
         'attribute vec3 color; attribute vec3 aEm; varying vec3 vCol; varying vec3 vEm; varying vec3 vW; varying vec3 vN;',
-        'void main() { vCol = color; vEm = aEm; vW = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+        'void main() { vCol = color; vEm = aEm; vW = position; vN = normal;',
+        '#endif',
+        // (one end for every kind, and no way out before it: js/render3d.js reverseDepth writes the turned depth before the last
+        // brace of the source. In a branch left out, the farthest thing won: no road, no walls, green ground under every car)
+        '  gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }',
       ].join('\n'),
       fragmentShader: [
         '#define ENVMAP_TYPE_CUBE_UV',
@@ -442,7 +576,10 @@
         'float shadowAt(sampler2D m, mat4 M, vec3 p, out bool inside) {',
         '  vec4 c = M * vec4(p, 1.0); c.xyz /= c.w; inside = all(greaterThan(c.xy, vec2(0.0))) && all(lessThan(c.xy, vec2(1.0))) && c.z < 1.0;',
         '  return inside ? step(c.z - 0.003, unpackRGBAToDepth(texture2D(m, c.xy))) : 1.0; }',
-        'void main() {',
+        '#ifdef R3_IMP', 'uniform sampler2D uImpA; varying vec2 vCut;', '#endif', '#ifdef R3_CUT', 'uniform sampler2D uCut; varying vec2 vCut;', '#endif',
+        'void main() { vec3 cSurf = vCol;',
+        '#ifdef R3_IMP', '  { vec4 t = textureLod(uImpA, vCut, 1.0); if (t.a < 0.35) discard; t.rgb /= t.a; cSurf *= t.rgb * t.rgb; }', '#endif',
+        '#ifdef R3_CUT', '  if (texture2D(uCut, vCut).a < 0.4) discard;', '#endif',
         // (a zero normal, where a vertex's clustered triangles cancel or between two opposed vertex normals, made
         // normalize() a NaN: six such pixels in one cube face, and the filter spread them over the whole map, so
         // every car went black for seconds past kestrel's start line, 2026-12-18)
@@ -462,7 +599,7 @@
         '  vec4 dr = 0.8 * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);',
         '  vec2 fab = vec2(-1.04, 1.04) * (min(dr.x * dr.x, exp2(-9.28 * nv)) * dr.x + dr.y) + dr.zw;',
         '  vec3 spec = textureCubeUV(uEnv, reflect(-v, n), 0.8).rgb * uEnvK * (0.04 * fab.x + fab.y) * 0.82;',
-        '  vec3 c = vCol * (amb + uSunCol * ndl * vis * RECIPROCAL_PI) + spec + vEm;',
+        '  vec3 c = cSurf * (amb + uSunCol * ndl * vis * RECIPROCAL_PI) + spec + vEm;',
         '  float d = length(vW - cameraPosition), f = exp(-uFogD * uFogD * d * d);',
         // (alpha: how far off it is, over 300 m; the sky leaves 1. The wet road reads it, js/r3-post.js wBase)
         // (and nothing out of range reaches the filter: a NaN or an infinity there spreads over the whole map)
@@ -515,5 +652,5 @@
     return sc;
   }
 
-  F1.R3Reflect = { build, load, save, material, meshes, VERSION, surfaceOf };
+  F1.R3Reflect = { direct, build, load, save, material, meshes, VERSION, surfaceOf };
 })();

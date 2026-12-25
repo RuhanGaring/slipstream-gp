@@ -326,6 +326,13 @@
     '  }',
     '#endif',
     '  #endif',
+    // Under a tunnel's roof no sun, also where no shadow map holds the roof: potato has none, Low's one map ends. The camera
+    // opens up in a tunnel for its lamps, and with the sun let in the road, walls and barriers stood white
+    '  #if !defined( USE_SHADOWMAP ) || ( NUM_DIR_LIGHT_SHADOWS == 0 )',
+    '  r3SunVis = 1.0 - vRoofK;',
+    '  #elif defined( R3_LITE )',
+    '  r3SunVis = min( r3SunVis, 1.0 - vRoofK * smoothstep( r3ShadowEnd * 0.85, r3ShadowEnd, vViewPosition.z ) );',
+    '  #endif',
     '  #pragma unroll_loop_start',
     '  for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {',
     '    #if ( UNROLLED_LOOP_INDEX >= NUM_DIR_LIGHT_SHADOWS )',
