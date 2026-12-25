@@ -52,11 +52,11 @@
     },
     setup(m) {
       const S = F1.HUD.set, t = e.t;
-      e.box.className = (m.touch ? 'touch ' : '') + (m.sim ? 'sim' : 'arc') + (m.tt ? ' tt' : '') + (e.pit.classList.contains('on') ? ' pits' : ''); e.box.id = 'hud-skin'; e.box._on = {};
+      e.box.className = (m.touch ? 'touch ' : '') + (m.sim ? 'sim' : 'arc') + (m.tt ? ' tt' : '') + (e.pit.classList.contains('on') ? ' pits' : ''); e.box.id = 'hud-skin'; e.box._on = {}; S.on(e.map, 'by', false); S.on(e.map, 'away', false); // (a session without a tower has room for it)
       this.size();
       e.tw.textContent = '';
       rows = Array.from({ length: m.tt ? 0 : m.cars }, () => { const r = h('div', 'r', '<b></b><i></i><strong></strong><span></span><em></em>'); e.tw.appendChild(r); const c = r.children; return { el: r, p: c[0], c: c[1], n: c[2], g: c[3], t: c[4], key: '' }; });
-      S.text(t.laps, m.tt ? '' : '/' + m.laps); S.text(t.cars, '/' + m.cars); S.text(t.unit, m.units.toLowerCase());
+      S.text(t.laps, m.of); S.text(t.unit, m.units.toLowerCase());
       e.msgs.textContent = ''; S.on(e.man, 'on', m.manual); S.on(e.bigBox, 'on', false);
       e.hints.innerHTML = m.hints.map(([k, w]) => `<div><span>${w}</span><span class="key">${k}</span></div>`).join('');
       S.on(e.bat, 'none', m.soc == null && !m.sim);
@@ -64,7 +64,7 @@
     update(m) {
       const { text, on, style, cls } = F1.HUD.set, t = e.t;
       text(t.speed, m.speed); text(t.gear, m.gear); on(e.gear, 'hot', m.blink);
-      text(t.lap, m.lap); text(t.pos, m.pos); text(t.cur, F1.U.fmtTime(m.time.cur));
+      text(t.lap, m.lap); text(t.pos, m.pos); text(t.cars, '/' + m.total); text(t.cur, F1.U.fmtTime(m.time.cur));
       style(e.thr, 'transform', `scaleY(${m.thr.toFixed(2)})`); style(e.brk, 'transform', `scaleY(${m.brk.toFixed(2)})`);
       on(e.lights, 'on', m.lights.show); if (m.lights.show) e.lamp.forEach((x, k) => on(x, 'on', k < m.lights.on));
       style(e.sl, 'opacity', m.spot.l.toFixed(1)); style(e.sr, 'opacity', m.spot.r.toFixed(1)); on(e.sl, 'near', m.spot.l > 0.75); on(e.sr, 'near', m.spot.r > 0.75);
@@ -99,8 +99,8 @@
         r.p.textContent = c.pos; r.c.style.background = c.color; r.n.textContent = c.code; r.g.textContent = c.out ? 'OUT' : c.kind === 'lead' && c.gap === 'LEADER' ? 'Leader' : m.lap <= 1 && c.gap === '+0.0' ? '-' : c.gap; r.t.textContent = m.sim ? c.tyre : ''; r.t.className = 'c-' + c.tyre;
         cls(r.el, 'r' + (c.me ? ' me' : '') + (c.fastest ? ' fl' : '') + (c.pit ? ' pit' : '') + (c.out ? ' out' : '')); r.el._on = {}; on(r.el, 'gap', c.shown && k > 0 && !m.tower.rows[k - 1].shown);
       }
-      // (a long tower at a large HUD size reaches the map: the map steps aside)
-      on(e.map, 'away', !m.touch && (124 + n * 28) * px > innerHeight / (F1.Game.settings.hudSize || 1) - 250 * px); }
+      // (a long tower reaches the map: the map moves to its right, or goes when the dials leave no room there)
+      const z = F1.Game.settings.hudSize || 1, far = !m.touch && (124 + n * 28) * px > innerHeight / z - 250 * px, room = innerWidth / z - Math.max(852 * px, 580) > 510 * px; on(e.map, 'by', far && room); on(e.map, 'away', far && !room); }
     },
     // the shift lights: fifteen squares over gear, speed and revs
     lamps(m) {
@@ -125,7 +125,7 @@
       g.restore();
     },
     message(o) {
-      const d = h('div', 'm ' + (o.kind || ''), `<b>${o.text}</b>${o.sub ? `<span>${plain(o.sub)}</span>` : ''}`);
+      const d = h('div', 'm ' + (o.kind || ''), `<b>${o.own(o.text)}</b>${o.sub ? `<span>${plain(o.sub)}</span>` : ''}`);
       e.msgs.append(d); while (e.msgs.children.length > 3) e.msgs.firstChild.remove();
       after(o.dur * 1000, () => { d.classList.add('out'); after(200, () => d.remove()); });
     },

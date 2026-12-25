@@ -525,7 +525,7 @@
           race.thinkPage = false;
           race.thinkPool = F1.ThinkPool ? F1.ThinkPool.forRace(race) : null;
           X = K.ctx(race); pk = new K.Packer(race, X);
-          postMessage({ k: 'ready', gen, N: race.track.N, L: race.track.L, look: !!race.thinkPool });
+          postMessage({ k: 'ready', gen, N: race.track.N, L: race.track.L, look: !!race.thinkPool, print: race.net && F1.NetPrint ? F1.NetPrint.of(race) : null });
         } else if (m.k === 'sync') {
           // the page's race is the race: everything it holds goes into this one
           K.applySync(race, m);
@@ -599,7 +599,7 @@
       if (m.k === 'err') { this.fail(m.err); return; }
       if (m.k === 'ready') {
         if (m.N !== this.race.track.N || Math.abs(m.L - this.race.track.L) > 0.01) { this.fail('the circuit differs in the worker'); return; }
-        this.ok = true; this.look = m.look; return;
+        this.ok = true; this.look = m.look; this.print = m.print; return;
       }
       if (m.net && Link.onNet) Link.onNet(this, m.net);
       if (m.k === 'snap') { if (this.wait === m.rid) { this.wait = null; if (!this.held) this.inbox = m; } }

@@ -13000,7 +13000,7 @@ void main() {
   function applyCarSky() {
     const live = (GFX.liveRefl | 0) && LP.ready, A = Math.max(1e-6, state.envA || 1), S = Math.max(1e-9, state.skyS || 1);
     F1.R3S.U.uCarAmb.value.set(SV('carAmbSat', 0.15), SV('carFill', 1) * (live ? 1 / (A + state.hemiE / S) : 1));
-    F1.R3S.U.uCarSpec.value = live ? 1 / A : 1; F1.R3S.U.uCarSkyShow.value = 1 + ((state.skyShow || 1) - 1) * (1 - U.clamp(state.nightK || 0, 0, 1)); // (by night the bright things above the horizon are lamps, not sky) F1.R3S.U.uCarSky.value.set(live ? 1 / (A + state.hemiE / S) : 1, live ? 1 : 0);
+    F1.R3S.U.uCarSpec.value = live ? 1 / A : 1; F1.R3S.U.uCarSkyShow.value = 1 + ((state.skyShow || 1) - 1) * (1 - U.clamp(state.nightK || 0, 0, 1)); F1.R3S.U.uCarSky.value.set(live ? 1 / (A + state.hemiE / S) : 1, live ? 1 : 0); // (uCarSkyShow: by night the bright things above the horizon are lamps, not sky)
   }
   function probeStep(focus) {
     const n = (GFX.liveRefl | 0) && envRT ? Math.round(envRT.texture.image.height / 4) : 0;

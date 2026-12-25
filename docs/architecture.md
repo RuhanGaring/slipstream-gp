@@ -42,7 +42,7 @@ kept so that saved circuits come out exactly the same. Do not tidy, fix or share
    positions back. Nothing may change a car between those two calls.
 
 `Game.state` says what the frame is about: `menu`, `loading`, `race`, `rewind` (a flashback), `replay`, `results`.
-Only `setState` in `game.js` writes it.
+Only `setState` in `game.js` writes it, and once `net.js`, when a session ends while the race is still loading.
 
 ## Threads
 

@@ -66,7 +66,7 @@
     });
   }
   const ring = id => `<i class="ty c-${id}">${id}</i>`;
-  const session = m => { const r = m.race; return m.tt ? 'Time trial' : r.practice ? 'Practice' : r.quali != null ? 'Qualifying' : 'Race'; };
+  const session = m => { const r = m.race; return m.tt ? 'Time trial' : r.practice ? 'Practice' : r.quali != null || r.qLap ? 'Qualifying' : r.byLap ? 'Time attack' : 'Race'; };
   // the canvases, for the screen's own pixels: the window's size and the player's HUD size (a zoom on #hud) both count
   let zoom = 1;
   const zoomNow = () => parseFloat(doc.documentElement.style.getPropertyValue('--hud-k')) || 1;
@@ -116,14 +116,14 @@
       const s = S(); e.tower.textContent = ''; rows = [];
       for (let k = 0; k < (m.tt ? 0 : m.cars); k++) { const r = h('div', 'tw', '<b></b><i></i><span></span><em></em><u></u>'); e.tower.appendChild(r); rows.push({ el: r, c: r.children, key: '' }); }
       e.box.className = (m.touch ? 'touch' : '') + (m.tt ? ' tt' : '') + (m.sim ? ' sim' : ' arcade');
-      s.text(e.t.cars, '/' + m.cars); s.text(e.t.laps, m.tt ? '' : '/' + m.laps); s.text(e.t.ses, m.tt ? 'Time trial' : session(m)); s.text(e.t.unit, m.units === 'MPH' ? 'mph' : 'km/h');
+      s.text(e.t.laps, m.of); s.text(e.t.ses, m.tt ? 'Time trial' : session(m)); s.text(e.t.unit, m.units === 'MPH' ? 'mph' : 'km/h');
       e.msgs.textContent = ''; e.big.classList.remove('on'); e.dark = false;
       e.hints.innerHTML = m.hints.map(([k, w]) => `<div><span>${k.split(' ').map(x => (x === '/' ? '/' : `<span class="key">${x}</span>`)).join('')}</span>${upper(w)}</div>`).join('');
       size(m);
     },
     update(m) {
       const { text: T, on, style, cls } = S(), t = e.t;
-      T(t.speed, m.speed); T(t.gear, m.gear); T(t.pos, 'P' + m.pos); T(t.lap, (m.tt ? 'Lap ' : 'Lap ') + m.lap);
+      T(t.speed, m.speed); T(t.gear, m.gear); T(t.pos, m.pos === '-' ? '-' : 'P' + m.pos); T(t.cars, '/' + m.total); T(t.lap, (m.tt ? 'Lap ' : 'Lap ') + m.lap);
       T(t.cur, F1.U.fmtTime(m.time.cur)); T(t.last, F1.U.fmtTime(m.time.last)); T(t.best, F1.U.fmtTime(m.time.best));
       const dl = m.time.delta; T(t.delta, dl == null ? '' : F1.U.fmtGap(dl)); on(t.delta, 'on', dl != null); on(t.delta, 'up', dl > 0);
       for (let k = 0; k < 3; k++) cls(e.sec[k], m.sectors[k] || '');
@@ -162,8 +162,8 @@
       }
     },
     message(o) {
-      const d = h('div', 'msg ' + (o.kind || ''), `<b>${o.text}</b>${o.sub ? `<span>${o.sub.includes('SETTINGS >') ? o.sub.replace('>', ',') : o.sub}</span>` : ''}`);
-      for (const x of qa(d, 'b,span')) x.textContent = told(x.textContent);
+      const d = h('div', 'msg ' + (o.kind || '') + (o.who ? ' own' : ''), `<b>${o.text}</b>${o.sub ? `<span>${o.sub.includes('SETTINGS >') ? o.sub.replace('>', ',') : o.sub}</span>` : ''}`);
+      for (const x of qa(d, 'b,span')) x.textContent = o.own(told(x.textContent));
       e.msgs.insertBefore(d, e.msgs.firstChild); while (e.msgs.children.length > 3) e.msgs.lastChild.remove();
       later(() => { d.classList.add('out'); later(() => d.remove(), 250); }, o.dur * 1000);
     },

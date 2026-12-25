@@ -556,6 +556,7 @@
   // the title as large as it goes: up to three lines, no word broken
   const fits = new Map();
   function fit(t, max = 6, lines = 3) {
+    if (t) t._fit = [max, lines];
     if (!t || !t.isConnected || compact()) { if (t) t.style.fontSize = ''; return; }
     if (innerHeight < 864) max *= 0.84; // (a laptop's low screen)
     const w = t.clientWidth, key = t.textContent + '|' + w + '|' + max; let s = fits.get(key);
@@ -567,6 +568,13 @@
       if (doc.fonts && doc.fonts.status === 'loaded') fits.set(key, s);
     }
     t.style.fontSize = s.toFixed(3) + 'rem';
+  }
+  // the window gets another size: every title in view is fitted again
+  const refit = () => { for (const t of doc.querySelectorAll('#screens .say-t')) if (t._fit && (compact() || t.clientWidth)) fit(t, ...t._fit); };
+  // a circuit's title changes: fit it again. The fitting writes into the title itself (its measuring span), and those changes must not count: while a font still loads no size is kept, so it called itself for ever and the page froze
+  function follow(f, name, map) {
+    const eye = new MutationObserver(() => { f(); eye.takeRecords(); }); eye.observe(name, { childList: true, characterData: true, subtree: true }); eye.observe(map, { attributes: true, attributeFilter: ['class'] });
+    if (doc.fonts && doc.fonts.status !== 'loaded') doc.fonts.ready.then(() => { if (name.isConnected) f(); });
   }
   const sayHTML = o => `<h1 class="say-t">${o.title}</h1>${o.text ? `<p class="say-x">${o.text}</p>` : ''}${o.facts && o.facts.length ? facts(o.facts) : ''}${o.more || ''}`;
   function say(host, o) { let e = q(host, ':scope > .say'); if (!e) { e = h('div', 'say'); host.prepend(e); } e.innerHTML = sayHTML(o); const t = q(e, '.say-t'); if (t.isConnected) fit(t, o.max, o.lines); else G.requestAnimationFrame(() => fit(t, o.max, o.lines)); return e; }
@@ -1203,7 +1211,7 @@
       const busy = map.classList.contains('busy'); el.classList.toggle('busy', busy);
       if (busy) night(0.45); else if (flow.track) { night(0); show(flow.track); }
     };
-    new MutationObserver(seen).observe(name, { childList: true, characterData: true, subtree: true }); new MutationObserver(seen).observe(map, { attributes: true, attributeFilter: ['class'] });
+    follow(seen, name, map);
     G.requestAnimationFrame(seen);
     scr.nav = 'spatial';
     const old = scr.onKey, seed = by('gx-seed');
@@ -1408,7 +1416,7 @@
     const calm = () => { plainly(aiS, nice); plainly(sub, words); qa(stats, 'b').forEach(b => { const m = /^([\d.]+) ?(km|m)$/i.exec(b.textContent); if (m && !b.children.length) b.innerHTML = `${m[1]}<small>${m[2].toLowerCase()}</small>`; }); };
     calm(); [aiS, sub, stats].forEach(e => new MutationObserver(calm).observe(e, { childList: true, characterData: true, subtree: true }));
     const look = () => { fit(name, details ? 3.5 : 4.5, details ? 1 : 2); const busy = map.classList.contains('busy'); el.classList.toggle('making', busy); if (busy) night(0.45); else if (flow.track) { night(0); show(flow.track); } };
-    new MutationObserver(look).observe(name, { childList: true, characterData: true, subtree: true }); new MutationObserver(look).observe(map, { attributes: true, attributeFilter: ['class'] }); G.requestAnimationFrame(look);
+    follow(look, name, map); G.requestAnimationFrame(look);
     scr.nav = 'spatial';
     const old = scr.onKey, seed = items.find(i => i.step);
     // (the seed closes as soon as one goes up or down from it)
@@ -1421,8 +1429,8 @@
   SK.register({
     id: 'neon', name: 'Neon', bg, icons: {},
     screens: { '*': every, title: titleScreen, welcome: welcomeScreen, mode: modeScreen, offers: offersScreen, gen: s => (F1.GenMenu && q(s.el, '.gx-rail') ? placesScreen : genScreen)(s), genSaved: genSavedScreen, profile: profileScreen, loading: loadScreen, pause: pauseScreen, ttend: ttendScreen, results: resultsScreen, quali: qualiScreen, standings: standingsScreen, main: mainScreen, track: trackScreen, team: teamScreen, driver: driverScreen, setup: setupScreen, carsetup: carSetupScreen, settings: settingsScreen, themes: themesScreen, gfxadv: advScreen, keys: keysScreen, controls: controlsScreen, wheel: wheelScreen, wheelmap: wheelMapScreen, wheelcal: wheelCalScreen },
-    mount() { small(); bodyEye = new MutationObserver(small); bodyEye.observe(doc.body, { attributes: true, attributeFilter: ['class'] }); },
-    unmount() { if (bodyEye) bodyEye.disconnect(); bodyEye = null; doc.documentElement.classList.remove('nx-small'); },
+    mount() { small(); bodyEye = new MutationObserver(small); bodyEye.observe(doc.body, { attributes: true, attributeFilter: ['class'] }); G.addEventListener('resize', refit); },
+    unmount() { G.removeEventListener('resize', refit); if (bodyEye) bodyEye.disconnect(); bodyEye = null; doc.documentElement.classList.remove('nx-small'); },
     showroom: live,
     parts: { header, teamcard: teamCard, opt: optPart, raceinfo: raceInfo },
     draw: { trackmap: { edge: null, s1: '#fff', s2: '#fff', s3: '#fff', mono: '#fff', overtake: C.go, num: '#c9c3d8', font: "600 13px Saira" } },

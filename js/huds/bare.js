@@ -36,7 +36,7 @@
     update(m) {
       const { text, on, style, cls } = F1.HUD.set, t = e.t;
       text(t.speed, m.speed); text(t.gear, m.gear);
-      text(t.lap, m.tt ? 'LAP ' + m.lap : `P${m.pos}/${m.cars}  LAP ${m.lap}/${m.laps}`);
+      text(t.lap, m.tt ? 'LAP ' + m.lap : `${m.pos === '-' ? '-' : 'P' + m.pos}/${m.total}  LAP ${m.lap}${m.of}`);
       text(t.cur, F1.U.fmtTime(m.time.cur)); text(t.last, F1.U.fmtTime(m.time.last)); text(t.best, F1.U.fmtTime(m.time.best));
       text(t.delta, m.time.delta == null ? '' : F1.U.fmtGap(m.time.delta)); on(t.delta, 'up', m.time.delta > 0);
       m.sectors.forEach((s, k) => cls(e.sec[k], s));
@@ -66,7 +66,7 @@
         cls(r.el, 'b-row' + (c.me ? ' me' : '') + (c.fastest ? ' fl' : '') + (c.out ? ' out' : ''));
       }
     },
-    message(o) { const d = Skin.h('div', 'b-msg ' + o.kind, o.text + (o.sub ? `<small>${o.sub}</small>` : '')); e.msgs.appendChild(d); while (e.msgs.children.length > 3) e.msgs.firstChild.remove(); setTimeout(() => d.remove(), o.dur * 1000); },
+    message(o) { const d = Skin.h('div', 'b-msg ' + o.kind, o.own(o.text) + (o.sub ? `<small>${o.sub}</small>` : '')); e.msgs.appendChild(d); while (e.msgs.children.length > 3) e.msgs.firstChild.remove(); setTimeout(() => d.remove(), o.dur * 1000); },
     big(text) { const b = e.t.big; b.textContent = text; clearTimeout(b._t); b._t = setTimeout(() => { b.textContent = ''; }, 1200); },
     map(m, draw) { draw(e.map, 160, { edge: null, lineW: 3 }); },
     pit(o) {

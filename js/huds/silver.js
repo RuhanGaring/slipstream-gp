@@ -20,6 +20,13 @@
     <path class="p" data-p="floor" d="M40 50h20l3 6 9 6v38l-8 26H36l-8-26V62l9-6z"/><path class="p" data-p="podL" d="M41 62l-10 5v28l8 22h2z"/><path class="p" data-p="podR" d="M59 62l10 5v28l-8 22h-2z"/>
     <path class="c" d="M50 52l6 8v14H44V60z"/><path class="p" data-p="rw" d="M28 138h44v13H28z"/>
     ${wheelAt.map(([x, y], k) => `<rect class="w" data-w="${k}" x="${x}" y="${y}" width="${k < 2 ? 16 : 18}" height="${k < 2 ? 32 : 36}" rx="3"/>`).join('')}</svg>`;
+  // the canvases take the size the css gives them (a phone's are smaller), and again when the window changes
+  const size = () => {
+    if (!E) return; for (const c of [E.ringCv, E.map]) c.style.width = c.style.height = '';
+    const rs = Math.max(40, E.ringCv.clientWidth || 140), ms = E.map.clientWidth || 0;
+    ring = F1.HUD.canvas(E.ringCv, rs, rs); E.rs = rs; E.lastRing = '';
+    if (ms) F1.HUD.canvas(E.map, ms, ms); E.ms = ms;
+  };
   const hud = {
     build(box) {
       box.innerHTML = `
@@ -41,14 +48,10 @@
         rev: qq('.hd-rev i'), dash: q('.hd-dash'), car: q('.hd-car'), wheel: qq('.w'), parts: qq('.p'), wt: qq('.cr-w > span'), thr: q('.hd-ped .t u'), brk: q('.hd-ped .b u'), ers: q('.hd-ers'), erb: q('.hd-ers u'), tells: q('.hd-tells'), pit: q('.hd-pit'), pitRow: q('.pt-row'),
         mouse: q('.hd-mouse'), dz: q('.hd-mouse s'), raw: q('.hd-mouse i'), out: q('.hd-mouse u'), sl: q('.hd-spot.l'), sr: q('.hd-spot.r'), k: {} };
       for (const x of qq('[data-k]')) E.k[x.dataset.k] = x;
-      E.map._size = 0; ring = null; E.ringCv = q('.hd-gear canvas');
+      E.map._size = 0; ring = null; E.ringCv = q('.hd-gear canvas'); addEventListener('resize', size);
     },
     setup(m) {
-      const S = F1.HUD.set;
-      // (the canvases take the size the css gave them: a phone's are smaller)
-      const rs = Math.max(40, E.ringCv.clientWidth || 140), ms = E.map.clientWidth || 0;
-      ring = F1.HUD.canvas(E.ringCv, rs, rs); E.rs = rs; E.lastRing = '';
-      if (ms) F1.HUD.canvas(E.map, ms, ms); E.ms = ms;
+      const S = F1.HUD.set; size();
       E.tower.textContent = '';
       R = Array.from({ length: m.tt ? 0 : m.cars }, () => { const r = h('div', 'rw', '<b class="n"></b><i class="c"></i><b class="d"></b><span class="g"></span><em class="t"></em>'); E.tower.appendChild(r); return { el: r, c: r.children, key: '' }; });
       S.text(E.k.unit, m.units); E.msgs.textContent = '';
@@ -60,11 +63,11 @@
       const { text, on, style, cls } = F1.HUD.set, k = E.k, t = m.time;
       // place, lap, clock
       if (!m.tt) {
-        text(k.pos, m.pos); text(k.of, '/' + m.cars);
-        if (E.pos && E.pos !== m.pos && !Skin.still()) { k.pos.classList.remove('up', 'dn'); void k.pos.offsetWidth; k.pos.classList.add(m.pos < E.pos ? 'up' : 'dn'); }
+        text(k.pos, m.pos); text(k.of, '/' + m.total);
+        if (+E.pos && +m.pos && E.pos !== m.pos && !Skin.still()) { k.pos.classList.remove('up', 'dn'); void k.pos.offsetWidth; k.pos.classList.add(m.pos < E.pos ? 'up' : 'dn'); }
         E.pos = m.pos;
       }
-      text(k.lap, m.lap); text(k.laps, m.tt ? '' : '/' + m.laps);
+      text(k.lap, m.lap); text(k.laps, m.of);
       text(k.cur, U().fmtTime(t.cur)); text(k.last, U().fmtTime(t.last)); text(k.best, U().fmtTime(t.best));
       const d = t.delta; text(k.delta, d == null ? '' : U().fmtGap(d)); cls(k.delta, 'hd-delta' + (d == null ? ' none' : d > 0 ? ' slow' : ' quick'));
       for (let i = 0; i < 3; i++) cls(E.sec[i], m.sectors[i]);
@@ -122,7 +125,7 @@
       run(0, Math.min(lit, red), '#fff', 0.085); run(red, lit, '#ff4b55', 0.085);
     },
     message(o) {
-      const d = h('div', 'ms ' + (o.kind || 'plain'), `<b>${o.text}</b>${o.sub ? `<span>${o.sub}</span>` : ''}`);
+      const d = h('div', 'ms ' + (o.kind || 'plain'), `<b>${o.own(o.text)}</b>${o.sub ? `<span>${o.sub}</span>` : ''}`);
       E.msgs.appendChild(d); while (E.msgs.children.length > 3) E.msgs.firstChild.remove();
       later(() => { d.classList.add('gone'); later(() => d.remove(), 180); }, o.dur * 1000);
     },
@@ -148,7 +151,7 @@
       S.style(E.out, 'left', (o.out < 0 ? 50 + o.out * 50 : 50).toFixed(1) + '%'); S.style(E.out, 'width', (Math.abs(o.out) * 50).toFixed(1) + '%');
       S.text(E.k.msw, o.locked ? 'Mouse steering' : 'Mouse steering, cursor mode');
     },
-    remove() { E = null; R = []; ring = null; clearTimeout(bigT); waits.forEach(clearTimeout); waits.clear(); },
+    remove() { removeEventListener('resize', size); E = null; R = []; ring = null; clearTimeout(bigT); waits.forEach(clearTimeout); waits.clear(); },
   };
   // (an svg element's class is not a string: written through its attribute, and only when it changed)
   const cls0 = (e, v) => { if (e._c0 !== v) { e.setAttribute('class', v); e._c0 = v; } };

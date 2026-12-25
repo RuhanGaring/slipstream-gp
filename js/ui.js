@@ -1374,14 +1374,9 @@
   //   R: the choices (Game.raceDefaults, saved as slip_race). x: { sim, kind, tt, watch, driver }, watch for spectate
   const FMT = { race: 'RACE ONLY', quali: 'QUALIFYING + RACE', full: 'PRACTICE + QUALIFYING + RACE' };
   const onOffT = v => (v ? 'ON' : 'OFF'), HELP_T = v => ['OFF', 'LOW', 'HIGH'][v];
-  // the hour the race starts at
-  const TOD_H = ['track', 5.5, 7, 9, 12, 15, 17.5, 18.5, 19.5, 21, 23, 0], TOD_WORD = { 5.5: 'DAWN', 7: 'MORNING', 9: 'MORNING', 12: 'MIDDAY', 15: 'AFTERNOON', 17.5: 'SUNSET', 18.5: 'DUSK', 19.5: 'NIGHT', 21: 'NIGHT', 23: 'NIGHT', 0: 'MIDNIGHT' };
-  const hhmm = v => String(Math.floor(v)).padStart(2, '0') + ':' + String(Math.round((v % 1) * 60)).padStart(2, '0');
-  // The weather: the sky (the circuit's own, sunny, or cloudy at a cover) and, in simulation races, rain at a strength
-  // or a changeable day. (The older 'light' and 'heavy' read as rain at 0.4 and 0.8; where it cannot rain, rain is cloud:
-  // wxCfg in js/game.js)
-  const WX_NAME = { dry: 'CIRCUIT SKY', sunny: 'SUNNY', cloudy: 'CLOUDY', rain: 'RAIN', mixed: 'CHANGEABLE' }, CLOUD_NAME = { 0.25: 'LIGHT', 0.5: 'HALF', 0.75: 'MOSTLY CLOUDY', 1: 'OVERCAST' }, RAIN_NAME = { 0.2: 'DRIZZLE', 0.4: 'LIGHT', 0.6: 'MODERATE', 0.8: 'HEAVY', 1: 'STORM' };
-  const wxKinds = x => (x.sim && !x.tt ? ['dry', 'sunny', 'cloudy', 'rain', 'mixed'] : ['dry', 'sunny', 'cloudy']);
+  // (the options a room has too have their values and words in js/data.js)
+  const OPT = Data.OPTIONS, wxKinds = OPT.weather.of;
+  // (The older 'light' and 'heavy' read as rain at 0.4 and 0.8)
   const wxOf = (R, x) => { const k = R.weather === 'light' || R.weather === 'heavy' ? 'rain' : R.weather || 'dry'; return wxKinds(x).includes(k) ? k : 'cloudy'; };
   const cloudOf = R => (R.cloudLv == null ? 0.75 : R.cloudLv), rainOf = R => (R.rainLv == null ? (R.weather === 'heavy' ? 0.8 : R.weather === 'light' ? 0.4 : 0.6) : R.rainLv);
   // (arcade and simulation keep their own damage setting and racing line)
@@ -1397,10 +1392,10 @@
       { name: 'Grid size', of: [10, 16, 20], get: R => R.field, set: (R, v) => { R.field = v; }, text: v => v + ' CARS' },
     ] },
     { id: 'weather', name: 'Weather and time', short: 'Weather', rows: [
-      { name: 'Weather', say: x => 'Circuit sky is the usual sky of the circuit. ' + (wxKinds(x).includes('rain') ? 'On a changeable day rain comes or goes during the race' : 'Rain is for simulation races only'), of: wxKinds, get: wxOf, set: (R, v) => { if (v === 'rain' && R.rainLv == null) R.rainLv = rainOf(R); R.weather = v; }, text: v => WX_NAME[v] },
-      { name: 'Cloud cover', say: 'How much of the sky is cloud', needs: (R, x) => wxOf(R, x) === 'cloudy', of: [0.25, 0.5, 0.75, 1], get: cloudOf, set: (R, v) => { R.cloudLv = v; }, text: v => CLOUD_NAME[v] },
-      { name: 'Rain intensity', say: 'How hard it rains', on: x => wxKinds(x).includes('rain'), needs: (R, x) => wxOf(R, x) === 'rain', of: [0.2, 0.4, 0.6, 0.8, 1], get: rainOf, set: (R, v) => { R.rainLv = v; }, text: v => RAIN_NAME[v] },
-      { name: 'Time of day', say: 'When the session starts. At dusk and at night the floodlights are on', of: TOD_H, get: R => (R.tod == null ? 'track' : R.tod), set: (R, v) => { R.tod = v; }, text: v => (v === 'track' ? 'CIRCUIT DEFAULT' : hhmm(v) + (TOD_WORD[v] ? '  ' + TOD_WORD[v] : '')) },
+      { ...OPT.weather, get: wxOf, set: (R, v) => { if (v === 'rain' && R.rainLv == null) R.rainLv = rainOf(R); R.weather = v; } },
+      { ...OPT.cloudLv, needs: (R, x) => wxOf(R, x) === 'cloudy', get: cloudOf, set: (R, v) => { R.cloudLv = v; } },
+      { ...OPT.rainLv, on: x => wxKinds(x).includes('rain'), needs: (R, x) => wxOf(R, x) === 'rain', get: rainOf, set: (R, v) => { R.rainLv = v; } },
+      { ...OPT.tod, get: R => (R.tod == null ? 'track' : R.tod), set: (R, v) => { R.tod = v; } },
     ] },
     { id: 'car', name: 'Car', on: x => x.sim, rows: [
       { name: 'Starting tyre', say: x => (x.watch ? `For the car of ${x.driver} only. The other teams choose for themselves` : x.tt ? 'Auto is the medium tyre' : 'Auto is the choice of your engineer, with rain tyres on a wet grid'), of: ['auto', 'S', 'M', 'H'], get: R => R.compound, set: (R, v) => { R.compound = v; }, text: v => (v === 'auto' ? 'AUTO' : F1.Car.COMPOUNDS[v].name) },
@@ -1418,11 +1413,11 @@
     ] },
     { id: 'rules', name: x => (x.tt ? 'Damage' : 'Rules and damage'), short: x => (x.tt ? 'Damage' : 'Rules'), rows: [
       { name: 'Flashbacks', say: 'Rewind after a mistake and drive it again. Not in qualifying', on: x => !x.tt && !x.watch, of: [0, 1, 3, 5, 10, 'inf'], get: R => (R.flashbacks == null ? 5 : R.flashbacks), set: (R, v) => { R.flashbacks = v; }, text: v => (v === 'inf' ? 'UNLIMITED' : v ? v + ' PER RACE' : 'OFF') },
-      { name: 'Safety car', say: 'On: it can come out, for example after a crash. Always: it comes out in every race of 3 laps or more', on: x => !x.tt, of: ['on', 'off', 'always'], get: R => R.safetyCar || 'on', set: (R, v) => { R.safetyCar = v; }, text: v => v.toUpperCase() },
-      { name: 'Mandatory pit stop', say: 'Every car must use two different tyres. Not in a wet race', on: x => x.sim && !x.tt, needs: R => R.laps >= 5, apart: true, of: [true, false], get: R => R.mandatory !== false, set: (R, v) => { R.mandatory = v; }, text: onOffT },
+      { ...OPT.safetyCar, on: x => !x.tt, get: R => R.safetyCar || 'on', set: (R, v) => { R.safetyCar = v; } },
+      { ...OPT.mandatory, on: x => x.sim && !x.tt, needs: R => R.laps >= 5, apart: true, get: R => R.mandatory !== false, set: (R, v) => { R.mandatory = v; } },
       { name: 'Collision penalties', say: 'Time penalties for causing a collision, for you and the AI drivers alike. Normal: a clear mistake that cost the other driver something. Strict: light contact and the first lap count in full', on: x => x.sim && !x.tt, of: ['off', 'normal', 'strict'], get: R => R.collisions || 'normal', set: (R, v) => { R.collisions = v; }, text: v => v.toUpperCase() },
-      { name: 'Damage', say: x => 'Full: parts break off, tyres puncture, the engine and the gearbox can fail' + (x.sim ? '. Front wing only: nothing else breaks' : ''), of: x => (x.sim ? ['full', 'limited', 'off'] : ['off', 'full']), get: damageOf, set: (R, v, x) => { R[x.sim ? 'damage' : 'damageArcade'] = v; }, text: v => ({ full: 'FULL', limited: 'FRONT WING ONLY', off: 'OFF' })[v] },
-      { name: 'Crash physics', say: 'How the car crumples. Original: in a few large pieces. Soft-body: every part bends and folds by itself', needs: (R, x) => damageOf(R, x) === 'full', of: ['std', 'beam'], get: R => (R.crash === 'beam' ? 'beam' : 'std'), set: (R, v) => { R.crash = v; }, text: v => ({ std: 'ORIGINAL', beam: 'SOFT-BODY' })[v] },
+      { ...OPT.damage, get: damageOf, set: (R, v, x) => { R[x.sim ? 'damage' : 'damageArcade'] = v; } },
+      { ...OPT.crash, needs: (R, x) => damageOf(R, x) === 'full', get: R => (R.crash === 'beam' ? 'beam' : 'std'), set: (R, v) => { R.crash = v; } },
     ] },
   ];
   S.setup = (o = {}) => {
@@ -1508,7 +1503,7 @@
       const t = Data.TEAMS[flow.team || 0], d = t.drivers[flow.driver || 0];
       const def = kind === 'champ' ? null : F1.Tracks.byId(flow.track) || F1.Tracks.list()[0], rounds = def ? null : F1.Game.nextCalendar(flow.career);
       teamVars(sum, t);
-      const wk = wxOf(R, x), low = s => s.charAt(0) + s.slice(1).toLowerCase(), wx = wk === 'rain' ? low(RAIN_NAME[rainOf(R)]) + ' rain' : wk === 'cloudy' ? 'Cloudy, ' + CLOUD_NAME[cloudOf(R)].toLowerCase() : low(WX_NAME[wk]);
+      const wk = wxOf(R, x), low = s => s.charAt(0) + s.slice(1).toLowerCase(), wx = wk === 'rain' ? low(OPT.rainLv.text(rainOf(R))) + ' rain' : wk === 'cloudy' ? 'Cloudy, ' + OPT.cloudLv.text(cloudOf(R)).toLowerCase() : low(OPT.weather.text(wk));
       info.innerHTML = `${def ? `<div class="wk-trk"><div><div class="wk-nm">${def.name}</div><div class="wk-ct">${def.flag && FLAGS[def.flag] ? flag(def.flag) : ''}<span>${def.country.toUpperCase()}</span></div></div><canvas></canvas></div>`
           : `<div class="wk-trk"><div><div class="wk-nm">${rounds.length} rounds</div><div class="wk-ct"><span>${rounds.map(x => x.name).join('  /  ').toUpperCase()}</span></div></div></div>`}
         ${x.watch ? '<div class="wk-drv"><span class="dn"><small>From the stands</small>SPECTATING<em>Every car, every camera</em></span></div>' : `<div class="wk-drv"><span class="no">${d[3]}</span><span class="dn"><small>${d[0]}</small>${d[1].toUpperCase()}<em>${t.name}</em></span></div>`}
@@ -1945,13 +1940,13 @@
       if (sec) { col.appendChild(h('div', 'opt sec', sec)); sec = null; }
       col.appendChild(row.el); items.push(row);
     });
-    const pre = h('div', 'opt sec', 'PRESET  ' + '<b class="adv-pre"></b>');
+    const pre = h('div', 'opt sec', 'PRESET  ' + '<b class="adv-pre"></b>'), preName = pre.querySelector('.adv-pre'); // (kept here: a theme may put it elsewhere)
     c1.insertBefore(pre, c1.firstChild);
     const ap = applyButton(c2, items, () => touched());
     const back = h('div', 'btn', '<span>BACK</span><span class="arrow">&#8592;</span>');
     c2.appendChild(back);
     items.push({ el: back, activate: () => doBack() });
-    function touched() { items.forEach(i => i.render && i.render()); pre.querySelector('.adv-pre').textContent = gx.preset.toUpperCase(); ap.update(); }
+    function touched() { items.forEach(i => i.render && i.render()); preName.textContent = gx.preset.toUpperCase(); ap.update(); }
     touched();
     const two = h('div', 'two adv');
     c1.style.maxWidth = c2.style.maxWidth = '';
@@ -1972,9 +1967,9 @@
     const rows = (arr) => arr.map(([a, b]) => `<div class="ctl"><span>${a}</span><span class="k">${k(b)}</span></div>`).join('');
     const g = h('div', 'ctl-grid');
     const touch = document.body.classList.contains('mobile'), touchRows = touch ? `<div class="crumbs c-first">TOUCH</div>${rows([['Steer', 'LEFT PAD'], ['Gas / brake', 'RIGHT PEDALS'], ['Overtake / pit', 'OVT PIT'], ['Camera / pause', 'CAM II']])}` : '';
-    g.innerHTML = `<div>${touchRows}<div class="crumbs ${touch ? 'c-next' : 'c-first'}">DRIVING</div>${(() => { const K = F1.Game.keyName; return rows([['Throttle', K('thr') + ' &#8593;'], ['Brake / reverse', K('brk') + ' &#8595;'], ['Steer', K('left') + ' ' + K('right')], ['Flashback (hold)', K('flash')], ['Overtake mode (simulation)', K('drs')], ['Shift up / down (manual)', K('up') + ' ' + K('down')], ['Pit strategy (simulation)', K('pit')], ['Reset car (simulation: when stuck)', K('reset')]]); })()}</div>
+    g.innerHTML = `<div>${touchRows}<div class="crumbs ${touch ? 'c-next' : 'c-first'}">DRIVING</div>${(() => { const K = F1.Game.keyName; return rows([['Throttle', K('thr') + ' &#8593;'], ['Brake / reverse', K('brk') + ' &#8595;'], ['Steer', K('left') + ' ' + K('right')], ['Flashback (hold)', K('flash')], ['Overtake mode (simulation)', K('drs')], ['Shift up / down (manual)', K('up') + ' ' + K('down')], ['Pit strategy (simulation)', K('pit')], ['Reset car (simulation: when stuck)', K('reset')], ['Quick message (multiplayer), then 1 to 8', K('msg')]]); })()}</div>
       <div><div class="crumbs c-first">GENERAL</div>${rows([['Pause', 'ESC'], ['Camera mode', 'C'], ['Tilt camera', '- / +'], ['Turn camera', '[ / ]'], ['Reset camera angle', '\\'], ['Zoom near / standard / far', 'Z'], ['Mouse steering on / off', 'RMB'], ['Mute', 'M'], ['Hide HUD', 'H'], ['Menu select', 'ENTER'], ['Back', 'ESC']])}
-      <div class="crumbs c-next">GAMEPAD</div>${rows([['Steer', 'LS'], ['Throttle / brake', 'RT LT'], ['Overtake / pit', 'A Y'], ['Gears', 'RB LB'], ['Flashback', 'VIEW'], ['Reset car', 'X'], ['Pause', 'START']])}
+      <div class="crumbs c-next">GAMEPAD</div>${rows([['Steer', 'LS'], ['Throttle / brake', 'RT LT'], ['Overtake / pit', 'A Y'], ['Gears', 'RB LB'], ['Flashback', 'VIEW'], ['Reset car', 'X'], ['Quick message (multiplayer)', 'D-PAD'], ['Pause', 'START']])}
       <div class="crumbs c-next">RACING WHEEL</div>${rows([['Calibrate, map buttons, force feedback', 'WHEEL SETTINGS']])}</div>`;
     wrap.appendChild(g);
     const kb = h('div', 'btn nar', '<span>CHANGE KEYS</span><span class="arrow">&#8594;</span>');
@@ -2251,7 +2246,7 @@
     const scr = { el, items, wheelOwn: false };
     const rows = W.ACTIONS.map(([a, label], i) => {
       const r = h('div', 'opt', `<div class="on">${label}</div><div class="wm-b"></div>`);
-      (i < 7 ? c1 : c2).appendChild(r);
+      (i < 8 ? c1 : c2).appendChild(r);
       const it = { el: r, act: a, activate: () => start(a, label) };
       items.push(it);
       return it;
@@ -2310,7 +2305,7 @@
     const def = o.def, tr = o.tr;
     const num = o.round ? String(o.round).padStart(2, '0') : def.gen ? 'GEN' : def.imported ? def.flag : String((F1.Tracks.list().indexOf(def) + 1) || F1.Tracks.DEFS.indexOf(def) + 1).padStart(2, '0');
     const rnd = o.round ? `ROUND ${o.round}  /  ` : '';
-    const session = o.quali != null ? rnd + 'QUALIFYING  ' + ['Q1', 'Q2', 'Q3'][o.quali] : o.practice ? rnd + 'FREE PRACTICE' : o.mode === 'tt' ? 'TIME TRIAL' : o.round ? `ROUND ${o.round} OF ${o.total}` : o.weekend ? 'GRAND PRIX' : o.daily ? 'DAILY RACE' : 'QUICK RACE';
+    const session = o.quali != null ? rnd + 'QUALIFYING  ' + ['Q1', 'Q2', 'Q3'][o.quali] : o.practice ? rnd + 'FREE PRACTICE' : o.mode === 'tt' ? 'TIME TRIAL' : o.round ? `ROUND ${o.round} OF ${o.total}` : o.weekend ? 'GRAND PRIX' : o.daily ? 'DAILY RACE' : o.net ? 'MULTIPLAYER' : 'QUICK RACE';
     const handling = o.mode === 'sim' || (o.mode === 'tt' && o.ttHandling === 'sim') ? 'SIMULATION' : 'ARCADE';
     const tc = o.team.base === '#121417' ? o.team.accent : o.team.base;
     el.innerHTML = `
@@ -2326,7 +2321,7 @@
           <div><b class="ld-km">${tr ? (tr.L / 1000).toFixed(3) : '-.---'}</b><span>KM</span></div>
           <div><b class="ld-cn">${tr ? tr.apexes.length : '-'}</b><span>CORNERS</span></div>
           <div><b class="ld-ot">${tr ? tr.drs.length : '-'}</b><span>OVERTAKE ZONES</span></div>
-          ${o.laps ? `<div><b>${o.laps}</b><span>LAPS</span></div>` : ''}
+          ${o.span ? `<div><b>${o.span[0]}</b><span>${o.span[1]}</span></div>` : o.laps ? `<div><b>${o.laps}</b><span>LAPS</span></div>` : ''}
           <div><b>${o.best ? U.fmtTime(o.best) : '--:--.---'}</b><span>YOUR BEST</span></div>
         </div>
         <div class="ld-driver" style="--tc:${tc}"><i></i><span><b>${o.driver[0]} ${o.driver[1].toUpperCase()}</b><small>${o.team.name.toUpperCase()}  /  #${o.driver[3]}</small></span></div>
@@ -2431,14 +2426,14 @@
   S.results = o => {
     const el = h('div');
     const wrap = h('div', 'menu-wrap stage');
-    const race = o.race, res = race.result;
+    const race = o.race, res = race.result, mine = c => (race.net ? c === race.player && !(F1.Game.net && F1.Game.net.o.watch) : c.isPlayer); // (whoever only watched a multiplayer race has no car in it)
     const champ = F1.Game.flow && F1.Game.flow.kind === 'champ' && F1.Game.champ;
     wrap.innerHTML = `<div class="crumbs">${champ ? 'ROUND ' + (champ.round + 1) + ' OF ' + F1.Tracks.calendar(champ).length + '  /  ' : ''}${race.track.name.toUpperCase()}</div><div class="h1">RACE CLASSIFICATION</div>`;
     const pod = h('div', 'podium');
     [1, 0, 2].forEach(k => {
       const c = res[k];
       if (!c) return;
-      const d = h('div', `pod p${k + 1}${(race.net ? c === race.player : c.isPlayer) ? ' me' : ''}`);
+      const d = h('div', `pod p${k + 1}${mine(c) ? ' me' : ''}`);
       d.style.setProperty('--tc', c.team.base === '#121417' ? c.team.accent : c.team.base);
       d.innerHTML = `<div class="pp">P${k + 1}</div><div class="pd">${c.driver.first} ${c.driver.last}</div><div class="pt">${c.team.name.toUpperCase()}</div>`;
       pod.appendChild(d);
@@ -2449,10 +2444,10 @@
       let time;
       if (!c.finished) time = 'DNF';
       else if (k === 0) time = U.fmtTime(c.total);
-      else if (c.lapTimes.length < leader.lapTimes.length) time = '+' + (leader.lapTimes.length - c.lapTimes.length) + ' LAP';
-      else time = '+' + (c.total - leader.total).toFixed(3);
+      else if (!race.byLap && c.lapTimes.length < leader.lapTimes.length) time = '+' + (leader.lapTimes.length - c.lapTimes.length) + ' LAP';
+      else { const g = c.total - leader.total; time = '+' + g.toFixed(g > 0 && g < 0.001 ? 4 : 3); } // (a photo finish)
       const fl = race.fastest && race.fastest.car === c;
-      return `<tr class="${(race.net ? c === race.player : c.isPlayer) ? 'me' : ''}"><td class="pos">${k + 1}</td><td><span class="sw" style="background:${c.team.base === '#121417' ? c.team.accent : c.team.base}"></span>${c.driver.first} ${c.driver.last.toUpperCase()}</td>
+      return `<tr class="${mine(c) ? 'me' : ''}"><td class="pos">${k + 1}</td><td><span class="sw" style="background:${c.team.base === '#121417' ? c.team.accent : c.team.base}"></span>${c.driver.first} ${c.driver.last.toUpperCase()}</td>
         <td>${c.team.name}</td><td>${time}${c.penalty ? ` <span class="pen">(+${c.penalty}s)</span>` : ''}</td><td class="${fl ? 'fl' : ''}">${U.fmtTime(c.bestLap)}</td><td>${race.sim ? c.pitStops : '-'}</td><td>${c.gridPos}</td><td class="pts">${c.points || ''}</td></tr>`;
     }).join('');
     const tbl = h('div');
@@ -2468,7 +2463,8 @@
       if (st.walls || st.hits) lines.push(`<b>${st.walls || 0}</b> wall hit${st.walls === 1 ? '' : 's'}, <b>${st.hits || 0}</b> contact${st.hits === 1 ? '' : 's'}`);
       else if (p.finished) lines.push('<b>Clean race</b>: no contact at all');
       if (o.flashbacks) lines.push(`<b>${o.flashbacks}</b> flashback${o.flashbacks > 1 ? 's' : ''} used`);
-      // what to try next
+      if (race.net) lines.push(...F1.NetUI.resultLines(race));
+      // what to try next (with other players the host has set the race: no tips)
       let tip = '';
       const a = p.assist, dn = race.cfg.difficulty == null ? 2 : race.cfg.difficulty, rank = Data.ORDER.indexOf(dn);
       if (!p.finished) tip = 'Tip: turn on Brake help, or lower the damage setting, to reach the flag.';
@@ -2477,6 +2473,7 @@
       else if (pos === 1 && rank < Data.ORDER.length - 1 && !race.adapt) tip = `You won. Try ${Data.DIFFICULTY[Data.ORDER[rank + 1]].name} next.`;
       else if (pos > race.cars.length * 0.7 && rank > 0 && !race.adapt) tip = `Tip: ${Data.DIFFICULTY[Data.ORDER[rank - 1]].name} or Match my pace would give you a closer race.`;
       else if (a.brakeHelp === 2 && pos <= 3) tip = 'You are ready to try Brake help on Low.';
+      if (race.net) tip = '';
       const sc = o.scored || {};
       if (sc.daily) lines.push(`Daily race: best <b>P${sc.daily.best || '-'}</b>, streak <b>${sc.daily.streak}</b>`);
       const tro = (sc.got || []).map(t => `<div class="db-tro"><b>TROPHY</b>${t.name}<span>${t.text}</span></div>`).join('');
@@ -2580,9 +2577,9 @@
   let netP = null;
   const netFiles = () => netP || (netP = (async () => {
     const at = document.head.querySelector('link[href*="css/import.css"]'), put = (tag, o, where) => new Promise((ok, no) => { const e = Object.assign(document.createElement(tag), o); e.onload = ok; e.onerror = () => { e.remove(); no(new Error('no ' + (o.src || o.href))); }; if (where) where.after(e); else document.head.appendChild(e); });
-    for (const n of ['nethud', 'net']) if (!document.head.querySelector(`link[href*="css/${n}.css"]`)) await put('link', { rel: 'stylesheet', href: `css/${n}.css${VER}` }, at);
-    for (const [n, there] of [['netsim', () => F1.NetSim], ['net', () => F1.Net], ['netui', () => F1.NetUI]]) if (!there()) await put('script', { src: `js/${n}.js${VER}` });
-    S.net = F1.NetUI.screen({ h, foot, sure, drawTrackMap, peek, tcol, setFocus, go, UI, compact });
+    for (const n of ['nethud', 'netplay', 'net']) if (!document.head.querySelector(`link[href*="css/${n}.css"]`)) await put('link', { rel: 'stylesheet', href: `css/${n}.css${VER}` }, at);
+    for (const [n, there] of [['netsim', () => F1.NetSim], ['netrules', () => F1.NetRules], ['netfair', () => F1.NetFair], ['netset', () => F1.NetSet], ['netprint', () => F1.NetPrint], ['netsame', () => F1.NetSame], ['net', () => F1.Net], ['netplay', () => F1.NetPlay], ['netopen', () => F1.NetOpen], ['netmod', () => F1.NetMod], ['netplayui', () => F1.NetPlayUI], ['netui', () => F1.NetUI]]) if (!there()) await put('script', { src: `js/${n}.js${VER}` });
+    S.net = F1.NetUI.screen({ h, foot, sure, drawTrackMap, peek, tcol, setFocus, go, key, UI, compact, FLAGS });
   })());
   S.net = () => {
     const el = h('div', 'wk'), body = h('div', 'wk-body stage', '<h1 class="pg-t">Multiplayer</h1><p class="net-wait">Loading. This takes a moment.</p>'), scr = { el, items: [], back: () => go('main') };
@@ -2590,6 +2587,15 @@
     netFiles().then(() => { if (UI.cur === scr) go('net'); }, e => { netP = null; console.warn('multiplayer:', e); body.lastChild.textContent = 'Multiplayer could not be loaded. Check your internet connection, go back and try again.'; });
     return scr;
   };
+  // (a page loaded anew by the host of a room: back into the room without asking, js/netplay.js comeback)
+  try {
+    if (sessionStorage.getItem('slip_net_tab')) {
+      const when = (f, then) => { const w = setInterval(() => { if (f()) { clearInterval(w); then(); } }, 100); };
+      when(() => F1.Game && F1.Game.state === 'menu', () => netFiles().then(() => {
+        const s = F1.NetPlay.comeback(); if (s) when(() => window.__game && window.__game.ready, () => { F1.NetPlay.loaded(s); if (F1.Game.state === 'menu' && UI.cur && UI.cur.id === 'title') go('net'); });
+      }, () => { netP = null; }));
+    }
+  } catch (e) { /* no storage */ }
   // (an invitation opened in a page that has the game already)
   addEventListener('hashchange', () => { if (INVITED.test() && !(F1.Net && F1.Net.session) && F1.Game && F1.Game.state === 'menu' && UI.cur && UI.cur.id !== 'title') go('net'); });
 

@@ -152,7 +152,7 @@
     refs.kind.textContent = V.kind === 'replay' ? 'REPLAY' : 'LIVE';
     refs.trk.textContent = race.track.name.toUpperCase();
     const lap = Math.max(1, Math.min(race.laps || 1, P && P.leaderLap ? P.leaderLap : (order(race)[0] && order(race)[0].lap) || 1));
-    refs.lap.innerHTML = race.mode === 'tt' ? `<b>${fmt(race.time)}</b>` : `LAP <b>${lap}</b> / ${race.laps}`;
+    refs.lap.innerHTML = race.mode === 'tt' || race.byLap ? `<b>${fmt(race.time)}</b>` : `LAP <b>${lap}</b> / ${race.laps}`;
     // the car card
     refs.card.style.setProperty('--tc', tcol(c.team));
     refs.pos.textContent = race.mode === 'tt' ? '' : 'P' + (c.pos || '-');

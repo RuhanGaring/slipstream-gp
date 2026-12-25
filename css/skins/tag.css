@@ -464,3 +464,17 @@ body:not(.compact) :where(#screens) .gx2 .gx-split { grid-template-columns: calc
 .compact .tg-themes .th-say { position: sticky; z-index: 4; bottom: calc(68px + var(--safe-b)); margin: 0 -16px 14px; padding: 10px 16px; background: #131314; border-top: 2px solid var(--accent); gap: 2px 12px; font-size: 14px; } .compact .tg-themes .th-say b { font-size: 16px; } .compact .tg-themes .th-say small { font-size: 13px; }
 .compact .tg-themes .match .th-nm { padding-left: 8px; font-size: 14px; } .compact .tg-themes .match .th-st { padding: 0 8px 0 2px; }
 @media (orientation: landscape) { .compact .tg-themes .th-row { grid-template-columns: repeat(3, 1fr); } .compact .tg-themes .th-ui .th-row { grid-template-columns: repeat(5, 1fr); } }
+/* narrow windows: the measures and the letters stop shrinking at about 1050 px, so the panels at the right need the room at their left */
+@media (max-width: 1100px) {
+  body:not(.compact) .tg-day { left: calc(400 * var(--u)); right: var(--side); width: auto; }
+  body:not(.compact) :is(.p2, .p3) .tg-under { left: var(--side); right: var(--side); } body:not(.compact) .tg-under .bd-tab { width: 220px; } body:not(.compact) .tg-under .bd-tab .bd-h b { font-size: 14px; }
+  body:not(.compact) .trk.tg-strip { height: calc(272 * var(--u)); padding-top: calc(22 * var(--u)); } body:not(.compact) :where(#screens) .tg-strip .trk-info { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; } body:not(.compact) :where(#screens) .tg-strip .trk-stats { grid-column: 1; grid-row: 3; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px 12px; margin-top: 10px; } body:not(.compact) :where(#screens) .tg-strip .trk-stats b { font-size: 16px; } body:not(.compact) :where(#screens) .tg-strip .trk-blurb { display: none; }
+  body:not(.compact) :where(#screens) .tm-card { left: var(--side); right: var(--side); }
+  body:not(.compact) :where(#screens) .wk-trk { grid-template-columns: minmax(0, 1fr) calc(110 * var(--u)); } body:not(.compact) :where(#screens) .wk-trk canvas { width: calc(110 * var(--u)); } body:not(.compact) :where(#screens) .wk-nm { font-size: calc(27 * var(--u)); } body:not(.compact) .tg-setup .opt .v { font-stretch: 76%; } body:not(.compact) .tg-setup .weekend .btn.go { font-stretch: 100%; } body:not(.compact) :where(#screens) .wk-info .wk-grid { grid-template-columns: auto auto; justify-content: start; }
+  body:not(.compact) :where(#screens) #scr-gen .foot { flex-wrap: wrap; align-content: center; gap: 2px 12px; white-space: nowrap; }
+  body:not(.compact) .tg-report .pod img { display: none; } body:not(.compact) :where(#screens) .ch-nm { font-size: calc(42 * var(--u)); font-stretch: 104%; } body:not(.compact) :where(#screens) .db-pb { width: auto; padding-right: calc(16 * var(--u)); font-stretch: 84%; }
+}
+/* (calibrating: the words and the axis values keep clear of the drawn wheel and the pedals at the right) */
+body:not(.compact) #scr-wheelcal :is(.wc-s, .wc-live) { max-width: calc(100vw - var(--side) - 960 * var(--u)); }
+/* (the wheel page: the panel is low enough for Back to stand in view under it) */
+body:not(.compact) :where(#screens) .two.wh .opts { max-height: 70vh; } body:not(.compact) :where(#screens) .wh-dev:not(.none) { padding: calc(18 * var(--u)) calc(28 * var(--u)); } body:not(.compact) :where(#screens) .wh-steer { grid-template-columns: 76px 1fr auto; margin-top: calc(12 * var(--u)); } body:not(.compact) :where(#screens) .wh-steer .wh-l { grid-column: auto; } body:not(.compact) :where(#screens) .wh-ffb { margin-top: 8px; }

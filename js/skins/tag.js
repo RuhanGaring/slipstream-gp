@@ -782,7 +782,7 @@
       g.fillStyle = '#242427'; g.fillRect(0, 0, w, hh); if (tr) land(g, w, hh, tr, plan(tr, [w * 0.3, hh * 0.1, w * 0.66, hh * 0.8]), { step: Math.max(9, 15 * u), line: '#36363b', index: '#47474d', w: Math.max(1, 1.2 * u) });
     });
     const band = board('rb', (g, w, hh, u) => {
-      if (!tr) return; const q = fill(tr, small() ? [w * 0.04, hh * 0.44, w * 0.92, hh * 0.34] : [w * (cut - 0.02), hh * 0.09, w * (1.06 - cut), hh * 0.72]);
+      if (!tr) return; const q = fill(tr, small() ? [w * 0.04, hh * (hh > w && document.body.classList.contains('np-loads') ? 0.21 : 0.44), w * 0.92, hh * 0.34] : [w * (cut - 0.02), hh * 0.09, w * (1.06 - cut), hh * 0.72]);
       g.fillStyle = '#4d4d54'; ribbon(g, q); g.fillStyle = RED; ribbon(g, q, 0, Math.max(0.004, p));
     });
     pic.append(ground, band); el.prepend(pic);

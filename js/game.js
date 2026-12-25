@@ -184,7 +184,7 @@
   const guideProfile = (race, p, handling) => {
     const sim = handling !== 'arcade', o = Race.planOpts(race.track, sim, sim ? 1 : 0.94 * 1.12);
     if (sim) { o.gripB = o.grip; o.zone = true; }
-    return F1.Raceline.speedProfile(race.track, race.track.line, p.spec, o);
+    return F1.Raceline.onePress(race.track, F1.Raceline.speedProfile(race.track, race.track.line, p.spec, o));
   };
   const keyBrakeAt = p => (Game.settings.keyBrake !== 'full' && p.assist && !(p.assist.absL > 0) && F1.Car.keyBrake ? F1.Car.keyBrake(p.speed) : 1);
   // Keyboard mapping (Controls > Keyboard). Every action keeps a default key that the game's own
@@ -192,8 +192,10 @@
   // a race only (menus always use the keys they show). The arrow keys stay as extra driving keys.
   const ACTIONS = Game.ACTIONS = [['thr', 'Accelerate', 'KeyW'], ['brk', 'Brake and reverse', 'KeyS'], ['left', 'Steer left', 'KeyA'], ['right', 'Steer right', 'KeyD'],
     ['drs', 'Overtake mode', 'Space'], ['pit', 'Pit strategy', 'KeyP'], ['flash', 'Flashback', 'Backspace'], ['reset', 'Reset car', 'KeyR'], ['cam', 'Camera', 'KeyC'],
-    ['up', 'Shift up', 'KeyE'], ['down', 'Shift down', 'KeyQ'], ['ers', 'Energy mode', 'KeyX']];
+    ['up', 'Shift up', 'KeyE'], ['down', 'Shift down', 'KeyQ'], ['ers', 'Energy mode', 'KeyX'], ['msg', 'Quick message (multiplayer)', 'KeyB']];
   const binds = Game.binds = kept('slip_keys', Object.assign({}, ...ACTIONS.map(a => ({ [a[0]]: a[2] }))));
+  // (the message key came later than the others: whoever has its default on something else gets the next free one)
+  { const o = ACTIONS.filter(a => a[0] !== 'msg').map(a => binds[a[0]]); if (o.includes(binds.msg)) binds.msg = ['KeyB', 'KeyN', 'KeyV', 'KeyJ', 'KeyL'].find(k => !o.includes(k)) || binds.msg; }
   let remap = {};
   function buildRemap() {
     remap = {};
@@ -206,7 +208,7 @@
   Game.keyName = id => keyLabel(binds[id] || '');
   Game.keyLabel = keyLabel;
   // what a prompt in the race should name: the buttons of the device in use
-  const PAD_LABEL = { thr: 'RT', brk: 'LT', left: 'LS', right: 'LS', drs: 'A', pit: 'Y', flash: 'VIEW', reset: 'X', cam: 'B', up: 'RB', down: 'LB', ers: 'D-UP' };
+  const PAD_LABEL = { thr: 'RT', brk: 'LT', left: 'LS', right: 'LS', drs: 'A', pit: 'Y', flash: 'VIEW', reset: 'X', cam: 'B', up: 'RB', down: 'LB', ers: 'D-UP', msg: 'D-LEFT' };
   Game.hintKey = id => (Game.usingPad ? PAD_LABEL[id] : Game.keyName(id));
   // moving an action onto a key another action holds swaps the two
   Game.bindKey = (id, code) => {
@@ -421,6 +423,8 @@
       F1.Viewer.key(code);
       return;
     }
+    // (a multiplayer race's own keys first: js/netplay.js)
+    if (Game.net && Game.net.key && Game.state === 'race' && !Game.paused && Game.net.key(code)) return;
     // spectating: the viewer has the keys; Esc pauses as in a race
     if (Game.state === 'race' && !Game.paused && Game.spectate) {
       if (code === 'Escape') { pause(); return; }
@@ -536,7 +540,7 @@
     }
     if (asks) {
       if (pressed(1) || pressed(9)) asks.querySelector('button[type=button]').click();
-    } else if (viewing) {
+    } else if (Game.net && Game.net.pad && Game.state === 'race' && !Game.paused && Game.net.pad(pressed, viewing)) { /* js/netplay.js has used it */ } else if (viewing) {
       // replays and spectating: play or pause, change car, skip, leave
       if (pressed(0)) onKey('Space'); if (pressed(1)) onKey('Escape');
       if (pressed(14)) onKey('ArrowLeft'); if (pressed(15)) onKey('ArrowRight');
@@ -612,7 +616,8 @@
       if (Wh.pressed(dev, 'gearDown')) onKey('KeyQ');
       if (Wh.pressed(dev, 'pit')) onKey('KeyP');
       if (Wh.pressed(dev, 'ersMode')) onKey('KeyX');
-      if (Game.pitMenu) { if (Wh.pressed(dev, 'menuLeft')) onKey('ArrowLeft'); if (Wh.pressed(dev, 'menuRight')) onKey('ArrowRight'); if (Wh.pressed(dev, 'menuOk')) onKey('Enter'); }
+      if (Wh.pressed(dev, 'message')) onKey('KeyB');
+      if (Game.pitMenu || Game.net && (Game.spectate || Game.net.list && Game.net.list())) { if (Wh.pressed(dev, 'menuLeft')) onKey('ArrowLeft'); if (Wh.pressed(dev, 'menuRight')) onKey('ArrowRight'); if (Wh.pressed(dev, 'menuOk')) onKey('Enter'); }
       if (Wh.pressed(dev, 'camera')) onKey('KeyC');
       if (Wh.pressed(dev, 'reset')) onKey('KeyR');
       r.drs = Wh.held(dev, 'overtake');
@@ -1009,6 +1014,7 @@
         ctx.fillStyle = 'rgba(8,10,13,0.82)'; ctx.fillRect(q.x - 20, q.y - 22, 40, 15);
         ctx.fillStyle = c.team.base === '#121417' ? c.team.accent : c.team.base; ctx.fillRect(q.x - 20, q.y - 22, 3, 15);
         ctx.fillStyle = '#f4f6f8'; ctx.fillText(c.driver.code, q.x + 1.5, q.y - 14.5);
+        if (Game.net && Game.net.tag) Game.net.tag(ctx, c, q.x, q.y - 22);
         ctx.globalAlpha = 1;
       }
     }
@@ -1016,7 +1022,7 @@
 
   const TAGS = [], PLACED = [];
   // how a car's driver is called in a message: a person by name, an AI driver by the three letters
-  const nameOf = (race, c) => (race.net ? race.net.label(c) : c.driver.code);
+  const nameOf = (race, c) => (race.net ? race.net.label(c) : c.driver.code), whoOf = (race, c) => (race.net && race.net.man(c) ? c.driver.last : '');
   // The tag of a person (multiplayer): the name on white, a small head and shoulders before it, the team's colour at the
   // edge. Two of them never cover each other, the further one moves up
   const manCol = c => (c.team.base === '#eef2f7' ? c.team.accent : c.team.base);
@@ -1024,7 +1030,9 @@
   const close = (c, d) => { if (d < (NEAR.has(c) ? MAN_NEAR + 3 : MAN_NEAR)) { NEAR.add(c); return true; } NEAR.delete(c); return false; };
   function manTag(c, x, y, d, near) {
     // (no larger than an AI driver's tag there: the three letters)
+    // (never beneath the board, the lap time or a message; not at all when there is no room by its car)
     if (near) {
+      const p = HUD.aside(x - 20, y - 22, 40, 15, 120); if (!p) return; x = p[0] + 20; y = p[1] + 22;
       PLACED.push(x, y); ctx.globalAlpha = 0.96; ctx.fillStyle = '#f4f6f8'; ctx.fillRect(x - 20, y - 22, 40, 15);
       ctx.fillStyle = manCol(c); ctx.fillRect(x - 20, y - 22, 4, 15); ctx.fillStyle = '#14161b'; ctx.fillText(c.driver.code, x + 2, y - 14.5);
       if (Game.net && Game.net.tag) Game.net.tag(ctx, c, x, y - 22);
@@ -1032,11 +1040,12 @@
     }
     const name = c.driver.last, w = Math.ceil(ctx.measureText(name).width) + 27;
     for (let k = 0, on = true; on && k < 8; k++) { on = false; for (let j = 0; j < PLACED.length; j += 2) if (Math.abs(PLACED[j] - x) < w / 2 + 21 && Math.abs(PLACED[j + 1] - y) < 19) { on = true; y = PLACED[j + 1] - 20; } }
+    const p = HUD.aside(x - w / 2, y - 22, w, 22, 120), by = p && p[0] !== x - w / 2; if (!p) return; x = p[0] + w / 2; y = p[1] + 22;
     for (let u = x - w / 2 + 20; ; u += 40) { PLACED.push(Math.min(u, x + w / 2 - 20), y); if (u >= x + w / 2 - 20) break; }
     const x0 = Math.round(x - w / 2), y0 = Math.round(y - 22);
     ctx.globalAlpha = U.clamp((MAN_FAR - d) / 100, 0, 1) * 0.96;
     ctx.fillStyle = 'rgba(8,10,13,0.82)'; ctx.fillRect(x0 - 1, y0 - 1, w + 2, 19);
-    ctx.fillStyle = '#f4f6f8'; ctx.fillRect(x0, y0, w, 17); ctx.beginPath(); ctx.moveTo(x - 4, y0 + 18); ctx.lineTo(x + 4, y0 + 18); ctx.lineTo(x, y0 + 22); ctx.fill();
+    ctx.fillStyle = '#f4f6f8'; ctx.fillRect(x0, y0, w, 17); if (!by) { ctx.beginPath(); ctx.moveTo(x - 4, y0 + 18); ctx.lineTo(x + 4, y0 + 18); ctx.lineTo(x, y0 + 22); ctx.fill(); }
     ctx.fillStyle = manCol(c); ctx.fillRect(x0, y0, 5, 17);
     ctx.fillStyle = '#14161b'; ctx.beginPath(); ctx.arc(x0 + 13, y0 + 6, 2.6, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(x0 + 13, y0 + 14, 4.4, Math.PI, 0); ctx.fill();
     ctx.fillText(name, x0 + 20 + (w - 25) / 2, y0 + 9);
@@ -1091,6 +1100,7 @@
         ctx.fillStyle = 'rgba(8,10,13,0.82)'; ctx.fillRect(sx - 20, sy - 34, 40, 15);
         ctx.fillStyle = c.team.base === '#121417' ? c.team.accent : c.team.base; ctx.fillRect(sx - 20, sy - 34, 3, 15);
         ctx.fillStyle = '#f4f6f8'; ctx.fillText(c.driver.code, sx + 1.5, sy - 26.5);
+        if (Game.net && Game.net.tag) Game.net.tag(ctx, c, sx, sy - 34);
         ctx.globalAlpha = 1;
       }
     }
@@ -1481,9 +1491,9 @@
   // One AI car alone on the circuit, exactly as it races (same car, difficulty, driving and
   // tyre the session uses), for an out lap and two flying laps: its best flying lap, or null.
   // About a second of work, so it runs once a weekend, behind the loading screen.
-  function timeAiLap(trackId, sim, code) {
-    const R = Game.raceDefaults, f = Game.flow;
-    const race = Race.create({ track: trackId, mode: sim ? 'sim' : 'arcade', laps: 30, difficulty: R.difficulty, team: f.team || 0, driver: f.driver || 0, seed: 11, field: R.field || 20, weather: 'dry', safetyCar: 'off', mandatory: false, assists: { damage: false } });
+  function timeAiLap(trackId, sim, code, o) {
+    const R = o || Game.raceDefaults, f = o || Game.flow;
+    const race = Race.create({ track: trackId, mode: sim ? 'sim' : 'arcade', laps: 30, difficulty: R.difficulty, team: f.team || 0, driver: f.driver || 0, seed: 11, field: R.field || 20, weather: 'dry', safetyCar: 'off', mandatory: false, assists: { damage: false }, std: !!o, oneCar: !!(o && o.oneCar) });
     const c = race.cars.find(x => x.driver.code === code);
     if (!c) return null;
     race.cars = [c]; race.order = [c]; race.player = c; race.autoPlayer = true;
@@ -1500,18 +1510,20 @@
   // time scaled by how their own car and pace compare to theirs on the plan they race to. (The
   // plan's ideal lap alone, scaled by a fixed factor, was out by up to 18 per cent on some
   // circuits: a whole field 9 s quicker than any car could lap at Varenna.)
-  function aiBaseTimes() {
-    const W = Game.weekend;
+  // (o: for a multiplayer room, js/netplay.js: { track, info, sim, difficulty }, with the game's own physics and not the F7 panel's)
+  function aiBaseTimes(o) {
+    const W = o || Game.weekend;
     if (W.ai) return W.ai;
-    const tr = Race.getTrack(W.track), R = Game.raceDefaults, sim = Game.flow.mode === 'sim';
+    const tr = Race.getTrack(W.track), R = o || Game.raceDefaults, sim = o ? o.sim : Game.flow.mode === 'sim';
     const diff = F1.Data.DIFFICULTY[R.difficulty == null ? 2 : R.difficulty];
     const gripK = sim ? 1 : 1.12;
+    const specFor = I => Race.teamSpec(o && o.oneCar ? F1.Data.TEAMS[0] : I.team);
     W.ai = {};
     for (const code in W.info) {
       if (code === W.me) continue;
       const I = W.info[code];
       const pace = U.clamp(diff.pace * (0.97 + (I.skill - 0.95) * 0.75) / 0.9875, 0.5, 1) * gripK;
-      const spec = Object.assign({}, F1.Car.SPEC, Race.teamSpec(I.team));
+      const spec = Object.assign({}, F1.Car.SPEC, specFor(I));
       if (diff.power) spec.power *= diff.power;
       W.ai[code] = F1.Raceline.lapTime(tr, tr.line, spec, Object.assign(Race.planOpts(tr, sim, pace), { real: true }));
     }
@@ -1525,7 +1537,7 @@
       // qualifying spreads (the plan put one car 5 per cent off at Varenna), eased in rather than
       // cut off, so the slowest are not tied at the limit either.
       const m0 = W.ai[codes[codes.length >> 1]];
-      const powerOf = code => Race.teamSpec(W.info[code].team).power;
+      const powerOf = code => specFor(W.info[code]).power;
       const r = {};
       for (const code of codes) r[code] = W.ai[code] / m0;
       for (let a = 0; a < codes.length;) {
@@ -1543,7 +1555,7 @@
     }
     const mid = codes[codes.length >> 1];
     let real = null;
-    try { real = mid ? timeAiLap(W.track, sim, mid) : null; } catch (e) { real = null; }
+    try { real = mid ? timeAiLap(W.track, sim, mid, o) : null; } catch (e) { real = null; }
     if (real && isFinite(real) && real > 0) W.aiK = real / W.ai[mid];
     else {
       // (the old estimate, if the timed lap failed: the plan set against a lone car's lap on it)
@@ -1553,14 +1565,21 @@
     return W.ai;
   }
   const gauss = () => { let u = 0; for (let k = 0; k < 6; k++) u += Math.random(); return (u - 3) / 1.22; };
+  // a session's best of a few runs: driver error shrinks the more consistent they are
+  const qTime = (W, code, seg) => { const err = Math.abs(gauss()) * 0.0035 * (1.6 - W.info[code].skill); return W.ai[code] * W.aiK * (1 - 0.0025 * seg + err); };
+  // every AI driver's time for the grid of a multiplayer race: [[team, driver, s]]. (About a second of work, behind the loading screen)
+  Game.qualiTimes = (track, sim, difficulty, oneCar) => {
+    const W = { track, sim, difficulty, oneCar, me: null, info: {}, ai: null, team: 0, driver: 0, field: 20 }, at = {};
+    F1.Data.TEAMS.forEach((t, i) => t.drivers.forEach((d, k) => { W.info[d[2]] = { code: d[2], team: t, skill: d[4] }; at[d[2]] = [i, k]; }));
+    aiBaseTimes(W);
+    return Object.keys(W.info).map(c => [...at[c], +qTime(W, c, 0).toFixed(3)]);
+  };
   // run session `seg` for the given drivers; the player's time is passed in (null: no time)
   function runSegment(seg, codes, playerTime) {
-    const W = Game.weekend, base = aiBaseTimes();
+    const W = Game.weekend; aiBaseTimes();
     const rows = codes.map(code => {
       if (code === W.me) return { code, t: playerTime };
-      // a session's best of a few runs: driver error shrinks the more consistent they are
-      const err = Math.abs(gauss()) * 0.0035 * (1.6 - W.info[code].skill);
-      return { code, t: base[code] * W.aiK * (1 - 0.0025 * seg + err) };
+      return { code, t: qTime(W, code, seg) };
     });
     rows.sort((a, b) => (a.t == null ? 1e9 : a.t) - (b.t == null ? 1e9 : b.t));
     W.res[seg] = rows;
@@ -1736,7 +1755,7 @@
       Game.paused = false;
       const R0 = Object.assign({}, Game.raceDefaults, o.over || {});
       UIm.go('loading', {
-        def, tr: null, round: o.round, total: Tracks.calendar(Game.champ).length, mode: o.mode, ttHandling: o.ttHandling, quali: o.quali, practice: o.practice, daily: !!o.daily,
+        def, tr: null, round: o.round, total: Tracks.calendar(Game.champ).length, mode: o.mode, ttHandling: o.ttHandling, quali: o.quali, practice: o.practice, daily: !!o.daily, net: !!o.net, span: o.net && o.net.span,
         laps: o.mode === 'tt' ? null : R0.laps, best: Game.bestLap(def.id, o.mode === 'arcade' || (o.mode === 'tt' && o.ttHandling !== 'sim') ? 'arcade' : 'sim'),
         team: F1.Data.TEAMS[Game.flow.team || 0], driver: F1.Data.TEAMS[Game.flow.team || 0].drivers[Game.flow.driver || 0],
       });
@@ -1964,7 +1983,9 @@
     else requestAnimationFrame(() => requestAnimationFrame(() => U.later(go, 480)));
   };
 
-  Game.launchNet = o => launch(o);
+  // (the race after a multiplayer qualifying comes straight from the session before it, as a restart does)
+  Game.eyes = on => { Game.spectate = on; }; // (a player of a room who has finished watches the others, js/netplay.js)
+  Game.launchNet = o => { if (Game.state === 'race' || Game.state === 'results') { setBlur(false); if (F1.Viewer) F1.Viewer.stop(); if (mouse.on) setMouseSteer(false, true); Audio.stopRace(); } launch(o); };
   // (a multiplayer race that is given up while it loads: its thread goes, and what waited for it goes on)
   Game.launchStop = () => { launching = false; load.on = false; if (netLearn) { netLearn = false; F1.LearnJob.cancel(); } if (simLink && simLink.race === Game.pendingRace && simLink.race !== Game.race) { simLink.close(); simLink = null; } if (F1.Offline) F1.Offline.hold(false); };
   Game.restart = () => {
@@ -2249,7 +2270,7 @@
               const best = Game.bestLap(race.track.id, race.handling);
               if (!best || e.lapTime < best) { store.set(bestKey(race.track.id, race.handling), e.lapTime); }
             }
-            if (race.mode !== 'tt' && done === race.laps - 1) HUD.message('FINAL LAP', 'blue', 'LAP ' + race.laps + ' OF ' + race.laps);
+            if (race.mode !== 'tt' && !race.byLap && done === race.laps - 1) HUD.message('FINAL LAP', 'blue', 'LAP ' + race.laps + ' OF ' + race.laps);
             else HUD.message('LAP ' + (done), e.valid && p.bestLap === e.lapTime ? 'green' : '', U.fmtTime(e.lapTime) + (e.valid ? '' : '  DELETED'));
             if (e.valid && p.bestLap === e.lapTime) trace.best = trace.cur.slice();
             trace.cur = [];
@@ -2263,21 +2284,21 @@
         case 'hardhit': if (mine) HUD.message('HARD HIT', 'yellow', 'THE ENGINE CUTS FOR A MOMENT', 1.4); break;
         case 'pitentry': if (mine) HUD.message('PIT LANE', 'blue', 'AUTOPILOT ENGAGED'); break;
         case 'pitdone': if (mine) { HUD.message('PIT STOP COMPLETE', 'green', p.compound.name + ' TYRES FITTED'); Audio.pitGuns(); } break;
-        case 'engineer': if (mine) { HUD.message('ENGINEER: BOX THIS LAP', 'red', Game.mobile() ? `${Car.COMPOUNDS[e.compound].name} TYRES  /  PIT, THEN PICK THEM` : Game.usingPad ? `${Car.COMPOUNDS[e.compound].name} TYRES  /  PRESS Y, THEN PICK THEM` : `${Car.COMPOUNDS[e.compound].name} TYRES  /  PRESS ${Game.keyName('pit')} THEN ${['S', 'M', 'H', 'I', 'W'].indexOf(e.compound) + 1}`, 4); Audio.chime(true); } break;
+        case 'engineer': if (mine && !race.byLap) { HUD.message('ENGINEER: BOX THIS LAP', 'red', Game.mobile() ? `${Car.COMPOUNDS[e.compound].name} TYRES  /  PIT, THEN PICK THEM` : Game.usingPad ? `${Car.COMPOUNDS[e.compound].name} TYRES  /  PRESS Y, THEN PICK THEM` : `${Car.COMPOUNDS[e.compound].name} TYRES  /  PRESS ${Game.keyName('pit')} THEN ${['S', 'M', 'H', 'I', 'W'].indexOf(e.compound) + 1}`, 4); Audio.chime(true); } break;
         case 'strategy': if (mine) HUD.message('STRATEGY', 'blue', planText(e.plan), 5); break;
         case 'pb': HUD.message('NEW PERSONAL BEST', 'purple', U.fmtTime(p.bestLap)); Audio.chime(true); break;
         case 'recover': if (mine) HUD.message('CAR RESET', ''); break;
         case 'chequered': HUD.big('CHEQUERED FLAG'); Audio.crowdRoar(1); break;
         case 'part': if (mine) { HUD.message('DAMAGE', 'red', e.text + ' LOST'); Audio.chime(false); } break;
-        case 'failure': if (mine) { HUD.message(e.text, 'red', 'PULL OVER'); Audio.chime(false); } else HUD.message(nameOf(race, e.car) + '  ' + e.text, 'yellow', '', 2.5); break;
-        case 'retire': if (mine) { HUD.message('RETIRED', 'red', '', 4); retireT = race.time; } else if (e.car) HUD.message(nameOf(race, e.car) + '  RETIRED', 'yellow', '', 2); break;
+        case 'failure': if (mine) { HUD.message(e.text, 'red', 'PULL OVER'); Audio.chime(false); } else HUD.message(nameOf(race, e.car) + '  ' + e.text, 'yellow', '', 2.5, whoOf(race, e.car)); break;
+        case 'retire': if (mine) { HUD.message('RETIRED', 'red', '', 4); retireT = race.time; } else if (e.car) HUD.message(nameOf(race, e.car) + '  RETIRED', 'yellow', '', 2, whoOf(race, e.car)); break;
         case 'sc': HUD.big('SAFETY CAR', '#ffc400'); HUD.message('SAFETY CAR DEPLOYED', 'yellow', 'NO OVERTAKING  /  HOLD POSITION'); Audio.chime(false); break;
         case 'scin': HUD.message('SAFETY CAR IN THIS LAP', 'yellow', 'RESTART AT THE LINE'); break;
         case 'green': HUD.big('GREEN FLAG', '#2bd66b'); break;
         case 'incident': HUD.message('INCIDENT', 'yellow', e.text.replace('INCIDENT  ', race.net && e.car && race.net.man(e.car) ? '' : 'CAR ' )); break;
         case 'rain': HUD.message('RAIN STARTING', 'blue', 'CONSIDER INTERMEDIATE TYRES'); Audio.chime(true); break;
         case 'rainstop': HUD.message('RAIN HAS STOPPED', 'blue', 'TRACK DRYING'); break;
-        case 'finish': if (mine) { HUD.message('FINISHED P' + p.pos, p.pos <= 3 ? 'purple' : 'green', race.track.name.toUpperCase()); finishT = race.time; } break;
+        case 'finish': if (mine) { HUD.message(Game.net && Game.net.word ? Game.net.word(race) : 'FINISHED P' + p.pos, p.pos <= 3 ? 'purple' : 'green', race.track.name.toUpperCase()); finishT = race.time; } break;
       }
     }
     // (read: Race.event drops the oldest of a full buffer, which an index into it would never see)
@@ -2415,7 +2436,7 @@
       const W = simLink && simLink.race === race && simLink.usable ? simLink : null;
       if (W) {
         W.run();
-        const want = Math.min(maxSteps, Math.floor(acc / DT)), ctls = [];
+        const want = Math.min(N ? N.most() : maxSteps, Math.floor(acc / DT)), ctls = [];
         if (W.canSend) for (let s = 0; s < want; s++) { if (!Game.spectate) applyInput(race.player, DT, pad, wh); ctls.push(F1.SimWorker.input(race.player)); }
         const r = W.frame(W.canSend ? want : 0, ctls);
         if (r.sent > 0) { acc -= r.sent * DT; n = r.sent; if (PF) for (let s = 0; s < n; s++) PF.step(); }
@@ -2501,7 +2522,7 @@
         HUD.map(Game.world, race);
         tp = part('minimap', tp);
         // the flag, or a car that will not go on: a few seconds to take it in, then the results
-        if (N) { if (race.done && race.result) showResults(); } else if (((finishT > 0 && race.time - finishT > 5) || (retireT > 0 && race.time - retireT > 4)) && Game.state === 'race' && !sessionOf(race) && race.mode !== 'tt') {
+        if (N) { if (race.done && race.result && !N.part) showResults(); } else if (((finishT > 0 && race.time - finishT > 5) || (retireT > 0 && race.time - retireT > 4)) && Game.state === 'race' && !sessionOf(race) && race.mode !== 'tt') {
           Race.classifyRest(race);
           showResults();
         } else if (race.done && Game.state === 'race' && (p.finished || p.retired)) showResults();

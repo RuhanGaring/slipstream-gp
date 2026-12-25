@@ -7,7 +7,11 @@ grid. There is no server: the browsers connect directly to each other, with the 
 | --- | --- |
 | `js/netsim.js` | Everything inside the race: who owns which car, how other people's cars move here, contact, events. Runs on the race's thread. |
 | `js/net.js` | Connections, codes, the lobby, the shared clock, the circuit check, and one race of a session on the page's side (`RaceNet`). |
-| `js/netui.js`, `css/net.css` | The Multiplayer screen. |
+| `js/netui.js`, `css/net.css` | The Multiplayer screen: every page of it, drawn from what the session and `NP.room()` say, in all five themes and on phones. |
+| `js/netplayui.js`, `css/netplay.css` | The lobby's vote, messages, standings and last race; and what lies over the race: messages, the watcher's bar, who is still loading. |
+| `tools/netshot.py`, `tools/netshot_page.js` | Pictures of all these pages with stand-in rooms, without a connection or a graphics card. |
+| `js/netplay.js` | What a room does between and beside its races: the vote, the rematch, watching. |
+| `tools/playtest.js` | Tests of that in Node: whole sessions over a made up connection, in made up time. |
 | `tools/nettest.js` | Tests in Node: several machines over a made up network. |
 | `tools/mp-server` | A room server for short room codes. Written and tested locally; the game uses it when `CFG.cloud` holds its address. |
 
@@ -41,7 +45,15 @@ computer both come later (`node tools/nettest.js weak`, on a made up clock).
 Where a car stands along the road is looked for on from its last place, downhill to the nearest point. After a silence of more
 than 0.6 s, or when it is put somewhere else, the whole circuit is looked at instead, or it could end on a road that runs
 beside its own, thousands of metres out in the order (`GEN2=1 IDS=a,b node tools/nettest.js road` for the circuits named,
-`place` in a race with silences of 3 to 12 s).
+`place` in a race with silences of 3 to 12 s). While a car is drawn more than 25 m from its place, the whole circuit is
+looked at with every state that comes in.
+
+How far a car has come, and with that the order, is its owner's word carried on; where it is drawn counts within 5 m of that.
+After a long silence a car is drawn far from its place and comes back in a straight line, and its place in the order must not
+follow it across the infield. The finish goes by the owners' line times and never by the place. A penalty for passing under
+the safety car needs both cars to have been heard of for the last second: when a car is heard of again it may be put before
+or behind another one that nobody has passed. Whoever really passes during a silence is therefore not punished
+(`node tools/lasting.js sc` and `end`: what a silence can leave behind).
 
 Cars within 60 m of a player's own are sent to that player 60 times a second, others 30 times, and those far round the
 lap 10 times. A machine that stood still for a moment takes in each state at the step it belongs to. Name tags, lights and
@@ -60,8 +72,54 @@ are in a hard shove. The hit is then felt a little late or softer, and sometimes
 
 ## The clock
 
-The guest asks the host for the time and takes the quickest answers. The difference is taken out slowly, by running a
-little faster or slower, never by a jump.
+The guest asks the host for the time and takes the quickest answers of the last three seconds, or of the last 1.3 while the
+host is seen to lose time. Up to the lights nobody can
+move, so there the guest's clock is simply set: it stands still for a moment or is put on. After them the difference is
+taken out slowly, by running at most 2 % faster or slower up to a tenth of a second, growing evenly to 5 % at half a second.
+Only from half a second on the clock is set during a race too:
+who is behind makes up for it, who is ahead waits once. Answers that had to wait in a page that stood still are left out.
+When the host's race itself runs slower than time, for two seconds and for the three before them alike, the guest's runs
+that much slower as well. (`node tools/nettest.js clock`, 39 cases on a made up clock.)
+
+## When somebody's game stands still
+
+A window dragged, a texture loaded, a laptop waking: a page can stand still for seconds. The one who stood still makes up
+for it, and nobody else sees a slower race (`RaceNet.due`):
+
+- The missed time is run as fast as the computer can, at most 240 steps a frame. States that came meanwhile wait for the
+  step they belong to (`early` in js/netsim.js).
+- From half a second on the AI drives that player's car until the race has run at its own pace for 0.4 s, and the screen
+  says that the race is catching up. Then the player has the wheel, and the AI still helps for 1.5 s, less and less, so
+  that nobody lands in a corner at 250 km/h with the wheel straight (`blend`).
+- The race's own thread can stand still alone, or be slow for a moment, while the page's frames go on. The steps owed then
+  pile up, and all of them stay owed, up to 4 s. They are made up as fast as the thread goes, about 60 ms of work at a time, so
+  that the picture goes on. Until 25 December three slow requests in a row (more than 3.9 ms a step, 4.17 is all there is) made
+  it give up what it owed, and a third of a second was lost for good right after the lights.
+- The AI takes the wheel for that only while the thread is quick, that is while the race really rushes. Within 20 s after it last had the
+  wheel it takes it again only when more than 1.5 s are to be made up. Below that the player drives through it: a computer that
+  is slow every few seconds had the AI take the wheel 15 times a minute. (`node tools/nettest.js halt`)
+- Where the race runs in the page itself, a computer that has not made it after 12 s of trying gives up, and everybody waits for
+  it once, with a message.
+- A computer that is always too slow for the race slows the race for all, evenly. The host's is the one that counts.
+  Known, for later: when its 4 s are used up, the guests stand once, for up to 1.1 s; after 10 s of slowness at the lights for
+  up to 2.4 s. And such a host stays up to 4 s behind the place he tells, so the others see his car and the AI cars by guesswork.
+
+After 15 seconds without a word from the host the race is over for a guest, and a guest not heard for so long loses the
+car to the AI. From 3 seconds on the guest reads that the connection is weak.
+
+Known limits. While a machine is silent the others show its cars going on along the road at racing speed, which is wrong
+when they really slow down. Measured with three players (`node tools/nettest.js stood`): 2 to 31 m out after 1 to 7 s of
+racing, 67 m when a pit stop fell into 7 s of silence, and 218 m when the safety car came out just before them. The cars are
+then brought back without a jump, by less than 1 m a frame, which took up to 18 s in that last case and more than 20 s for
+one car. Letting the guess slow down after 3 s would make the ordinary case worse, as the field mostly does race on.
+
+## Who was first
+
+Every crossing of the line is timed inside the step (`passedAt` in js/race.js), from where the car was before and after, to
+a tenth of a millisecond, by the machine that owns the car. That number is sent and kept as it is, so it is the same
+everywhere. A step is 4.2 ms, or 35 cm at 300 km/h. At the same tenth, the car that was further on at the step after the line is
+first, then the one with the better place on the grid. Who hosts and whose message came first does not matter. The same
+timing counts in a race alone; the field's pace still adapts to whole steps, so the driving is what it was.
 
 ## The same circuit for all
 
@@ -92,14 +150,58 @@ direct connections; those players need a relay (TURN), which does not exist yet.
 With a room server (`CFG.cloud`) the host's lobby shows a code of six letters and digits, and a link with `?room=CODE`.
 The guest types the code or opens the link and presses Join; the offer and the answer then travel through the room
 (`Session.openRoom` for the host, `Session.enterRoom` for a guest) and the guest leaves the server as soon as the direct
-connection stands. Opening the link connects nothing. If the server does not answer within three seconds the lobby says
-so in one sentence and the links and answer codes remain. If the host's line to the server breaks, the room is opened
-again by itself with the same code. Nobody comes in during a race, and showing somebody out changes the code. What the
+connection stands. Opening the link connects nothing. If the server does not answer a host within three seconds, or a
+guest within eight seconds and then once more, the screen says so in one sentence; the links and answer codes remain. (A
+computer that is just building a circuit answers late.) If the host's line to the server breaks, the room is opened
+again by itself with the same code. During a race people come in only to watch (below). Showing somebody out changes the code. What the
 server says is checked by the table `FROM_ROOM`, like everything else from outside.
 
 How these messages travel is separate from the rest: a "wire" is anything that can pass small messages. `localWire` (two
-windows of one browser, for tests) and `cloudWire` (the room server) are there; a relay for the race itself, for players
-whose routers allow no direct connection, would be a second class beside `Direct` and does not exist yet.
+windows of one browser, for tests) and `cloudWire` (the room server) are there; open races have a wire of their own
+and a relay (below). Private rooms have none, so players whose routers allow no direct connection cannot join one.
+
+## The same race for all (js/netprint.js, js/netsame.js)
+
+Nothing that decides how a race drives may come from one player's own settings.
+
+* **One place builds the race.** `RaceNet.cfg` throws away what js/game.js has put together from the player's settings and
+  takes `NetSame.cfg`: the session's settings (the start message) and fixed values. Of the player's own only what is on
+  the lists `OWN` and `OWN_AIDS` / `OWN_HELP` comes in: car setup, the tyre at the start, driving aids. A new setting
+  of a race is therefore *not* in a room until it is put into the session's settings and into `NetSame.cfg`.
+* **A print of the finished race.** `NetPrint.of(race)` reads weather, clock, rules, grid, physics (every F7 value), fuel
+  and tyres, the circuit, its line, kerbs and speed plan, the AI drivers, the changes of the weather and the safety car
+  from the race where it runs (the race's own thread, which sends it with 'ready'). Words are compared exactly, numbers
+  within a small margin, because browsers may differ in the last digit of a sine. `PARTS` has the order, the margins and
+  the words a player reads.
+* **Before the start.** A guest sends its print with 'loaded'. If a part differs from the host's, that machine is told to
+  build the race again from the host's start message ('again'). If it still differs, the race does not start: all go back to
+  the lobby, which says "Ana's game has different rain." (`NetPlay.differs`). The host may start all the same; then it is
+  shown to all as the race begins. Somebody who only watches is never a reason to stop.
+* **The host's racing line.** The AI drivers learn a generated or imported circuit on the host's machine only. Line and
+  grip decide where the road rubbers in and dries, how high the kerbs are, the expected lap time and with it when the rain
+  comes. So the lobby carries a sum of them, and a guest whose own differ asks for them ('line', in pieces of 12 kB). They
+  are checked like everything from others (length, on the road, range), stand in the place of the player's own while the
+  circuit is in the room, and are never stored.
+* **What stays each player's own** is shown in the lobby: `NetPlay.kit(player, mode)`: own car setup, aids.
+
+`node tools/printtest.js` reads all settings out of js/game.js and js/ui.js, gives three players different values for every
+one of them, and compares prints and results. `node tools/playtest.js odd` plays the start of a race that differs.
+
+## The rules of a race (js/netset.js)
+
+* `RULES` has every rule a host can set, once: its values, the one it has by itself, which values go with the rest of the
+  set (`can`), when it matters (`on`), its name and the words of its values. What single player's race setup offers too
+  comes from the list both use, `Data.OPTIONS` in js/data.js, so values and wording cannot drift apart.
+* `clean(set)` makes a set that can be raced out of anything, old saved sets included. `change(set, choice, notes)` is what
+  the host's choice goes through: a rule that stood at its usual value follows the kind of race and the handling, anything
+  else that has to change is told in a sentence, shown in the lobby (`ses.said`).
+* `NetPlay.rules(ses)` gives the lobby its rows: `{ key, group, name, say, vals, words, value, word, usual, other }`, those
+  that matter in this set, with the values that can be chosen now. `other`: a guest must see it before pressing Ready.
+* A new rule: a line in `RULES`, its place in `NetSame.cfg`, and if it changes the race in a way no part of the print
+  shows, a part of its own there. `node tools/settest.js` then tests each of its values, `random` 300 sets.
+* From single player: weather with cloud cover and rain intensity, time of day, safety car (also
+  always), mandatory pit stop (simulation, 5 laps or more), damage, crash physics (full damage). Not here: match my pace
+  (it follows one player), flashbacks (they turn back the time of all).
 
 ## The same physics for all
 
@@ -130,8 +232,112 @@ session). A new kind of message has to be entered there or it is dropped. What f
   says so.
 
 Names are cut to 16 letters and only ever shown as text. Nothing received is run. The host can remove a player. What a
-modified game can still do: drive its own car as it likes, faster than the car could go for instance. It is a game among
-friends, not a league.
+modified game can still do: drive its own car as it likes, faster than the car could go for instance. In a private room
+nobody looks at that: it is a game among friends, not a league. In an open race the others' machines do ("A changed game",
+below).
+
+## Between the races
+
+`js/netplay.js` keeps the state of a room on the session (`ses.play`) and adds one kind of message to it, `play`, through
+`Net.plug` (js/net.js). The host has the truth and sends it to all, at most five times a second; guests ask. None of it
+uses the channel the cars travel on.
+
+After a race that was run to its end the host opens a vote: the same circuit again, or one of three others that every
+copy of the game has. It lasts 25 seconds, a little longer for whoever comes back from the results late, and ends as soon
+as everybody has voted. Most votes win, a draw is decided by lot, no votes at all means the same again. A vote also counts
+as "ready". The host can end it at any time with a rematch or by choosing a circuit. The results screen goes back to the
+lobby by itself after a minute, so that nobody is waited for without end.
+
+Whoever comes in during a race waits in the lobby until their circuit is ready. Then they get the race's own `start`
+message with `watch` in it, build the same race without a car of their own, and run it at full speed to where the host's
+stands. Only then do they ask for the race itself (`here`), and the host's race adds them (`{ join }`, js/netsim.js). In
+the next race they drive. This is on only when `F1.NetSim.WATCH` is set.
+
+## A championship
+
+The setting `champ` makes the next 2 to 10 races one championship. The host's page keeps the table (`ses.play.champ`): a
+row for each player and one for each AI driver, 25 18 15 12 10 8 6 4 2 1 points by place, none for a car that is not
+home, no extra point for the fastest lap. Equal points are decided by the better places. When the first race is over the
+length stands; the host can end the championship early. All machines get the finished table (`champ`).
+
+- A player is known by a key, not by the name: the host makes a random one for each player of the room, the guest's
+  browser keeps it (`slip_net_keys`, the last twenty rooms) and shows it when it comes back (`claim`). Nobody else is
+  told it. If the old connection still talks after four seconds, the key counts as a copy and is ignored.
+- A car that the AI drives on for a player who has left still scores for that player.
+- The host is gone in the middle of a race (`ses.cut`, set by js/net.js before the race is closed): the race ends as it
+  stood. From three quarters of it on (`P.share`, the leader's distance, or the time gone of a time attack) it counts,
+  for the championship and for the wins against friends. Below that it does not, and the round is driven again. `after.cut` tells everybody.
+- The host's page reloads: the room (settings, circuit, code with its key, players' keys, the table, and every five seconds
+  how the race stands) is in the host's browser (`slip_net_room`). The same tab opens it again by itself when the page
+  went less than `CFG.back` ago (`comeback`, `slip_net_tab`), as soon as the menus are there. The game itself loads for a
+  minute or more after that: the guests come in meanwhile and are told so (`room.load`); the race that was on is treated like one cut short, as it stood
+  up to five seconds before. Otherwise a championship can be continued from the first page for 12 hours, any other room
+  for a quarter of an hour (`saved`, `kept`). Leaving on purpose forgets the room, but not a championship under way.
+- Wins against each friend are counted in the player's own browser only (`slip_net_wins`), by the name the friend had.
+
+## Quick messages and watching
+
+There is no free text anywhere: somebody in the room may be a stranger with the code, and nobody watches over what is
+said. A message is a number, 0 to 7, from the list `SAY` in js/netplay.js; the host checks it, limits each player to three
+at once and one more every 2.5 seconds, and hands it on with the number of the player who sent it. It stands at the
+player's name in the lobby and over the car's name tag in the race. A player can be muted, on one's own page only. Keys in
+the race: B, then 1 to 8 or the arrows and Enter; on a gamepad left and right on the D-pad, then down.
+
+Five seconds after one's own finish or retirement the page changes to the viewer (js/viewer.js) with all its cameras: left
+and right change the car, C the camera. When the race is done the page is the driver's own again, for the results.
+
+## Rules of their own (js/netrules.js)
+
+Settings that change the race itself go to it as `cfg.net.rules`, the same on every machine; js/netplay.js `rules()` makes
+them out of the room's settings. A race without any has nothing of this file in it.
+
+- Catch-up help (`help: 'on'`, off by default): each machine gives its own player's car up to 6 % more engine power, by the
+  distance to the next *player* ahead: nothing up to 25 m, all of it from 300 m, coming and going over about two seconds.
+  None for the first of the players, AI drivers, a car the AI drives for a player, in the pit lane or behind the safety car.
+  Worth about 0.9 s a lap to a car eight seconds behind an equal one, less and less from five seconds on
+  (`node tools/modetest.js gain`).
+- Time attack (`kind: 'attack'`, `mins`): the players alone, for a fixed time. Every car counts as a ghost (no contact, no
+  slipstream), tyres do not wear, the fuel is the same all the time, and the extra power may be used on every lap. When the
+  time is up the flag falls; a lap that has begun still counts. The order is by best lap, in the race and at the end, and
+  the result carries the best lap as each car's time. Whoever leaves keeps the lap they had.
+- Elimination (`kind: 'knockout'`): as many laps as cars but one, ten cars at most. When all cars but one have finished lap
+  n, the host waits 0.7 s for news of the line from the others, then the car with the latest time there is out (event
+  `out`: car, step, place) and drives on as one that is home. A car that retires has gone out at that moment.
+
+- Qualifying (`quali`: 0, 1 for one lap, 5 for five minutes; off by default; for every kind but the time attack, and for
+  each race of a championship). It is a race of its own before the race (`o.q` in the `start` message, `k: 'quali'` here),
+  with the players' cars alone: a rolling start 320 m before the line with the AI at the wheel for two seconds, no contact,
+  and what qualifying alone has: 10 kg of fuel, soft tyres unless others were chosen, the extra power of a qualifying lap,
+  a dry road, no safety car. A lap that leaves the road is deleted as in a race, and one with the AI at the wheel for more
+  than two seconds too. One lap ends when all are home, at the latest after 1.6 laps' time and 20 s; five minutes end like
+  a time attack.
+  The host then makes the grid (js/netplay.js `race2`): times first, to the thousandth, equal ones by who set theirs first
+  on the race's clock, a player before an AI driver; then those without one in the order they would have had, then who came
+  late. Who lost the connection and is back keeps the lap the host had seen and gets no other: in a qualifying they can
+  only watch, and what the AI drives in their car counts for nobody. Who has no lap then, or came in on the way (`tail`),
+  stands behind everybody, the AI drivers too. The race does not wait for either longer than the grid is shown, nor for a
+  machine that has said nothing for 15 s: who is not ready goes to the lobby, and the car to the back on every machine
+  (`RaceNet.behind`, the third item of `go`; `node tools/playtest.js tail`, `node tools/qualitest.js behind`).
+  Who has left is not in it. The AI drivers' times are those of a race weekend alone (`Game.qualiTimes`, the code of
+  `aiBaseTimes` and `runSegment`), worked out by the host once and sent (`qai`). The race follows through a second `start`
+  with each car's time (`best`): the circuit stands already, only the cars are built again, with full race fuel and the
+  tyres each player chose. The lights wait until the grid was on screen for 6.5 s (`Net.CFG.GRID`). The result names the
+  pole (`after.pole`); there are no points for it. Tests: `node tools/qualitest.js`, `node tools/playtest.js quali`.
+
+The grid without a qualifying (`order`, js/netplay.js `ranks`): as usual (AI drivers by strength, the players together at the
+front, in the middle or at the back), every car by lot, the last race from the back, or the championship from the back. Who
+was not in the last race or has no points row yet stands behind the others, and the first race starts as usual. Equal cars
+(`same`, `cfg.oneCar`): the power, wing and weight of one team's car for all, js/race.js `teamSpec`; the AI drivers' times in
+qualifying follow. `field: 0`: the players alone, whatever places are free.
+
+Two kinds need nothing of the race itself and live in js/netplay.js alone:
+
+- Team race (`kind: 'teams'`): two teams of two cars or more. A player asks for a seat (`side`), the host gives it while the
+  team has not more than half of the players; AI drivers fill the empty seats when the race starts, and the host tells whose
+  team each car is in (`sides`). The points of a team's cars are added, over a championship too.
+- Two against the AI (`kind: 'coop'`): exactly two players, always in one team of the game (the host's), over a championship.
+
+A championship keeps the kind of race it began with.
 
 ## Watching without a car
 
@@ -192,6 +398,13 @@ it, in the worst 1 of 100 frames.
 
 Not in this test: contact (`hit` measures that), and a real screen.
 
+When the host loses 0.4 or 1 s just after the start (25 December, seven races on each of four lines, against version
+4c91364): bound not kept, 11 of 12, exception by the coordinator. The bound, set before the races of seeds 6 to 9: the
+median of the races' largest single jerks at most 3 cm above the old version's, no race above its worst, and the usual
+jerk under braking at most 0.5 cm above. One race at a ping of 80 had 12.5 cm in one frame, the old version's worst 11.6.
+The other cars are much nearer to their true places than before. What is left of it is a double step: after a frame in which
+the race's thread had not answered yet, the picture moves on by two frames at once.
+
 ## Telling people from AI drivers
 
 `Net.man(c)` says whether a person drives a car now, `Net.label(c)` gives their name (an AI driver's three letters otherwise).
@@ -207,9 +420,89 @@ them with the start, so they are the same on all machines and in every race of t
 
 ## What is not in it
 
-Rewinds, pausing, moving the host to another player, joining a race that is running, qualifying, voice or text chat.
+Rewinds, pausing, moving the host to another player, driving in a race that is running already, voice chat, messages in one's own words.
+
+## Open races
+
+`js/netopen.js` (`F1.NetOpen`) and `tools/mp-server/src/open.js`. A host makes a race open, it stands in a list, and
+anybody with the same version of the game can join it without a code. "Quick join" picks a race: in the lobby, with a free
+place, near ("The ping", below), with people in it. When there is none it opens one, and two who did so at the same moment find each other: the
+younger race gives way. A private room is still what a host gets, and knows nothing of all this: what is different in an open
+race hangs on that one session (`ses.pub`, `hostWrap`, `guestWrap`).
+
+The players are strangers to each other. So:
+
+- **Addresses.** All connections go through a relay (`iceTransportPolicy: 'relay'`), with a login that the server hands out
+  for 50 minutes. `Session.way()` throws rather than connect without one. No relay, no open races; the server decides that.
+  The connection is changed over to new logins while it stands (`Direct.renew`), in the lobby and before a race the old ones
+  would not last for. A friend who was in a private lobby when it was made open keeps their direct connection to the host.
+- **Names** pass one filter on the server, on the host's machine and in every guest's browser. The word list stands in both
+  files, letter for letter (`names:begin`); a test compares them. A bad name becomes "Driver 27".
+- **No text of anybody's.** Circuits and settings are ids and numbers, checked at each end. Only the default circuits and
+  generated ones, never an import.
+- **Showing somebody out** is for good: neither the name nor the browser's storage brings them back into that race. "Do not
+  meet again" is kept in one's own browser (`slip_net_avoid`, by a mark the server gives, not by name): the race of such a host is not
+  shown, such a guest is refused, and a guest leaves when one of them is in the lobby. The mark belongs to
+  the browser's key (`docs/moderation.md`), so it holds for one browser and not for a whole home.
+- **Ghosts** among strangers are the room's own setting (`ghosts`), which an open race keeps on.
+- **Collision penalties** (js/stewards.js) are always on normal (`collisions`): the host cannot change them, and a guest's
+  game takes nothing else from a host.
+
+The race starts by itself: 60 seconds after there are two, 15 when two are ready, 5 when all are, and the vote for the next
+circuit comes first. Whoever has not loaded the circuit by then watches. So a host who has gone away holds nobody up. Races
+are short (10 laps or 12 minutes at most), so that a login lasts for them. An open race takes no new start after 2 hours 40.
+
+### The ping
+
+The list only knows about how far away a host is, so its figure is an estimate: the distance, plus `P.relay` for the way over
+the relay. In the lobby the ping is measured, and that goes over the relay as the race will.
+
+- Quick join takes races under 150 ms first, then those whose distance is not known, then those up to 250, never one beyond.
+  Once in the lobby it measures five times, and goes on to the next race when the best of them is over 250.
+- By hand anybody can join up to 250 ms. From 150 on they are told that close fights will be less exact.
+- Over 250 ms for more than 20 seconds in the lobby: not on the grid, they watch, and may race again after 5 seconds below it.
+- Nobody is thrown out of a running race for their ping.
+
+The ping is told by the guest's own game, as all of its clock is. A changed game can say too little; it then races with a car
+that the others see worse, which is its own loss as much as theirs.
+
+### A changed game
+
+`js/netfair.js` holds each car against what a car can do with these rules on this circuit. The host does so for the guests'
+cars, every guest for the host's. AI drivers are never looked at, nor a car the AI has taken over. It only writes down: nobody
+is slowed, shown out or banned by it. What it finds goes with a report, as `fast` in the race's evidence
+(`F1.NetOpen.fair(ses)`): `[time, car, what, got, most, lap, how many cases]`.
+
+| what | is it | got and most |
+| --- | --- | --- |
+| a | speed gained that engine and battery cannot give, added up over a straight | m/s too much, 0 |
+| c | cornered or braked harder than the tyres hold, by more than 15 % | m/s2 |
+| m | moved further than its own speed says | m too much, 0 |
+| l | a lap quicker than the circuit allows | s: the lap, the least there can be |
+| x | through a barrier, or a corner cut that its own game said nothing of | m gained, 0 |
+| j | from one place to another further on | m moved, the most |
+
+Several cases, at least 4 seconds apart, make a row (`P.need`); one never does. All of it counts in the owner's own race steps,
+which every state carries, so late, lost and disordered packets and a clock that is put right change nothing. Left out, with
+the 2.5 seconds after: a gap of more than 0.6 seconds, another car within 8 metres, a hit, a barrier at arm's length, the pit
+lane and its exit, being set back on the road, the safety car, before the start and after the finish.
+
+One bound fits all because everybody drives the same physics in every room. A setup is allowed, and each game tells the others what it does to
+downforce and drag. A changed game could lie there too, but only within what a setup can do, and less drag also counts as
+less downforce.
+
+`tools/cheattest.js` shows both sides: races of honest cars that must give no case at all, and cars that are changed in one way
+each. Its output says which of those are found and which are not.
+
+The 15 % are wide on purpose. In eight recorded sessions of a person the hardest corner came to 108 % of what the check
+counts, and a missed cheat does less harm than an honest player who is written down. So a car with a little more grip or power
+stays unseen; a faster clock, a jump and a battery that never empties do not.
 
 ## Tests
 
     node tools/nettest.js race own drop beside hit strangers pits safety same alike lobby lapped wreck guard quit meet hit watch weak road place smooth
     TRACK=montaurele V=1 node tools/nettest.js race
+    node tools/playtest.js         (the room: votes, championship, keys, messages)
+    node tools/opentest.js         (open races, against the server's own code)
+    node tools/cheattest.js         (js/netfair.js: 20 clean races, then changed games; about an hour)
+    node tools/modetest.js         (js/netrules.js, over whole races)
