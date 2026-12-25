@@ -477,7 +477,7 @@
     if (ses && !ses.over && !ses.host) { const q = of(ses); if (!q.base || ses.my.ready) q.base = ses.set; } // (the rules this player last said yes to)
     if (!ses || ses.over) { if (Net.last === 'left' || Net.last === 'kick') put('slip_net_last', null); return; } if (!timer) timer = setInterval(tick, 250);
     // (a guest's browser remembers the room's code, to come in again after a lost connection or a reload)
-    if (!ses.host && ses.code && ses.state === 'lobby' && !of(ses).noted) { of(ses).noted = true; put('slip_net_last', { code: ses.code, at: Date.now() }); }
+    if (!ses.host && typeof ses.code === 'string' && ses.code && ses.state === 'lobby' && !of(ses).noted) { of(ses).noted = true; put('slip_net_last', { code: ses.code, at: Date.now() }); }
   });
 
   // ---------- for the lobby and the results ----------
