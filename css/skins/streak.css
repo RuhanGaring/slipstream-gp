@@ -300,7 +300,7 @@ body:not(.compact) :where(#screens, #viewer) .side > .debrief { max-height: calc
 @media (max-width: 1500px) { body:not(.compact) :where(#screens, #viewer) .menu-wrap > .res-scroll { left: 40rem; } body:not(.compact) :where(#screens, #viewer) .more.tb { left: 40.7rem; } body:not(.compact) :where(#screens, #viewer) table.res :is(td, th) { padding-inline: .65rem; } :where(#screens, #viewer) .side { width: 30rem; } :where(#screens, #viewer) .ck b { font-size: 12px; font-stretch: 88%; } }
 /* narrow windows: the letters stop shrinking at about 1050 px, so some rows need room of their own */
 @media (max-width: 1100px) { body:not(.compact) :where(#screens, #viewer) .pf-tro { grid-template-columns: minmax(0, 1fr); } body:not(.compact) #scr-setup .wk-body:has(.grps) > .pg-t { display: none; }
-  }
+  body:not(.compact) :where(#screens, #viewer) .opt .v.lg { margin-inline: 0; white-space: normal; text-wrap: balance; } }
 .scr:is(#scr-wheelmap)::before { background: rgba(12, 5, 8, .9); } #scr-wheelmap .wm-b { color: #fff; }
 /* the viewer on a phone */
 body.compact :where(#screens, #viewer) .vw-keyline, body.compact :where(#screens, #viewer) .vw-help { display: none; } body.compact :where(#screens, #viewer) .vw-top { left: max(10px, var(--safe-l)); top: max(8px, var(--safe-t)); } body.compact :where(#screens, #viewer) :is(.vw-badge, .vw-lap, .vw-cam > span, .vw-x) { min-height: 40px; padding: 0 12px; font-size: 14px; }
