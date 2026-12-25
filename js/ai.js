@@ -52,6 +52,20 @@
     if (fault && fault.brain && fault.brain.style) fault.brain.cautionT = P.cautionT;
   }
 
+  // How he is going today: the start, the lap's form, a cut corner made good.
+  function rhythm(race, car, dt) {
+    const b = car.brain, tr = race.track;
+    if (b.style) {
+      const st = b.style;
+      if (!b.launched) { b.launched = true; if (b.rng() < st.err * 4) b.thrCutT = 0.7 + b.rng() * 0.8; }
+      // how the driver is going today: a new rhythm each lap. Time behind a car is what makes them
+      // try something
+      b.stuckBehind = b.gapAhead < 30 ? (b.stuckBehind || 0) + dt : Math.max(0, (b.stuckBehind || 0) - dt * 3);
+      if (st.formLap !== car.lap) { st.formLap = car.lap; const g = b.rng() + b.rng() + b.rng() - 1.5; st.form = 1 + g * st.rhythm; }
+      if (b.cutS != null && Tracks.fwd(tr, b.cutS, car.loc.s) < 30) { b.cutS = null; b.thrCutT = 0.5 + b.rng() * 0.5; }
+    }
+  }
+
   function drive(race, car, dt) {
     const b = car.brain, tr = race.track;
     car.ctl.steer = 0;
@@ -73,15 +87,7 @@
 
     const i = car.loc.i;
     const v = Math.max(0, car.u);
-    if (b.style) {
-      const st = b.style;
-      if (!b.launched) { b.launched = true; if (b.rng() < st.err * 4) b.thrCutT = 0.7 + b.rng() * 0.8; }
-      // how the driver is going today: a new rhythm each lap. Time behind a car is what makes them
-      // try something
-      b.stuckBehind = b.gapAhead < 30 ? (b.stuckBehind || 0) + dt : Math.max(0, (b.stuckBehind || 0) - dt * 3);
-      if (st.formLap !== car.lap) { st.formLap = car.lap; const g = b.rng() + b.rng() + b.rng() - 1.5; st.form = 1 + g * st.rhythm; }
-      if (b.cutS != null && Tracks.fwd(tr, b.cutS, car.loc.s) < 30) { b.cutS = null; b.thrCutT = 0.5 + b.rng() * 0.5; }
-    }
+    rhythm(race, car, dt);
     // Conditions: on a wet track the speed plan is remade for
     // the grip the tyres have now, in steps of 4 per cent, so the braking points move back and
     // the corner speeds come down as the physics has them (with downforce, a wet corner is
