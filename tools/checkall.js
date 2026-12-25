@@ -13,6 +13,7 @@ const CHECKS = [
   ['code', 'names, load order, unused functions, sizes', 'codecheck.js', []],
   ['setup', 'each car setup field does what it does on a real car', 'setuptest.js', []],
   ['flashback', 'a race put back is the race it was', 'fbtest.js', [], false, [/snapshot under 2 ms/, 'a time, which says something on an idle computer only']],
+  ['hurt', 'a broken front wing costs an AI car what it should', 'hurttest.js', [], true],
   ['race', 'the same races come out the same twice', 'racehash.js', ['--twice'], true],
   ['physics', 'the car against real figures', 'physsuite.js', [], false, [/step cost/, 'a time, which says something on an idle computer only']],
   ['ghost', 'the time trial ghost stays on its lap', 'ghosttest.js', []],
