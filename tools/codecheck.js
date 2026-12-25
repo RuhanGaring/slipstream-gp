@@ -21,7 +21,11 @@
 //   mutual       two files that read each other
 //   unused       a function nobody calls and nobody names
 //   index        index.html: a file missing or loaded twice; a file in js/ that nothing loads
-//   long         a file over 1500 lines or a function over 200, or one on the list that grew by over 10 %
+//   long         a file over 1500 lines or a function over 60, or one on the list that grew by over 10 %
+//   wide         lines over 140 characters        (these three are counted for each file, tools/ included for the first
+//   dense        several statements in one line    two: on the list stands how many there were, and one more is a fault;
+//   debug        console.log and "debugger"        docs/code-style.md says how it is meant)
+//   unread       a variable or a value in a table (P, settings, ...) that nothing ever reads
 // Known faults stand in tools/codecheck-baseline.json. That list may only get shorter: put the code right rather than
 // adding to it. A fault that is meant to be so goes into ALLOW below with its reason.
 //
@@ -29,6 +33,7 @@
 // itself again with it). Nothing in here is part of the game.
 'use strict';
 const fs = require('fs'), path = require('path'), cp = require('child_process');
+const style = require('./codestyle.js');
 
 if (require.main === module && !process.execArgv.includes('--expose-internals')) {
   const r = cp.spawnSync(process.execPath, ['--expose-internals', '--no-warnings', __filename, ...process.argv.slice(2)], { stdio: 'inherit' });
@@ -39,7 +44,9 @@ try { acorn = require('internal/deps/acorn/acorn/dist/acorn'); } catch (e) {
   console.error('codecheck: this Node (' + process.version + ') does not hand out its parser (needs --expose-internals).'); process.exit(2);
 }
 
-const FILE_LINES = 1500, FN_LINES = 200, GROW = 1.1;
+const FILE_LINES = 1500, FN_LINES = 60, GROW = 1.1;
+const COUNTED = /^(wide|dense|debug) /;
+const LINES_SHOWN = 8;
 // Meant to be so: 'fault name': 'reason'
 const ALLOW = {
   'simreads js/race.js F1.MapNames': 'the player\'s own names for circuits, asked for with &&: only the page shows them',
@@ -47,6 +54,7 @@ const ALLOW = {
   'simreads js/realtracks.js F1.ACImport': 'in load(), which only the page calls',
   'simreads js/defaults.js F1.Premade': 'in missing(), which only the menus call',
   'simreads js/defaults.js document': 'in fetchFor(), which only the page calls',
+  'unread js/ffb.js FILTERS.usagePage': 'read by the browser, which is handed the list to find the wheels',
   'mutual js/netfair.js js/netsim.js': 'netfair checks other people\'s cars with netsim\'s own measures; netsim asks for it in open races only, and runs without it',
 };
 
@@ -77,7 +85,7 @@ function readFile(rel, src) {
   const opt = { ecmaVersion: 'latest', locations: true, allowHashBang: true, allowReturnOutsideFunction: true, sourceType: 'script' };
   let ast;
   try { ast = acorn.parse(src, opt); } catch (e) { ast = acorn.parse(src, { ...opt, sourceType: 'module', allowReturnOutsideFunction: false }); }
-  const f = { rel, lines: src.split('\n').length - (src.endsWith('\n') ? 1 : 0), fns: [], refs: [], f1: [], top: null, emptyCatch: [], inner: [], text: false, sim: /F1simMods/.test(src) && /push\(simModule\)/.test(src), props: new Set() };
+  const f = { rel, src, ast, lines: src.split('\n').length - (src.endsWith('\n') ? 1 : 0), fns: [], refs: [], f1: [], top: null, emptyCatch: [], inner: [], text: false, sim: /F1simMods/.test(src) && /push\(simModule\)/.test(src), props: new Set() };
   const mk = (parent, fn) => ({ parent, fn, names: new Map() });
   const declare = (sc, name, kind, node, init) => {
     let b = sc.names.get(name);
@@ -165,6 +173,8 @@ function readFile(rel, src) {
       case 'ForInStatement': case 'ForOfStatement': {
         const s2 = mk(sc, null); count();
         if (n.left.type === 'VariableDeclaration') visit(n.left, s2, n); else if (n.left.type === 'Identifier') ref(s2, n.left, 'write'); else visit(n.left, s2, n, 'write');
+        // ("for (const key in table) count++" has no other way to say it)
+        for (const b of s2.names.values()) b.counts = true;
         visit(n.right, s2, n); visit(n.body, s2, n); return;
       }
       case 'SwitchStatement': { const s2 = mk(sc, null); visit(n.discriminant, sc, n); n.cases.forEach(c => { count(); visit(c.test, s2, n); c.consequent.forEach(s => visit(s, s2, n)); }); return; }
@@ -227,6 +237,12 @@ function analyse(ROOT) {
   const faults = new Map();
                     // name -> { text, size }
   const put = (kind, key, text, size) => { const id = kind + ' ' + key; if (ALLOW[id] || faults.has(id)) return; faults.set(id, { text, size }); };
+  const putLines = (kind, rel, what, at) => {
+    if (!at.length) return;
+    put(kind, rel, `${rel} has ${at.length} ${what}`, at.length);
+    const fault = faults.get(kind + ' ' + rel);
+    if (fault) fault.at = at;
+  };
 
   // ----- what a merge left behind, in every text file git knows, also those a sparse checkout leaves out -----
   const TEXT = ['js', 'mjs', 'cjs', 'css', 'html', 'json', 'jsonc', 'md', 'py', 'sh', 'txt', 'svg', 'webmanifest'].map(x => '*.' + x).concat('tools/mp-server');
@@ -236,8 +252,8 @@ function analyse(ROOT) {
   // (a line of seven = alone may underline a heading in a text)
   for (const [r, at] of marks) if (at.some(m => m[1][0] !== '=') || !/\.(md|txt)$/.test(r)) put('conflict', r, `${r}:${at[0][0]} still holds the marks of a merge: "${at[0][1].slice(0, 30).trim()}"`);
 
-  // (the server is put online from here by itself, so it is read too)
-  for (const r of have) if (/^(tools\/mp-server\/.*\.m?js|sw\.js)$/.test(r) && !/node_modules/.test(r) && onDisk(r)) try { acorn.parse(read(r), { ecmaVersion: 'latest', allowHashBang: true, sourceType: r === 'sw.js' ? 'script' : 'module' }); } catch (e) { broken.push([r, e.message]); }
+  // the tools, and the room server among them, which is put online from here by itself
+  const toolFiles = [...have].filter(r => /^(tools\/.*\.m?js|sw\.js)$/.test(r) && !/node_modules/.test(r) && onDisk(r)).map(parse);
   for (const [r, why] of broken) put('syntax', r, `${r} is not valid JavaScript: ${why}`);
 
   // ----- plain names -----
@@ -408,7 +424,62 @@ function analyse(ROOT) {
     if (f.lines > FILE_LINES) put('long', f.rel, `${f.rel} has ${f.lines} lines`, f.lines);
     for (const x of f.fns) if (!x.wrapper && x.lines > FN_LINES && x.name !== 'simModule') put('long', `${f.rel} ${x.path}`, `${f.rel}:${x.line} function ${x.name} has ${x.lines} lines`, x.lines);
   }
+
+  // ----- style: what the next reader stumbles over, see docs/code-style.md -----
+  const judged = files.filter(f => !f.table && !FROZEN.test(f.rel));
+  for (const f of [...judged, ...toolFiles]) {
+    f.style = style.measure(f.src, f.ast);
+    putLines('wide', f.rel, `lines over ${style.LINE_CHARS} characters`, f.style.wide);
+    putLines('dense', f.rel, 'lines with several statements', f.style.dense);
+  }
+  const namesRead = new Set();
+  const addNames = words => { for (const w of words) namesRead.add(w); };
+  judged.forEach(f => addNames(f.style.namesRead));
+  otherText.forEach(([, text]) => addNames(text.match(style.WORDS) || []));
+  // (the frozen copies hold the same tables, so of them only what stands behind a dot counts as read)
+  texts.filter(([r]) => FROZEN.test(r)).forEach(([, text]) => addNames((text.match(/\.[A-Za-z_$][\w$]*/g) || []).map(w => w.slice(1))));
+  for (const f of judged) {
+    putLines('debug', f.rel, 'lines of debug output', f.style.debug);
+    for (const b of unreadVariables(f)) put('unread', `${f.rel} ${b.name}`, `${f.rel}:${b.line} ${b.name} is never read`);
+    for (const e of f.style.entries) {
+      if (!namesRead.has(e.name)) put('unread', `${f.rel} ${e.table}.${e.name}`, `${f.rel}:${e.line} ${e.table}.${e.name} is never read`);
+    }
+  }
   return { faults, files, mods, uses, order, words, FROZEN };
+}
+
+// local variables with a value nobody asks for; a name that begins with _ says so itself
+function unreadVariables(f) {
+  const found = [], seen = new Set([f.top]);
+  for (const r of f.refs) {
+    for (let sc = r.sc; sc && !seen.has(sc); sc = sc.parent) {
+      seen.add(sc);
+      for (const b of sc.names.values()) {
+        const isVariable = !b.fnNode && !b.param && !b.counts && b.kind !== 'self';
+        if (isVariable && !b.reads && !b.name.startsWith('_')) found.push(b);
+      }
+    }
+  }
+  return found;
+}
+
+// the lines of a file that this branch changed, to point at the new ones among many old ones
+function changedLines(root, rel) {
+  const git = (...args) => cp.execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const changed = new Set();
+  try {
+    const since = git('merge-base', 'HEAD', 'origin/main').trim();
+    for (const [, from, count] of git('diff', '-U0', since, '--', rel).matchAll(/^@@ \S+ \+(\d+)(?:,(\d+))? @@/gm)) {
+      for (let k = 0; k < (count === undefined ? 1 : +count); k++) changed.add(+from + k);
+    }
+  } catch (e) { /* no git here: the count alone has to do */ }
+  return changed;
+}
+
+function where(lines) {
+  if (!lines.length) return '';
+  const more = lines.length > LINES_SHOWN ? ` and ${lines.length - LINES_SHOWN} more` : '';
+  return ', see line ' + lines.slice(0, LINES_SHOWN).join(', ') + more;
 }
 
 module.exports = { analyse, readFile, FROZEN };
@@ -431,7 +502,11 @@ if (args.includes('--map')) {
 let base = {}; try { base = JSON.parse(fs.readFileSync(BASE, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') { console.error('codecheck: ' + BASE + ': ' + e.message); process.exit(2); } }
 const fresh = [], grown = [], known = [];
 for (const [k, v] of R.faults) {
-  if (!(k in base)) fresh.push(v.text);
+  if (!(k in base)) fresh.push(v.text + where(v.at || []));
+  else if (COUNTED.test(k) && v.size > base[k]) {
+    const changed = changedLines(ROOT, k.slice(k.indexOf(' ') + 1));
+    grown.push(`${v.text}, ${base[k]} when it was listed${where(v.at.filter(line => changed.has(line)))}`);
+  }
   else if (k.startsWith('long ') && v.size > base[k] * GROW) grown.push(`${v.text}, ${base[k]} when it was listed`);
   else known.push(v.text);
 }
@@ -443,7 +518,7 @@ if (args.includes('--first')) {
   fs.writeFileSync(BASE, JSON.stringify(o, null, 1) + '\n'); console.log('codecheck: ' + R.faults.size + ' faults listed'); process.exit(0);
 }
 if (args.includes('--shrink')) {
-  const o = {}; for (const k in base) if (R.faults.has(k)) o[k] = k.startsWith('long ') ? Math.min(base[k], R.faults.get(k).size) : base[k];
+  const o = {}; for (const k in base) if (R.faults.has(k)) o[k] = k.startsWith('long ') || COUNTED.test(k) ? Math.min(base[k], R.faults.get(k).size) : base[k];
   fs.writeFileSync(BASE, JSON.stringify(o, null, 1) + '\n'); console.log(`codecheck: ${gone.length} faults taken off the list, ${Object.keys(o).length} left`); process.exit(0);
 }
 if (args.includes('--all')) known.sort().forEach(t => console.log('  known  ' + t));
