@@ -129,6 +129,35 @@
     ROOM.hi = hi;
   }
 
+  // defend: one move to the inside when someone is close before a braking zone
+  function shutTheDoor(race, car, limL, limR, v, sinceStart, br) {
+    const b = car.brain, tr = race.track, i = car.loc.i;
+    if (b.mode === 'race' && b.behind && !b.yield && !b.noPass && !b.alongside && b.gapBehind < 16 && b.aggr > 0.3 && sinceStart > 4) {
+      const z = br.z;
+      // only on a true straight that runs all the way to the braking zone
+      let onStraight = br.room < 300;
+      for (let q = 0; onStraight && q * tr.ds < br.room; q += 2) if (Math.abs(tr.line.kap[(i + q) % tr.N]) > 1 / 700) onStraight = false;
+      if (z && onStraight && br.room < 300 && br.room > 90 && b.defended !== z.s0 && b.closeBehind > -2) {
+        // inside of the corner this braking zone feeds
+        const apex = Math.floor(((z.s1 + 10) % tr.L) / tr.ds);
+        let k = 0;
+        for (let q = -15; q <= 15; q++) k += tr.line.kap[(apex + q + tr.N) % tr.N];
+        b.defended = z.s0;
+        if (Math.abs(k) > 0.002 && (!b.style || threatOf(b, car, v) >= 1 - 0.5 * U.clamp(b.style.nerve, 0, 1))) { b.mode = 'defend'; b.defSide = Math.sign(k); b.defZone = z.s0; b.defLat = null; }
+      }
+    }
+    // cover: an attacker with a run who pulls out of the tow gets the door shut on the side
+    // he picked, once, while he is still behind (moving across a car already alongside is a crash)
+    if (b.mode === 'race' && b.behind && !b.yield && !b.noPass && b.aggr > 0.3 && sinceStart > 4 && br.z && b.defended !== br.z.s0) {
+      const a = b.behind, rel = a.loc.d - car.loc.d;
+      if (b.gapBehind > car.spec.len + 1.5 && b.gapBehind < 14 && Math.abs(rel) > 1.5 && b.closeBehind > 0.5 && br.room > 60 && br.room < 450 && !b.alongside && car.ctl.brake < 0.05
+        && br.room > v * v / (2 * 38) * (1 - (br.z.vOut * br.z.vOut) / Math.max(1, v * v)) + 15) {
+        b.defended = br.z.s0;
+        if (!b.style || threatOf(b, car, v) >= 0.9 - 0.5 * U.clamp(b.style.nerve, 0, 1)) { b.mode = 'defend'; b.defSide = Math.sign(rel); b.defZone = br.z.s0; b.defLat = U.clamp(a.loc.d, -limL, limR); }
+      }
+    }
+  }
+
   // The planner outputs a lateral corridor [lo, hi] (absolute offsets from the
   // centreline). The driver follows the racing line clamped into that corridor.
   function plan(race, car, dt) {
@@ -180,31 +209,7 @@
     letBy(race, car, lineOff, limL, limR, lo, hi, sinceStart, br);
     lo = ROOM.lo;
     hi = ROOM.hi;
-    // defend: one move to the inside when someone is close before a braking zone
-    if (b.mode === 'race' && b.behind && !b.yield && !b.noPass && !b.alongside && b.gapBehind < 16 && b.aggr > 0.3 && sinceStart > 4) {
-      const z = br.z;
-      // only on a true straight that runs all the way to the braking zone
-      let onStraight = br.room < 300;
-      for (let q = 0; onStraight && q * tr.ds < br.room; q += 2) if (Math.abs(tr.line.kap[(i + q) % tr.N]) > 1 / 700) onStraight = false;
-      if (z && onStraight && br.room < 300 && br.room > 90 && b.defended !== z.s0 && b.closeBehind > -2) {
-        // inside of the corner this braking zone feeds
-        const apex = Math.floor(((z.s1 + 10) % tr.L) / tr.ds);
-        let k = 0;
-        for (let q = -15; q <= 15; q++) k += tr.line.kap[(apex + q + tr.N) % tr.N];
-        b.defended = z.s0;
-        if (Math.abs(k) > 0.002 && (!b.style || threatOf(b, car, v) >= 1 - 0.5 * U.clamp(b.style.nerve, 0, 1))) { b.mode = 'defend'; b.defSide = Math.sign(k); b.defZone = z.s0; b.defLat = null; }
-      }
-    }
-    // cover: an attacker with a run who pulls out of the tow gets the door shut on the side
-    // he picked, once, while he is still behind (moving across a car already alongside is a crash)
-    if (b.mode === 'race' && b.behind && !b.yield && !b.noPass && b.aggr > 0.3 && sinceStart > 4 && br.z && b.defended !== br.z.s0) {
-      const a = b.behind, rel = a.loc.d - car.loc.d;
-      if (b.gapBehind > car.spec.len + 1.5 && b.gapBehind < 14 && Math.abs(rel) > 1.5 && b.closeBehind > 0.5 && br.room > 60 && br.room < 450 && !b.alongside && car.ctl.brake < 0.05
-        && br.room > v * v / (2 * 38) * (1 - (br.z.vOut * br.z.vOut) / Math.max(1, v * v)) + 15) {
-        b.defended = br.z.s0;
-        if (!b.style || threatOf(b, car, v) >= 0.9 - 0.5 * U.clamp(b.style.nerve, 0, 1)) { b.mode = 'defend'; b.defSide = Math.sign(rel); b.defZone = br.z.s0; b.defLat = U.clamp(a.loc.d, -limL, limR); }
-      }
-    }
+    shutTheDoor(race, car, limL, limR, v, sinceStart, br);
     if (b.mode === 'defend') {
       if (b.alongside && Math.sign(b.alongside.loc.d - car.loc.d) === b.defSide) b.mode = 'race';
       else if (b.defLat != null) { lo = Math.max(lo, b.defLat - 0.8); hi = Math.min(hi, b.defLat + 0.8); }
