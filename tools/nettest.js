@@ -873,7 +873,14 @@ T.room = async () => {
 // js/game.js launch with a made up page: a multiplayer race given up at any moment of its loading, another race started at once
 T.quit = async () => {
   const src = require('fs').readFileSync(process.env.GAMEJS || path.join(__dirname, '../js/game.js'), 'utf8').replace(/\r/g, ''), cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); return src.slice(i, j + b.length); }, bad = []; let runs = 0;
-  const code = cut('  function launch(o) {', '\n  }\n') + '\n' + cut('  Game.launchStop = ', '};\n') + '\nreturn launch;';
+  const code = [
+    cut('  function raceFor(o, cfg) {', '\n  }\n'),
+    cut('  const FADE_S = ', '  let holdT = 0;\n'),
+    cut('  function enterRace(race, o) {', '\n  }\n'),
+    cut('  function launch(o) {', '\n  }\n'),
+    cut('  Game.launchStop = ', '};\n'),
+    'return launch;',
+  ].join('\n');
   for (const teach of [false, true]) for (let at = 0; at <= 880; at += 55) {
     const any = new Proxy(function () {}, { get: (t, k) => (k === 'then' || k === Symbol.toPrimitive ? undefined : any), apply: () => any, set: () => true }), later = (f, ms) => setTimeout(f, Math.min(ms || 0, 380) / 20), slow = { v: 60 }, wait = v => new Promise(r => setTimeout(() => r(v), slow.v)), learn = { fail: null }; let late = 0; const holds = [], closed = []; let net = null;
     const env = { document: new Proxy({}, { get: (t, k) => (k === 'hidden' ? false : any) }), launching: false, simLink: null, prepP: null, netB: null, netLearn: false, netBusy: () => (env.netB ? Promise.all([env.netB]) : null), load: {}, went: false, heavyStep: 0, oldData: () => null, R3ok: false, inp: {}, cam: {}, H: 1080, Game: { flow: {}, settings: {}, raceDefaults: {}, bestLap: () => null, state: 'menu' }, F1: { Offline: { hold: v => holds.push(v) }, Data: { TEAMS: [{ drivers: [{}] }] }, LearnJob: { restore() {}, onChange: () => () => {}, status: id => ({ id, p: 0, state: id === 'A' ? 'new' : 'done' }), start: () => { if (net.over) late++; return new Promise((ok, no) => { learn.fail = no; setTimeout(() => no(new Error('failed')), 90); }); }, cancel: () => { if (learn.fail) learn.fail(new Error('cancelled')); } }, SimWorker: { Link: {}, link: race => ({ race, close() { closed.push(race); } }) } }, Tracks: { byId: id => ({ id, gen: teach && id === 'A' }), DEFS: [], calendar: () => [] }, U: { later, measure() {}, wait }, setTimeout: later, venueFor: () => wait(), buildWorldAsync: tr => (env.Game.world && env.Game.world.tr === tr ? Promise.resolve() : new Promise(r => setTimeout(r, tr === 'A' ? 400 : 4)).then(() => { env.Game.world = { tr }; })), Race: { getTrack: id => id }, afterPaint: later, cfgFromFlow: o => ({ track: o.track }), newRace: cfg => (env.Game.world = env.Game.world && env.Game.world.tr === cfg.track ? env.Game.world : { tr: cfg.track }) && env.simLink && env.simLink.close() || (env.simLink = null) || ({ cfg, mode: 'race', player: { assist: {}, h: 0 }, cars: [{ id: 0 }] }), simWanted: () => true, settle: () => wait(), firstFrames: () => wait(), Promise, Math, Object, performance, console, isNaN, undefined };
