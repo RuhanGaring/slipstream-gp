@@ -105,7 +105,7 @@
       }
     };`;
   function job() {
-    const url = URL.createObjectURL(new Blob(['(' + G.F1AC.main.toString() + ')(self);\n(' + G.F1AC.edgeSrc.toString() + ')(self);\n(' + G.F1.ACMesh.src.toString() + ')(self);\n(' + G.F1AC.checkSrc.toString() + ')(self);\n' + MAIN], { type: 'text/javascript' }));
+    const url = URL.createObjectURL(new Blob(['(' + G.F1AC.picsSrc.toString() + ')(self);\n(' + G.F1AC.main.toString() + ')(self);\n(' + G.F1AC.edgeSrc.toString() + ')(self);\n(' + G.F1.ACMesh.src.toString() + ')(self);\n(' + G.F1AC.checkSrc.toString() + ')(self);\n' + MAIN], { type: 'text/javascript' }));
     const w = new Worker(url); URL.revokeObjectURL(url);
     let want = null, say = null;
     w.onmessage = e => {
@@ -295,7 +295,7 @@
         try {
           // (kept, not cleared when the disk runs low, where the browser grants it)
           if (navigator.storage.persist) navigator.storage.persist().catch(() => {});
-          const est = navigator.storage.estimate ? await navigator.storage.estimate() : null, need = sc ? Math.min(450e6, lay.size * 0.6) + 10e6 : 10e6;
+          const est = navigator.storage.estimate ? await navigator.storage.estimate() : null, need = sc ? Math.min(700e6, lay.size * 0.7) + 10e6 : 10e6;
           if (est && est.quota && est.quota - est.usage < need) { const x = new Error('There is not enough storage left in this browser: this track needs about ' + Math.round(need / 1e6) + ' MB.'); x.code = 'full'; throw x; }
           d = await J.ask({ k: 'convert', t, l, tag, scenery: sc }, say); const old = entry(d.id); fresh[d.id] = d.dir;
           const def = defOf(d.id, lay, d);
@@ -355,6 +355,14 @@
     if (w && w[0] !== 'pit') out.push(`Its own driving line left the road for ${w[1]} m, so the game ${w[0] === 'road' ? 'worked out the way along the road there' : 'follows another line from the same files'}.`);
     else if (e.info && e.info.found < 0.98) out.push(e.info.lost ? 'Its driving line leaves the road in places, and no better one was found. Expect walls you cannot see there.' : 'Its driving line leaves the road, so you can meet walls you cannot see. Import it again and the game puts this right.');
     if (fixed.length && !(c.flat || (t && t.flat))) out.push('Put right on it: ' + fixed.join(', ') + '.');
+    if (e.info && (e.info.scenery || 1) < G.F1AC.SCENERY && canOriginal(e.def.id)) {
+      out.push('Its scenery was brought in by an older version of the game. Import it again for the corrected one.');
+    }
+    const unread = (e.info && e.info.unread) || 0;
+    if (unread) {
+      const which = unread === 1 ? 'One of its pictures is' : unread + ' of its pictures are';
+      out.push(which + ' in a form the game cannot read. What they cover is drawn in one plain colour.');
+    }
     if (t && t.ok) out.push(`An AI driver has tried it out and got round without trouble, in ${Math.floor(t.t / 60)}:${(t.t % 60).toFixed(1).padStart(4, '0')}.`);
     else if (t && t.ok === false) out.push(t.t < 400 && t.at.length ? `An AI driver had trouble on it, at ${t.at.slice(0, 4).map(m => (m / 1000).toFixed(1)).join(', ')} km into the lap. It can be raced, but expect mistakes there.` : 'An AI driver could not get round it. You can drive it, but a race against others will not go well.');
     return out;
