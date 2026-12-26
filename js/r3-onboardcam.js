@@ -2,8 +2,9 @@
 // the lens, exposure and tone curve every view has (js/r3-post.js). One model, in the order the light and the signal go:
 //   mounting  bolted to the car: engine and kerbs shake it by half a pixel or so, and its sensor is read line by line, so the
 //             lines are shifted against each other
+//   optics    glass and cover scatter a little of the whole picture's light over it: no black is quite black
 //   cover     sun on the clear cover in front of the lens lights its film of dust: a haze over the blacks and ghosts of the sun,
-//             also with the sun outside the picture
+//             also with the sun outside the picture; in rain its water film makes the picture milky and soft
 //   sensor    the iris runs behind the light: it hesitates, then closes or opens within a second and slightly overshoots
 //   camera    fewer pixels than the screen, a detail enhancer that draws thin rims along strong edges, noise reduction
 //   link      a video encoder with too few bits: where the picture moves fast it drops small differences (grass and asphalt turn
@@ -23,16 +24,18 @@
     kerbShake: 1.5,         // px on a kerb at KERB_SPEED
     haze: 0.0035,           // the lit cover's light, as a share of the sun's
     ghosts: 0.006,          // and the sun's reflections between cover and lens
-    mist: 0.16,             // in rain the wet cover's film adds this share of the picture's mean light
+    glare: 0.02,            // always: this share of the picture's mean light lies over all of it
+    mist: 0.36,             // in rain the wet cover's film adds this much more
+    wetSoft: 0.45,          // and blurs the picture by this share of the ring of reads round each pixel
     drops: 0.35,            // and shows this share of the drops the open lens of the other cameras has: the wind wipes it
     iris: 4,                // 1/s, how stiff the iris's drive is
     softness: 0.6,          // px, how far apart the reads of the camera's own pixel are
     enhance: 0.7,           // rims along edges
-    dropStill: 0.005,       // differences the encoder drops in a still picture, of white
-    dropMoving: 0.10,       // and where it moves by FAST
+    dropSlow: 0.012,        // differences the encoder drops where the picture barely moves, of white
+    dropFast: 0.08,         // and where it moves by FAST
     glow: [0.42, 0.48, 0.62], // round lamps, against the bloom's own: a digital sensor's is cool, not film's red
   };
-  const FAST = 0.045;         // picture heights in a fiftieth of a second: from here the encoder is short of bits
+  const FAST = 0.035;         // picture heights in a fiftieth of a second: from here the encoder is short of bits
   const FULL_REVS = 12000;    // 1/min
   const KERB_SPEED = 50;      // m/s
   const BODY_HZ = 38;         // the pod on its mount, struck by a kerb
@@ -90,7 +93,7 @@ vec3 obCoverMist(vec3 c, vec2 uv, float mean) { return mix(c, vec3(mean), uObMis
 
   const LINK = `
 varying vec2 vUv;
-uniform sampler2D tSrc; uniform vec2 uLine; uniform vec3 uCamera; uniform vec2 uDrop; uniform float uDither; uniform vec2 uRes;
+uniform sampler2D tSrc; uniform vec2 uLine; uniform vec4 uCamera; uniform vec2 uDrop; uniform float uDither; uniform vec2 uRes;
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec3 at(vec2 o) { return texture2D(tSrc, vUv + o * uLine).rgb; }
@@ -103,23 +106,25 @@ void main() {
   for (int i = 0; i < 12; i++) {
     bool inner = i < 6;
     float a = float(i) * 1.0471976 + (inner ? 0.3 : 0.82);
-    vec3 c = at(vec2(cos(a), sin(a)) * (inner ? 2.2 : 5.5));
+    vec3 c = at(vec2(cos(a), sin(a)) * (inner ? 2.0 : 3.8));
     float l = luma(c), d = (l - y) / step_, w = exp(-d * d);
     sum += l * w; n += w;
-    if (inner) { ring += l; colour += c; }
+    colour += inner ? c : 0.5 * c;
+    if (inner) ring += l;
   }
   float edge = y - ring / 6.0;
-  float shown = mix(y, sum / n, uCamera.z * clamp(1.1 * short_ - 0.15, 0.0, 1.0));
+  float shown = mix(y, sum / n, uCamera.z * min(4.0 * short_, 1.0));
   shown += uCamera.y * clamp(edge, -0.1, 0.1) * clamp(abs(edge) / (0.02 + 0.06 * short_) - 0.5, 0.0, 1.0);
-  colour /= 8.0;
+  shown = mix(shown, ring / 6.0, uCamera.w);
+  colour /= 11.0;
   vec3 c = shown + mix(pixel - y, colour - luma(colour), uCamera.z);
   gl_FragColor = vec4(c + (hash(vUv * uRes) - 0.5) * uDither, 1.0);
 }`;
   const linkUniforms = {
     tSrc: { value: null },
     uLine: { value: new THREE.Vector2() },   // one of the 1080 lines, as a share of the picture's width and height
-    uCamera: { value: new THREE.Vector3() }, // softness, enhancer, share of the rest
-    uDrop: { value: new THREE.Vector2() },   // the encoder's step: still, moving
+    uCamera: { value: new THREE.Vector4() }, // softness, enhancer, share of the rest, blur of the wet cover
+    uDrop: { value: new THREE.Vector2() }, // the encoder's step: slow, fast
     uDither: { value: 1 / 255 }, uRes: { value: new THREE.Vector2() },
   };
 
@@ -154,18 +159,18 @@ void main() {
   // Before the last pass. view: js/r3-post.js render; width, height: the canvas; moves: the movement stands in the picture's alpha;
   // sun: how far it stands in front of the camera, 0 to 1; k: how much of the model, 1 as measured
   function frame(view, width, height, moves, sun, k) {
-    const link = linkUniforms;
+    const link = linkUniforms, rain = view.lensRain || 0;
     if (F1.Game && F1.Game.settings.shake === false) uniforms.uObShake.value.set(0, 0, 0, 0);
     else shake(view.car, view.dt || 0, k);
     uniforms.uObLink.value = 1;
     uniforms.uObPace.value = moves ? 1 / FAST : 0;
     uniforms.uObHaze.value.set(0, 0, 0);
     if (sun > 0) sunOnCover(view.sunCol, k * sun);
-    uniforms.uObMist.value = k * K.mist * (view.lensRain || 0);
+    uniforms.uObMist.value = k * (K.glare + K.mist * rain);
     link.uLine.value.set(height / LINES / width, 1 / LINES);
     link.uRes.value.set(width, height);
-    link.uCamera.value.set(K.softness, K.enhance * k, Math.min(1, k));
-    link.uDrop.value.set(K.dropStill, K.dropMoving * k);
+    link.uCamera.value.set(K.softness, K.enhance * k, Math.min(1, k), Math.min(1, k * K.wetSoft * rain));
+    link.uDrop.value.set(K.dropSlow, K.dropFast * k);
   }
 
   F1.R3OnboardCam = { K, GLSL, LINK, uniforms, linkUniforms, frame, still, SUN_REACH, films: mode => CAMERAS.has(mode) };

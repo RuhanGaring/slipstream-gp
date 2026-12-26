@@ -12940,9 +12940,13 @@ void main() {
   // the lens distortion included (pframe.js): on the pod with a 62 degree lens the tyres showed at 21 and 80 and 66 down.
   // 10 cm forward and 2 cm down with a 60 degree lens gives 18 and 82, the halo's top at 67 to 69 and the horizon at
   // 44 (15 and 85 on the cars without their own pod). The tyre tops stay at 65 to 67: our halo stands taller against
-  // the tyres than EA's, and lower the halo hides them, higher it drops off the bottom. TCAM_OFF is metres forward and
+  // the tyres than EA's, and lower the halo hides them, higher it drops off the bottom. `off` is metres forward and
   // up in the car's frame, then how far the aim point 30 m ahead drops; G.__tcamOff and G.__tcamFov override them.
-  const TCAM_OFF = [0.1, -0.02, -0.25], TCAM_FOV = 60;
+  // `broadcast` is a second framing, only for who picks it (settings.tcamFrame): Formula 1's own onboard camera of 2025 and
+  // 2026, fitted to the tyres, mirrors and horizon of three of its pictures: a hand's width further back and higher, and
+  // tilted 20 degrees down, so the horizon lies a fifth from the top and the helmet comes in at the bottom edge.
+  const TCAM_FRAMES = { game: { off: [0.1, -0.02, -0.25], fov: 60 }, broadcast: { off: [-0.15, 0.2, -10.4], fov: 57 } };
+  const tcamFrame = () => TCAM_FRAMES[F1.Game && F1.Game.settings.tcamFrame] || TCAM_FRAMES.game;
   const CHASE_NEAR = [5.65, 0, 1.4, 42, 0.143, 0.8, 0.00214], CHASE_FAR = [9.5, 0.014, 2.9, 56, 0.12, 0.85];
   const ON_CAR = ['chase', 'far', 'tcam', 'cockpit', 'helmet', 'nose', 'side']; // cameras on or just behind a car
   function setFov(f, dt, snap) {
@@ -13081,15 +13085,15 @@ void main() {
       const om = live.get(car), bu = om && om.userData.body.userData;
       if (bu && bu.tcamEye) {
         om.updateMatrixWorld(true);
-        // (moved from the pod's nose by TCAM_OFF, metres forward and up in the car's frame: see TCAM_OFF)
-        const to = G.__tcamOff || TCAM_OFF, ep = bu.tcamEye.position, lp = bu.tcamLook.position;
+        // (moved from the pod's nose, metres forward and up in the car's frame: see TCAM_FRAMES)
+        const to = G.__tcamOff || tcamFrame().off, ep = bu.tcamEye.position, lp = bu.tcamLook.position;
         bu.tcamEye.parent.localToWorld(camera.position.set(ep.x + to[0], ep.y + to[1], ep.z));
         bu.tcamLook.parent.localToWorld(C.look.set(lp.x + to[0], lp.y + to[1] + (to[2] || 0), lp.z));
         camera.up.set(0, 1, 0).applyQuaternion(om.userData.body.getWorldQuaternion(new THREE.Quaternion()));
         camera.lookAt(C.look);
         camShift('tcam', om);
       } else onboard(car, -0.95, 1.22, 30, 0.75);
-      setFov(G.__tcamFov || TCAM_FOV, dt, true);
+      setFov(G.__tcamFov || tcamFrame().fov, dt, true);
     } else if (mode === 'cockpit') {
       const hm = RC.hasModel(car.team);
       const ov = G.__cockpitEye; // debug override [x, y, lookY]
