@@ -84,7 +84,7 @@
   // What the renderer made of an old setting, switch by switch. For the six levels this is PRESETS (tools/gfxtest.js).
   function meaningOf(old) {
     const rock = bootLevel(old) === 'rock', plain = rock || bootLevel(old) === 'potato';
-    const light = plain || (old.lite == null ? old.preset === 'low' : !!old.lite);
+    const light = old.lite == null ? plain || old.preset === 'low' : !!old.lite;
     const lower = (rockValue, potatoValue, lowValue, above) => (rock ? rockValue : plain ? potatoValue : light ? lowValue : above);
     const sharpSky = old.preset === 'high' || old.preset === 'ultra', two = light ? 'simple' : 'full';
     return {
@@ -111,7 +111,10 @@
   }
 
   // the level whose values stand in for what a player's own mix was saved without
-  const nearestLevel = saved => ((saved.materials || meaningOf(saved).materials) === 'simple' ? 'low' : 'high');
+  function nearestLevel(saved) {
+    if (saved.potato) return 'potato';
+    return (saved.materials || meaningOf(saved).materials) === 'simple' ? 'low' : 'high';
+  }
 
   // The depth buffer to start with. js/render3d.js makes its context before js/game.js has read the settings.
   // coarse: a touch screen, which starts on the potato level when nothing is saved.

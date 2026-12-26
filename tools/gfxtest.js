@@ -79,6 +79,8 @@ const CHECKS = {
     const fromPotato = completed({ preset: 'custom', ...OLD_LEVELS.potato, boot: 'potato', roadShade: true });
     same(detailOf(fromPotato), Detail.PRESETS.potato);
     same(fromPotato.roadShade, false);
+    same(Detail.nearestLevel({ preset: 'custom', ...OLD_LEVELS.potato }), 'potato');
+    same(Detail.nearestLevel({ preset: 'custom', ...OLD_LEVELS.low }), 'low');
   },
   'a new save stays as it is, a false value is replaced'() {
     const mine = { preset: 'custom', ...presets(false).high, materials: 'simple', water: 'simple', depthMode: 'plain' };
