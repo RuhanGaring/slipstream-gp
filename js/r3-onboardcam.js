@@ -103,20 +103,20 @@ void main() {
   vec3 pixel = mix(here.rgb, 0.25 * (at(vec2(s, s)) + at(vec2(s, -s)) + at(vec2(-s, s)) + at(vec2(-s, -s))), uCamera.z);
   float y = luma(pixel), step_ = mix(uDrop.x, uDrop.y, short_), sum = y, n = 1.0, ring = 0.0;
   vec3 colour = pixel * 2.0;
-  for (int i = 0; i < 12; i++) {
-    bool inner = i < 6;
-    float a = float(i) * 1.0471976 + (inner ? 0.3 : 0.82);
+  for (int i = 0; i < 8; i++) {
+    bool inner = i < 4;
+    float a = float(i) * 1.5707963 + (inner ? 0.3 : 1.09);
     vec3 c = at(vec2(cos(a), sin(a)) * (inner ? 2.0 : 3.8));
     float l = luma(c), d = (l - y) / step_, w = exp(-d * d);
     sum += l * w; n += w;
     colour += inner ? c : 0.5 * c;
     if (inner) ring += l;
   }
-  float edge = y - ring / 6.0;
+  float edge = y - ring / 4.0;
   float shown = mix(y, sum / n, uCamera.z * min(4.0 * short_, 1.0));
   shown += uCamera.y * clamp(edge, -0.1, 0.1) * clamp(abs(edge) / (0.02 + 0.06 * short_) - 0.5, 0.0, 1.0);
-  shown = mix(shown, ring / 6.0, uCamera.w);
-  colour /= 11.0;
+  shown = mix(shown, ring / 4.0, uCamera.w);
+  colour /= 8.0;
   vec3 c = shown + mix(pixel - y, colour - luma(colour), uCamera.z);
   gl_FragColor = vec4(c + (hash(vUv * uRes) - 0.5) * uDither, 1.0);
 }`;
