@@ -12953,9 +12953,10 @@ void main() {
   // the tyres than EA's, and lower the halo hides them, higher it drops off the bottom. `off` is metres forward and
   // up in the car's frame, then how far the aim point 30 m ahead drops; G.__tcamOff and G.__tcamFov override them.
   // `broadcast` is a second framing, only for who picks it (settings.tcamFrame): Formula 1's own onboard camera of 2025 and
-  // 2026, fitted to the tyres, mirrors and horizon of three of its pictures: a hand's width further back and higher, and
-  // tilted 20 degrees down, so the horizon lies a fifth from the top and the helmet comes in at the bottom edge.
-  const TCAM_FRAMES = { game: { off: [0.1, -0.02, -0.25], fov: 60 }, broadcast: { off: [-0.15, 0.2, -10.4], fov: 57 } };
+  // 2026, fitted to the tyres, mirrors and horizon of three of its pictures: 8 cm further back, 18 cm higher, a narrower
+  // lens and 21 degrees down, so the horizon lies a sixth from the top. (Its driver's helmet fills the bottom edge. Ours
+  // sits lower and closer to the camera and stays under the picture.)
+  const TCAM_FRAMES = { game: { off: [0.1, -0.02, -0.25], fov: 60 }, broadcast: { off: [-0.08, 0.18, -10.6], fov: 51 } };
   const tcamFrame = () => TCAM_FRAMES[F1.Game && F1.Game.settings.tcamFrame] || TCAM_FRAMES.game;
   const CHASE_NEAR = [5.65, 0, 1.4, 42, 0.143, 0.8, 0.00214], CHASE_FAR = [9.5, 0.014, 2.9, 56, 0.12, 0.85];
   const ON_CAR = ['chase', 'far', 'tcam', 'cockpit', 'helmet', 'nose', 'side']; // cameras on or just behind a car

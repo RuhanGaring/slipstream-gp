@@ -21,7 +21,7 @@
   // Amounts, all for a picture 1080 lines high
   const K = {
     engineShake: 0.55,      // px at full revs
-    kerbShake: 1.5,         // px on a kerb at KERB_SPEED
+    kerbShake: 0.9,         // px on a kerb at KERB_SPEED
     haze: 0.0035,           // the lit cover's light, as a share of the sun's
     ghosts: 0.006,          // and the sun's reflections between cover and lens
     glare: 0.02,            // always: this share of the picture's mean light lies over all of it
