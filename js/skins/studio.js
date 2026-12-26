@@ -661,7 +661,10 @@
     pre.className = 'adv-now'; pre.firstChild.data = 'Preset ';
     const top = h('div', 'top'); top.appendChild(wordmark('')); const tabs = h('div', 'tabs small');
     const S1 = $$('.opt.sec', c1), go1 = k => { k = clamp(k, 0, S1.length - 1); const n = scr.items.findIndex(i => i.el === S1[k].nextElementSibling); F1.UI.setFocus(n); S1[k].scrollIntoView({ block: 'start', behavior: 'auto' }); };
-    const NAME = { 'RESOLUTION AND FRAME RATE': 'Resolution', 'LIGHTING AND SHADOWS': 'Lighting' };
+    const NAME = {
+      'RESOLUTION AND FRAME RATE': 'Resolution', 'LIGHTING AND SHADOWS': 'Lighting',
+      'TREES AND GRASS': 'Trees', 'CIRCUIT AND SURROUNDINGS': 'Circuit',
+    };
     const B = S1.map((s, k) => { const b = h('div', 'tab', NAME[words(s.textContent)] || low(words(s.textContent))); b.addEventListener('click', () => go1(k)); tabs.appendChild(b); return b; });
     top.appendChild(tabs); const so = h('div', 'sofar'); so.appendChild(pre); top.appendChild(so);
     heads(c1);

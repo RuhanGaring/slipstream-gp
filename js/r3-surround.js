@@ -83,7 +83,7 @@
     for (const { asset, o, list } of jobs.values()) {
       // (these circuits have twice the rows of the older ones, so each kind takes its lighter models sooner: tyres and foam
       // blocks, four to seven thousand triangles for four metres, soonest; a concrete wall is light at any distance)
-      const opt = { seed: 17, cell: GFX.lite ? 260 : 190, lod: /^(tyre|tecpro)/.test(asset) ? [30, 105] : /^concrete/.test(asset) ? [70, 220] : [46, 150] };
+      const opt = { seed: 17, cell: GFX.trackside !== 'full' ? 260 : 190, lod: /^(tyre|tecpro)/.test(asset) ? [30, 105] : /^concrete/.test(asset) ? [70, 220] : [46, 150] };
       if (o.slot != null) opt.adMat = X.slotMat(o.slot); if (o.belt) opt.adMat = X.beltMat(); if (o.fence) { opt.adMat = X.fence(); opt.adCast = false; }
       yield* K.runsG(root, asset, list, opt);
     }
@@ -148,7 +148,7 @@
   // (in the desert the sand lies over its edges in tongues and thinly on top: a material of its own, sand set)
   const pavedM = {};
   function pavedMat(X, sand) {
-    if (pavedM[sand]) return pavedM[sand]; const ph = X.T.has('asphalt'), m = X.std({ color: '#ffffff', map: ph ? X.T.photo('asphalt', 1) : null, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.userData.wetK = [0.7, 0.6]; if (ph) { X.noTile(m); m.color.setRGB(2.1, 2.1, 2.0); }
+    const key = sand + (X.lite ? 'l' : ''); if (pavedM[key]) return pavedM[key]; const ph = X.T.has('asphalt'), m = X.std({ color: '#ffffff', map: ph ? X.T.photo('asphalt', 1) : null, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.userData.wetK = [0.7, 0.6]; if (ph) { X.noTile(m); m.color.setRGB(2.1, 2.1, 2.0); }
     const prev = m.userData.patchExtra || null, far = (X.lite ? '#define PV_LITE\n' : '') + (sand ? '#define PV_SAND\n' : ''); m.userData.patchKey = (m.userData.patchKey || '') + '_paved' + (X.lite ? 'l' : '') + (sand ? 's' : '');
     m.userData.patchExtra = sh => {
       sh.vertexShader = 'attribute vec4 aPvS; attribute vec3 aPvG; attribute vec3 aPvF; varying vec4 vPvS; varying vec3 vPvG; varying vec3 vPvF; varying vec2 vPvW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPvS = aPvS; vPvG = aPvG; vPvF = aPvF; vPvW = position.xz;');
@@ -197,7 +197,7 @@
     diffuseColor.rgb = c; }`);
       if (prev) prev(sh);
     };
-    return (pavedM[sand] = m);
+    return (pavedM[key] = m);
   }
 
   // ---------- what stands about ----------
@@ -309,7 +309,7 @@
   function props(root, tr, GFX, X) {
     const K = F1.Kit, S = tr.s12; if (!K) return []; const L = [];
     for (const o of S.props) { if (!K.use(GFX, o.a, tr)) continue; const z = o.a === 'marquee' ? 6 : 2.4, c = Math.cos(o.h), s = Math.sin(o.h); let y = 1e9; for (const [u, v] of [[0, 0], [z, 1], [-z, 1], [z, -1], [-z, -1]]) y = Math.min(y, Tracks.groundAt(tr, o.x + u * c - v * s, o.y + u * s + v * c)); L.push({ a: o.a, x: o.x, y: y + 0.01, z: o.y, h: K.heading(c, s), s: o.s, v: o.v, c: o.c ? new X.THREE.Color(o.c) : undefined }); }
-    return K.merge(root, L, { cell: 240, lod: [45, 140], far: GFX.lite ? 420 : 900, ad: X.ad });
+    return K.merge(root, L, { cell: 240, lod: [45, 140], far: GFX.countryside === 'simple' ? 420 : 900, ad: X.ad });
   }
 
   F1.R3Surround = { walls, backAt, ground, props, decor };

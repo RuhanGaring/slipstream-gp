@@ -487,10 +487,11 @@ void main() {
     const CY = cityOf(tr), reg = CY && CY.reg, gfx = (o && o.gfx) || {}, W2 = o && o.W2;
     const bd = root.userData.backdrop, gd = bd && bd.grid;
     if (!reg || !gd || G.__skyOff) return null;
-    // (the lite presets keep only the cities round street circuits and parks in a city)
+    // (the simple skyline keeps only the cities round street circuits)
     const mode = CY.mode, far = mode === 'far', park = mode === 'park';
-    if (gfx.lite && (far || park)) return null;
-    const U = F1.U, P = REG[reg], t0 = performance.now(), lite = !!gfx.lite;
+    const lite = gfx.skyline === 'simple';
+    if (lite && (far || park)) return null;
+    const U = F1.U, P = REG[reg], t0 = performance.now();
     const seed0 = ((tr.def && tr.def.seed) || 7) * 7919 + tr.id.length * 131 + (tr.gen2 && tr.gen2.seed ? tr.gen2.seed * 17 : 0);
     const rn = U.rng(seed0 | 0), noise = vnoise(seed0 | 0), noise2 = vnoise((seed0 * 3 + 11) | 0), pick = a => a[Math.floor(rn() * a.length)];
     const dTr = trackField(tr, 700), L = landOf(tr, bd, W2, dTr), cx = bd.cx, cz = bd.cz, Ri = bd.Ri;

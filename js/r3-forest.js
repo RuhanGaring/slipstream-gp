@@ -30,10 +30,8 @@
     uFoAir: { value: new THREE.Vector4(7800, 600, 0, 0) }, uFoTint: { value: new THREE.Color(0.6, 0.74, 1) } } };
   // (uFoAir: the caller's own aerial perspective (opts.air), so the trees on a range fade as the range under them
   // does: x its distance scale, y the height over which it thins, z the base height, w on; uFoTint its far blue)
-  // (uFoK: x the preset's share of the trees, y/z the far dissolve's start and end (m), w the kept cards' growth
+  // (uFoK: x the setting's share of the trees, y/z the far dissolve's start and end (m), w the kept cards' growth
   // far out when thinned)
-  const SHARE = { ultra: 1, high: 1, medium: 0.7, low: 0.45, potato: 0.15, rock: 0 };
-  R.SHARE = SHARE;
   let mat = null;
   const VPARS = 'attribute vec3 aFP; attribute vec4 aFQ; uniform vec4 uFoV[16]; uniform vec4 uFoK; varying vec3 vFoC; varying float vFoSh;\n';
   const VERT = [
@@ -253,7 +251,7 @@
     return root.userData.forest;
   };
   R.build = (root, tr, o) => { const it = R.buildG(root, tr, o); for (;;) { const r = it.next(); if (r.done) return r.value; } };
-  // the preset's share (0 hides the forest) and how far it reaches (m)
+  // the setting's share (js/gfx-detail.js FORESTS; 0 hides the forest) and how far it reaches (m)
   R.setQuality = (root, share, far) => {
     const f = root && root.userData.forest; if (!f) return;
     const k = Math.max(0, Math.min(1, share));

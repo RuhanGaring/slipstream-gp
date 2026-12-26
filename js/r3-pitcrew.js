@@ -937,7 +937,7 @@
     const eye = F1.R3 && F1.R3.camera && F1.R3.camera.position;
     if (eye) {
       let d2 = 1e12; for (const cr of S.crews) d2 = Math.min(d2, (eye.x - cr.box.x) ** 2 + (eye.z - cr.box.y) ** 2);
-      const lim = (F1.R3S && F1.R3S.lite.on ? 18 : 55) + (S.isFar ? -3 : 3), far = d2 > lim * lim;
+      const lim = (F1.R3.GFX.carModels === 'simple' ? 18 : 55) + (S.isFar ? -3 : 3), far = d2 > lim * lim;
       if (far !== S.isFar) { S.isFar = far; for (const p of PARTS) S.meshes[p].geometry = (far ? S.far : S.geo)[p]; }
     }
     for (const cr of S.crews) {

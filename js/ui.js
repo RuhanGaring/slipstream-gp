@@ -1188,7 +1188,7 @@
   // (the work: js/acimport.js. This screen picks the files and the layout, shows how far it is, and keeps the
   // list of what was brought in. Its look, the same in every theme: css/import.css)
   const AX = { step: 'pick', job: null, scenery: true, p: 0, words: '', t0: 0, msg: '', made: null };
-  const LIGHT_TIP = 'Your graphics preset is a light one, so it starts with Slipstream’s scenery. You can choose the original in the race setup.';
+  const LIGHT_TIP = 'Your graphics settings are light ones, so it starts with Slipstream’s scenery. You can choose the original in the race setup.';
   const axStop = () => { const j = AX.job; AX.job = null; if (j) j.stop(); };
   const axTo = (step, o) => { Object.assign(AX, { step, msg: '' }, o); if (UI.cur && UI.cur.id === 'acImport') go('acImport'); };
   const axFail = e => { AX.job = null; if (e && e.code === 'stopped') return; console.warn('track import', e); axTo('error', { msg: (e && e.message) || 'The track could not be read.' }); };
@@ -1246,10 +1246,10 @@
       AX.tick();
       row('Cancel', 'Nothing is kept', cancel());
     } else if (AX.step === 'done' && A.entry(AX.made)) {
-      const e = A.entry(AX.made), t = e.lite, lite = F1.Game.settings.gfx && F1.Game.settings.gfx.lite;
+      const e = A.entry(AX.made), t = e.lite, light = F1.Game.settings.gfx && F1.Game.settings.gfx.imported === 'light';
       say('Imported', [`${e.def.name}, ${(t.L / 1000).toFixed(3)} km and ${t.apexes.length} corners. It is with the other circuits now, and takes ${mb(e.bytes)} on this computer.`,
         ...A.checked(e), 'Before the first race the AI drivers learn the circuit. That can take a few minutes, and is done once.',
-        ...(e.hasScenery && lite ? [LIGHT_TIP] : e.hasScenery && e.tris > 4e6 ? ['Its scenery is heavy. If the race runs slowly, change it to Slipstream’s in the list.'] : [])]);
+        ...(e.hasScenery && light ? [LIGHT_TIP] : e.hasScenery && e.tris > 4e6 ? ['Its scenery is heavy. If the race runs slowly, change it to Slipstream’s in the list.'] : [])]);
       row('Race on it', '', () => race(e.def.id)); row('Import another', '', cancel());
     } else if (AX.step === 'error') {
       say('That did not work', AX.msg); row('Try other files', '', cancel()); row('Back to the circuits', '', () => { AX.step = 'pick'; go('track'); });
@@ -1627,21 +1627,22 @@
 
   // ---------- settings draft and APPLY ----------
   // The settings screens edit a copy of the settings; nothing changes until APPLY (graphics
-  // changes can rebuild shaders, or restart the game for potato and rock, so they go in one
+  // changes can rebuild shaders, or restart the game for another depth buffer, so they go in one
   // batch). The advanced graphics screen edits the same copy. Leaving with changes not yet
   // applied asks once, then discards them.
   let SD = null;
   const noWheel = st => { const o = JSON.parse(JSON.stringify(st)); delete o.wheel; return o; };
   const draftOf = () => noWheel(F1.Game.settings);
   const draftDirty = () => !!SD && JSON.stringify(SD) !== JSON.stringify(noWheel(F1.Game.settings));
+  // (the depth buffer is made with the page's graphics context: js/render3d.js)
+  const needsRestart = gx => !!(F1.R3 && F1.R3.depthMode) && F1.R3.depthMode() !== gx.depthMode;
   function applyDraft() {
     const G = F1.Game, gx = SD.gfx;
-    if (gx.boot == null) gx.boot = F1.R3 && F1.R3.bootTier ? F1.R3.bootTier() : '';
     Object.assign(G.settings.gfx, gx);
     const { gfx, wheel, ...rest } = SD; void gfx; void wheel;
     Object.assign(G.settings, rest);
     G.applySettings();
-    if (F1.R3 && F1.R3.bootTier && F1.R3.bootTier() !== (gx.boot || '')) { G.saveSettings(); setTimeout(() => location.reload(), 200); return true; }
+    if (needsRestart(gx)) { G.saveSettings(); setTimeout(() => location.reload(), 200); return true; }
     return false;
   }
   // the APPLY button: dimmed with nothing to apply, says what applying will do
@@ -1653,7 +1654,7 @@
     const update = () => {
       const d = draftDirty();
       b.classList.toggle('dim', !d);
-      const restart = d && F1.R3 && F1.R3.bootTier && F1.R3.bootTier() !== (SD.gfx.boot != null ? SD.gfx.boot : F1.R3.bootTier());
+      const restart = d && needsRestart(SD.gfx);
       label.textContent = warned && d ? 'APPLY CHANGES?  ESC AGAIN DISCARDS' : d ? (restart ? 'APPLY AND RESTART' : 'APPLY') : 'APPLIED';
     };
     items.push({ el: b, activate: () => { if (!draftDirty()) return; warned = false; if (!applyDraft()) { after(); update(); } else label.textContent = 'RESTARTING'; } });
@@ -1769,8 +1770,8 @@
       const setG = (k, v) => { gx[k] = v; gx.preset = 'custom'; touched(); };
       add(optRow('Quality preset', 'Rock and Potato are for phones and integrated graphics, and restart the game', ['rock', 'potato', 'low', 'medium', 'high', 'ultra', 'custom'], () => gx.preset, v => {
         if (v === 'custom') { gx.preset = 'custom'; touched(); return; }
-        // potato and rock change how the WebGL context is made: applying one restarts the game
-        Object.assign(gx, P[v], { preset: v, boot: v === 'rock' || v === 'potato' ? v : '' }); st.autoStep = 0; touched();
+        // (potato and rock have the plain depth buffer: applying one restarts the game)
+        Object.assign(gx, P[v], { preset: v }); st.autoStep = 0; touched();
       }, v => v.toUpperCase()), 'GRAPHICS');
       add(optRow('Auto quality', 'Lowers the graphics in a race if the frame rate drops. Choosing a preset starts it again', [true, false], () => st.autoQ !== false, v => { st.autoQ = v; st.autoStep = 0; touched(); }, onOff));
       add(optRow('Frame rate target', 'What Auto quality holds', [30, 45, 60, 90, 120], () => st.autoTarget || 60, v => { st.autoTarget = v; touched(); }, v => v + ' FPS'));
@@ -1891,6 +1892,7 @@
   // Every setting that trades speed for looks, grouped. Each edits the settings draft (see
   // APPLY above) and turns the preset to CUSTOM.
   const pctF = v => Math.round(v * 100) + '%', onOffF = v => (v ? 'ON' : 'OFF'), mF = v => v + ' M', allM = v => (v ? v + ' M' : 'ALL');
+  const capsF = v => v.toUpperCase(), DETAIL = F1.GfxDetail.VALUES;
   const ADV_ROWS = [
     ['RESOLUTION AND FRAME RATE'],
     ['scale', 'Render scale', 'Resolution the 3D scene is drawn at', [0.3, 0.4, 0.5, 0.6, 0.7, 0.75, 0.9, 1, 1.25, 1.5, 2], pctF],
@@ -1900,16 +1902,22 @@
     ['taa', 'Temporal anti-aliasing', 'Smooths shimmer on fences, grass and kerbs. Needs post-processing', [true, false], onOffF],
     ['fxaa', 'FXAA', 'Smooths the edges left in the finished picture. Needs post-processing', [true, false], onOffF],
     ['drs', 'Dynamic resolution', 'Lowers the render scale a little to hold the frame rate target (with Auto quality on)', [true, false], onOffF],
+    ['depthMode', 'Depth buffer',
+      'Plain is faster on phones and old graphics chips, but the view ends at 3 km. Restarts the game', DETAIL.depthMode, capsF],
     ['aniso', 'Texture filtering', 'Road and kerb sharpness at a glancing angle', [1, 2, 4, 8, 16], v => (v === 1 ? 'BILINEAR' : v + 'X ANISOTROPIC')],
     ['LIGHTING AND SHADOWS'],
-    ['shadows', 'Shadows', 'Number and size of the sun shadow slices', ['off', 'low', 'medium', 'high', 'ultra'], v => v.toUpperCase()],
+    ['materials', 'Surface materials',
+      'How road, grass, walls and cars take the light. Simple is much faster, Full has finer wear, reflections and shadow edges',
+      DETAIL.materials, capsF],
+    ['skySize', 'Sky sharpness', 'Size of the sky’s photograph. Applies on the next race', DETAIL.skySize, v => v / 1024 + 'K'],
+    ['shadows', 'Shadows', 'Number and size of the sun shadow slices. High and Ultra add sharp car shadows from the floodlights', ['off', 'low', 'medium', 'high', 'ultra'], v => v.toUpperCase()],
     ['shadowRes', 'Shadow resolution', 'Sharpness of shadow edges', [0.5, 0.75, 1, 1.5, 2], pctF],
     ['shadowDist', 'Shadow distance', 'How far from the camera shadows reach', [0.5, 0.75, 1, 1.5, 2], pctF],
     ['shadowSoft', 'Shadow softness', '', [0.5, 1, 1.5, 2, 3], pctF],
     ['ssao', 'Ambient occlusion', 'Contact shadow in creases. Needs post-processing', [true, false], onOffF],
     ['carSelfShade', 'Car self-shade', 'The car’s own shade in its recesses, traced once while loading. Applies on the next circuit', [true, false], onOffF],
-    ['roadShade', 'Road shade', 'Shade on the road from walls, stands and buildings, traced while the circuit loads. Applies on the next circuit', [true, false], onOffF],
-    ['carShade', 'Car shade', 'The shade under the cars. Traced works it out live from the car\u2019s shape; Baked uses the same trace made once while loading', ['traced', 'baked', 'boxes'], v => v.toUpperCase()],
+    ['roadShade', 'Road shade', 'Shade on the road from walls, stands and buildings, traced while the circuit loads. Needs post-processing. Applies on the next circuit', [true, false], onOffF],
+    ['carShade', 'Car shade', 'The shade under the cars. Traced works it out live from the car\u2019s shape; Baked uses the same trace made once while loading, as it always is without post-processing', ['traced', 'baked', 'boxes'], v => v.toUpperCase()],
     ['liveRefl', 'Live reflections', 'The cars reflect the scenery round them, tunnels and buildings included, every frame. Fine uses a more detailed copy of the scenery', [0, 1, 2], v => (v ? (v >= 2 ? 'FINE' : 'ON') : 'OFF')],
     ['aoSamples', 'Occlusion quality', 'Samples per pixel', [6, 8, 10, 16, 24], v => v + ' SAMPLES'],
     ['aoStrength', 'Occlusion strength', 'Of the F7 panel\'s value', [0.5, 0.7, 0.85, 1, 1.2], pctF],
@@ -1931,19 +1939,43 @@
     ['tone', 'Tone mapping', 'AgX keeps bright colours natural', ['agx', 'aces'], v => (v === 'agx' ? 'AGX' : 'ACES FILMIC')],
     ['agxContrast', 'AgX contrast', 'Deeper shadows and brighter highlights, mid grey unchanged. AgX only', [-0.1, 0, 0.1, 0.2, 0.3, 0.4], v => (v ? (v > 0 ? '+' : '') + Math.round(v * 100) + '%' : 'DEFAULT'), true],
     ['ev', 'Exposure', '', [-1, -0.5, 0, 0.5, 1], v => (v > 0 ? '+' : '') + v.toFixed(1) + ' EV', true],
-    ['WORLD'],
-    ['viewDist', 'View distance', 'The fog closes in to meet it. Potato and Rock stop at 3 km', [1600, 2400, 3000, 5000, 8000, 14000], v => (v / 1000).toFixed(1) + ' KM'],
+    ['TREES AND GRASS'],
     ['trees', 'Tree density', 'Share of the trees drawn', [0, 0.12, 0.33, 0.6, 1], pctF],
     ['treeDist', 'Tree draw distance', '', [400, 700, 1200, 2000, 0], allM],
+    ['treeModels', 'Tree detail', 'Simple draws lighter trees, and flat ones from 80 m', DETAIL.treeModels, capsF],
+    ['forests', 'Hill forests', 'The woods on the hills round the circuit: how many trees, and how far out', DETAIL.forests, capsF],
     ['grass', '3D grass', 'Blades around the camera on parkland circuits', [true, false], onOffF],
     ['grassDensity', 'Grass density', 'How closely the tufts stand', [0.3, 0.45, 0.6, 0.75, 0.85, 1], pctF],
     ['grassLod', 'Grass detail distance', 'How far the finest tufts reach (half of this), and with them the coarser ones beyond', [6, 9, 13, 17, 22], mF],
     ['grassDist', 'Grass draw distance', 'The most 3D grass reaches; past about 70 m a tuft is smaller than a pixel and the ground carries on', [25, 40, 56, 70, 90, 120, 150, 180, 220], mF],
+    ['CIRCUIT AND SURROUNDINGS'],
+    ['viewDist', 'View distance', 'The fog closes in to meet it. With the plain depth buffer it stops at 3 km', [1600, 2400, 3000, 5000, 8000, 14000], v => (v / 1000).toFixed(1) + ' KM'],
+    ['trackside', 'Trackside detail',
+      'How soon barriers, stands, pit buildings and lamps turn to simpler models. Tunnels and lamps change on the next race',
+      DETAIL.trackside, capsF],
+    ['crowdDist', 'Modelled spectators',
+      'How far into the stands people are figures. Beyond that the crowd is painted', DETAIL.crowdDist, v => (v ? v + ' M' : 'OFF')],
     ['boards', 'Trackside boards', 'Marker boards before the corners', [true, false], onOffF],
     ['backdrop', 'Distant hills', 'Needs a long view distance', [true, false], onOffF],
+    ['cityDetail', 'City detail',
+      'Buildings, streets, quays and traffic of the city circuits. Applies on the next race', DETAIL.cityDetail, capsF],
+    ['skyline', 'City skyline',
+      'Towers behind the circuit. Simple keeps only those of city circuits. Applies on the next race', DETAIL.skyline, capsF],
+    ['countryside', 'Countryside detail', 'Fields, farms, yards and power lines. Applies on the next race', DETAIL.countryside, capsF],
+    ['water', 'Water and boats',
+      'Full has ripples, the harbour mirrored in the water (needs post-processing) and detailed boats. Applies on the next race',
+      DETAIL.water, capsF],
+    ['imported', 'Imported tracks',
+      'Light starts them in Slipstream’s scenery. Only Full keeps their pictures at full size. Applies on the next race',
+      DETAIL.imported, capsF],
+    ['trackCache', 'Circuits kept ready',
+      'Graphics memory for circuits already driven, which then load at once', DETAIL.trackCache, v => (v ? v + ' MB' : 'OFF')],
     ['CARS'],
-    ['carNear', 'Full detail up to', 'Distance a car keeps its full model', [2.5, 6, 12, 22, 50, 100], mF],
-    ['carFar', 'Simple model beyond', 'One draw call per car, no livery detail', [9, 20, 40, 90, 300, 1000], mF],
+    ['carModels', 'Car and crew detail',
+      'Simple thins the models of the cars, and of the pit crews from closer by', DETAIL.carModels, capsF],
+    ['carNearMax', 'Cars in full detail', 'The most cars that have their full model at the same time', DETAIL.carNearMax, v => v + ' CARS'],
+    ['carNear', 'Full detail up to', 'Distance a car keeps its full model', [2.5, 6, 12, 22, 34, 50, 100], mF],
+    ['carFar', 'Simple model beyond', 'One draw call per car, no livery detail', [9, 20, 30, 40, 60, 90, 130, 300, 1000], mF],
     ['carDraw', 'Car draw distance', 'Further cars are not drawn', [150, 250, 350, 600, 0], allM],
     ['dispHz', 'Wheel display refresh', 'The screen on the steering wheel in the cockpit', [0, 4, 6, 8, 12, 20, 30], v => (v ? v + ' HZ' : 'FROZEN')],
     ['EFFECTS'],
@@ -1958,6 +1990,8 @@
     ['physLodDist', 'Half rate beyond', '', [100, 150, 250, 400], mF],
     ['catchup', 'Slow motion below', 'When the device falls behind: slow the game instead of stuttering', [40, 12, 8], v => ({ 40: 'OFF', 12: '20 FPS', 8: '30 FPS' })[v] || v],
   ];
+  // the first group of the second column
+  const COLUMN_BREAK = 'TREES AND GRASS';
   S.gfxadv = o => {
     const el = h('div');
     const wrap = h('div', 'menu-wrap stage');
@@ -1967,7 +2001,7 @@
     const c1 = h('div', 'opts'), c2 = h('div', 'opts'), items = [];
     let col = c1, sec = null;
     ADV_ROWS.forEach(r => {
-      if (r.length === 1) { sec = r[0]; if (sec === 'WORLD') col = c2; return; }
+      if (r.length === 1) { sec = r[0]; if (sec === COLUMN_BREAK) col = c2; return; }
       const [k, label, sub2, values, fmt, keepPreset] = r;
       const row = optRow(label, sub2, values, () => gx[k], v => { gx[k] = v; if (!keepPreset) gx.preset = 'custom'; touched(); }, fmt);
       if (sec) { col.appendChild(h('div', 'opt sec', sec)); sec = null; }
