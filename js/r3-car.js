@@ -982,8 +982,21 @@
     }
     return G.__noMatCanon ? m : MD.canon[m];
   }
+  // Two teams may drive one car model in different colours (Solenne and Tessera). The body's geometry is the model's: it is
+  // merged and cut up for the first of them, and the other takes it as it is. Cut up a second time, the pieces already
+  // taken out of it, the halo's pillar and the rear wing's flap, were found no more and missing from the second team's car.
+  function firstOfModel(MD) {
+    for (const other of built.values()) if (other.id === MD.id) return other;
+    return MD;
+  }
   function mergedBody(MD, L) {
     if (L.merged) return L.merged;
+    const first = firstOfModel(MD), level = MD.lods.indexOf(L);
+    if (first !== MD && level >= 0) {
+      L.merged = mergedBody(first, first.lods[level]);
+      MD.flap = first.flap;
+      return L.merged;
+    }
     const groups = new Map();
     for (const p of L.body) {
       const pm = canonMat(MD, p.m), mat = MD.mats[pm], cast = castsShadow(p.G, mat), A = p.G.attributes;
