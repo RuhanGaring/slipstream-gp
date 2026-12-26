@@ -14268,27 +14268,30 @@ void main() {
   }
   let heli = null;
   function buildHeli() {
-    const g = new THREE.Group(), b = new Batch(true), box = new THREE.BoxGeometry(1, 1, 1), M = materials();
+    const g = new THREE.Group(), b = new Batch(true), thin = new Batch(true), box = new THREE.BoxGeometry(1, 1, 1), M = materials();
+    // (only the cabin throws a shadow. The sun is a disc: from 70 m up it blurs every edge over about a metre, and the boom, the
+    // skids and the turning blades, all far narrower, leave nothing on the road. They lay there sharp, like an aeroplane's)
     const cab = new THREE.SphereGeometry(1, 10, 8);
     // (the model's x is its nose: the cabin, a white body with a blue band, a tail boom and fin, skids)
     b.add(cab, mat(0.6, 0, 0, 0, 2.1, 1.35, 1.2), col('#f2f2ee'));
     b.add(cab, mat(1.55, 0.25, 0, 0, 0.95, 0.8, 0.95), col('#1e2a36'));                // the glazing
     b.add(box, mat(-0.5, -0.15, 0, 0, 2.2, 1.6, 2.0), col('#f2f2ee'));
     b.add(box, mat(-0.2, -0.3, 0, 0, 3.4, 0.3, 2.05), col('#1f4e9e'));                // band
-    b.add(box, mat(-4.2, 0.35, 0, 0, 5.5, 0.38, 0.34), col('#f2f2ee'));               // boom
-    b.add(box, mat(-6.8, 1.0, 0, 0, 0.9, 1.6, 0.12, 0, 0.35), col('#1f4e9e'));        // fin
-    b.add(box, mat(-6.3, 0.4, 0, 0, 0.7, 0.08, 1.6), col('#f2f2ee'));                 // stabiliser
+    thin.add(box, mat(-4.2, 0.35, 0, 0, 5.5, 0.38, 0.34), col('#f2f2ee'));               // boom
+    thin.add(box, mat(-6.8, 1.0, 0, 0, 0.9, 1.6, 0.12, 0, 0.35), col('#1f4e9e'));        // fin
+    thin.add(box, mat(-6.3, 0.4, 0, 0, 0.7, 0.08, 1.6), col('#f2f2ee'));                 // stabiliser
     b.add(box, mat(0.1, 1.15, 0, 0, 1.4, 0.5, 0.9), col('#d9dad6'));                  // engine fairing
-    b.add(box, mat(0.1, 1.55, 0, 0, 0.2, 0.4, 0.2), col('#3a3f45'));                  // mast
-    for (const z of [-0.95, 0.95]) { b.add(box, mat(0.2, -1.45, z, 0, 3.4, 0.08, 0.1), col('#3a3f45')); for (const x of [-0.6, 1.0]) b.add(box, mat(x, -1.15, z * 0.85, 0, 0.08, 0.6, 0.08, z * 0.3), col('#3a3f45')); }
-    b.add(cab, mat(1.95, -0.65, 0, 0, 0.32, 0.32, 0.32), col('#22262b'));            // the camera ball under the nose
-    const body = new THREE.Mesh(b.geo(), M.vcol); g.add(body);
+    thin.add(box, mat(0.1, 1.55, 0, 0, 0.2, 0.4, 0.2), col('#3a3f45'));                  // mast
+    for (const z of [-0.95, 0.95]) { thin.add(box, mat(0.2, -1.45, z, 0, 3.4, 0.08, 0.1), col('#3a3f45')); for (const x of [-0.6, 1.0]) thin.add(box, mat(x, -1.15, z * 0.85, 0, 0.08, 0.6, 0.08, z * 0.3), col('#3a3f45')); }
+    thin.add(cab, mat(1.95, -0.65, 0, 0, 0.32, 0.32, 0.32), col('#22262b'));            // the camera ball under the nose
+    const cabin = new THREE.Mesh(b.geo(), M.vcol);
+    cabin.castShadow = true;
+    g.add(cabin, new THREE.Mesh(thin.geo(), M.vcol));
     const rb = new Batch(true);
     for (const a of [0, Math.PI * 2 / 3, Math.PI * 4 / 3]) rb.add(box, mat(Math.cos(a) * 2.6, 0, -Math.sin(a) * 2.6, a, 5.2, 0.05, 0.28), col('#2b2f34'));
     const rotor = new THREE.Mesh(rb.geo(), M.vcol); rotor.position.set(0.1, 1.78, 0); g.add(rotor);
     const tb = new Batch(true); tb.add(box, mat(0, 0, 0, 0, 0.12, 1.3, 0.04), col('#2b2f34')); tb.add(box, mat(0, 0, 0, 0, 1.3, 0.12, 0.04), col('#2b2f34'));
     const tail = new THREE.Mesh(tb.geo(), M.vcol); tail.position.set(-6.8, 1.0, 0.22); g.add(tail);
-    g.traverse(m => { if (m.isMesh) m.castShadow = true; });
     g.userData = { rotor, tail, v: new THREE.Vector3(), bank: 0, pitch: 0, yaw: 0, on: false };
     return g;
   }
