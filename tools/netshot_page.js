@@ -22,6 +22,24 @@
     if (o.play) o.play(s, F1.NetPlay.of(s)); F1.Net.changed(); return s;
   }
   T.room = room;
+  // a talk of quick messages and lines in one's own words, among them the longest there can be
+  const TALK = [
+    [1, 'Anyone for ten laps after this?'], [2, 2, 'quick'], [0, 'I am in. Rain or dry?'],
+    [5, 'Dry please, I only learned this one yesterday and turn 9 still gets me every time'], [6, 0, 'quick'],
+    [4, 'Same here, that kerb is mean'], [1, 'Dry then, medium tyres'], [2, 'ok \u{1F44D}'],
+  ];
+  const SWEARING = 'that was sh1t driving';
+  const spoken = () => TALK.map(([id, w, quick], j) => {
+    const t = performance.now() - (TALK.length - j) * 9000;
+    return quick ? { id, t, k: w } : { id, t, text: w };
+  });
+  // the lobby's page of messages: what is in the box, and why it was not sent
+  function talking(me, line, unsent) {
+    const V = F1.NetUI.V;
+    room({ me, play: (s, q) => { q.log = spoken(); } });
+    Object.assign(V, { at: '', tab: 'talk', line, unsent });
+    T.want = 'talk';
+  }
   const vote = (mine, got) => (s, q) => { const L = F1.Tracks.list(), of = [3, 8, 19, 12].map(k => [L[k].id, L[k].name]); q.n = 1; q.vote = { n: 1, of, track: 1, t0: performance.now(), end: performance.now() + 14600, got: new Map(), by: s.host ? null : got, away: 0, mine }; if (s.host) got.forEach((a, k) => a.forEach(p => q.vote.got.set(p, k))); };
   const ROWS = (n = 16) => { const c = CARS.map((c, k) => [k, NAMES[k], c[0], c[1], 1]); for (const d of [0, 1]) for (let t = 0; t < 10 && c.length < n; t++) if (!c.some(x => x[2] === t && x[3] === d)) c.push([-1, D.TEAMS[t].drivers[d][0] + ' ' + D.TEAMS[t].drivers[d][1], t, d, 0]); return c; };
   const ORDER = [2, 0, 9, 1, 5, 8, 3, 10, 6, 4, 11, 12, 7, 13, 14, 15], WAS = [0, 2, 1, 5, 3, 4, 7, 6, 8, 12, 9, 10, 11, 13, 14, 15];
@@ -78,6 +96,14 @@
     'modes-coop': () => { (() => { room({ wait: '' }); at('modes'); })(); setTimeout(() => F1.UI.setFocus(F1.UI.UI.items.findIndex(i => i.id === 'm-coop'), true), 60); },
     car: () => { room({ wait: '' }); at('car'); },
     talk: () => { room({ play: (s, q) => { const t = performance.now(); q.log = [[2, 0], [1, 6], [0, 3], [4, 7], [3, 1]].map(([id, k], j) => ({ id, k, t: t - (60 - j * 9) * 1000 })); q.mute.add(3); } }); at('talk'); },
+    'talk-own': () => talking(0, 'See you at the first', ''),
+    // (swearing: the sender keeps the line and is told why, the others see nothing of it)
+    'talk-no': () => talking(0, SWEARING, F1.NetChat.WHY.swear),
+    'talk-other': () => talking(2, '', ''),
+    'talk-mute': () => {
+      talking(0, '', '');
+      F1.NetPlay.mute(F1.Net.session, 5, true);
+    },
     vote: () => { room({ me: 2, who: { 3: { away: true } }, play: vote(1, [[0, 5], [1, 2, 4, 6], [], [7]]) }); at(''); },
     'vote-host': () => { room({ n: 4, play: vote(null, [[1], [2, 3], [], []]) }); at(''); },
     'lobby-load': () => { room({ me: 2, n: 4, who: { 0: { ready: false }, 1: { ready: false }, 3: { ready: false }, 2: { ready: false } }, play: (s, q) => { q.load = 1; } }); at(''); },
@@ -101,7 +127,7 @@
   const pub = o => (s, q) => { s.pub = { host: s.host }; T.pub = Object.assign({ people: s.players.size, ready: s.players.size - 1, start: 12400, why: 'ready', closes: 2e6, late: [] }, o); void q; };
   const stand = () => {
   F1.NetOpen = Object.assign(F1.NetOpen || {}, { state: () => T.open || { at: 'open', text: '', list: [], total: 0, filters: {}, busy: null, error: '', quickOn: true }, look() {}, leave() {}, filter() {}, join: () => '', quick: () => '', cancel() {}, host: () => '', make: () => '', may: () => true, tracks: () => F1.Tracks.list().map(d => ({ id: d.id, name: d.name })), allowed: k => { const A = F1.Net.SETS[k] || []; return k === 'laps' ? A.filter(v => v <= 10) : k === 'champ' ? [0] : k === 'collisions' ? ['normal'] : k === 'kind' ? A.filter(v => v !== 'coop') : A; }, fixed: k => k === 'champ' || k === 'collisions', block() {}, blocked: () => 0, unblockAll() {}, room: s => s.pub && T.pub, why: () => 'You were removed from that race, so you cannot join it again.' });
-  F1.NetMod = Object.assign(F1.NetMod || {}, { APPEAL: 300, REASONS: ['Ramming', 'Wrong way or blocking', 'Name', 'Message spam', 'Cheating'].map((t, k) => ({ n: k + 1, t })), on: () => () => {}, can: (s, id) => (!s.pub ? 'private' : id === s.me ? 'self' : ''), report: async () => ({ ok: true, text: 'Your report was sent. An admin looks at it.' }), people: s => s.list().filter(p => p.id !== s.me).map((p, k) => ({ id: p.id, name: p.name, can: k === 1 ? 'done' : '' })), mine: () => T.acts || [], appeal: async () => ({ ok: true, text: 'Your appeal was sent.' }), seen() {}, news: () => ({ news: '', maint: '' }), notice: () => null, muted: () => false, look: async () => {} });
+  F1.NetMod = Object.assign(F1.NetMod || {}, { APPEAL: 300, reasons: () => ['Ramming', 'Wrong way or blocking', 'Name', 'Message spam', 'Cheating', 'Chat'].map((t, k) => ({ n: k + 1, t })), on: () => () => {}, can: (s, id) => (!s.pub ? 'private' : id === s.me ? 'self' : ''), report: async () => ({ ok: true, text: 'Your report was sent. An admin looks at it.' }), people: s => s.list().filter(p => p.id !== s.me).map((p, k) => ({ id: p.id, name: p.name, can: k === 1 ? 'done' : '' })), mine: () => T.acts || [], appeal: async () => ({ ok: true, text: 'Your appeal was sent.' }), seen() {}, news: () => ({ news: '', maint: '' }), notice: () => null, muted: () => false, look: async () => {} });
   };
   Object.assign(T.nets, {
     open: () => board(), 'open-none': () => board({ list: [], total: 0 }), 'open-down': () => board({ at: 'down', list: [], total: 0 }), 'open-filter': () => board({ list: [], filters: { mode: 'sim', kind: null, laps: 'long', track: null, free: true } }), 'open-busy': () => board({ busy: { what: 'join', text: 'Asking the host.' } }), 'open-off': () => board({ at: 'off', text: 'Open races are switched off at the moment. Private rooms work as always.' }), 'open-full': () => board({ error: 'That race has just filled up. Pick another one.' }),
@@ -134,6 +160,13 @@
     // the stewards' words (js/stewards.js, js/netsim.js) with the longest names there are: 1 the host's own contact, 2 the ruling against the player, 3 against another one
     ...Object.fromEntries([1, 2, 3].map(k => ['x-pen-' + k, async () => { await T.hud('race'); hudded(room({ me: 2 }), true); const [t, c, u] = [['UNDER INVESTIGATION', 'yellow', 'MAXIMILIAN VON D AND WWWWWWWWWWWWWWWW'], ['CAUSING A COLLISION, +10 SEC', 'red', 'CONTACT WITH WWWWWWWWWWWWWWWW'], ['MAXIMILIAN VON D  +10 SEC', 'yellow', 'CAUSING A COLLISION WITH WWWWWWWWWWWWWWWW']][k - 1]; F1.HUD.message(t, c, u, 9); await wait(400); }])),
     'x-hud-say': async () => { await T.hud('race'); const s = room({ me: 2 }); F1.NetPlay.of(s).open = performance.now(); hudded(s, true); await wait(400); F1.NetPlay.of(s).open = performance.now(); },
+    // one's own words over the race: the lines, and the box to write in
+    'x-chat': () => chatting(''),
+    'x-chat-write': () => chatting('Mind the kerb at turn 9'),
+    'x-chat-no': async () => {
+      await chatting(SWEARING);
+      document.querySelector('.np-ask button').click();
+    },
     'x-hud-race': async () => { await T.hud('messages'); hudded(room({ me: 2 }), false); await wait(400); },
     // single player: the lines of advice (js/hints.js) on a phone, beside the display and the buttons; what one of them lies on is said
     ...Object.fromEntries([['pit', 'This race needs a pit stop: tap <b>PIT</b> to plan it'], ['long', 'Four wheels past the white line is a <b>strike</b>. From the fourth, each one costs 5 seconds'], ['tyres', 'Cold tyres on the first lap: <b>brake early</b> until they warm up'], ['help', 'A hard one? <b>Brake help</b> in Race setup does the braking for you']].map(([k, t]) => ['x-hint-' + k, async () => {
@@ -143,6 +176,16 @@
     }])),
     'x-results': async () => { saved(wins); const s = room({ n: 8, play: (s, q) => { q.res = 0; q.after = after(); q.table = champ(5, 2); } }); T.screens.results(); const R = F1.Game.race || {}; void R; const o = T.last; void o; F1.Game.net = s.race = { ses: s, alive: () => true, o: {}, lobby() {}, leave() {}, host: true }; F1.Game.state = 'results'; F1.UI.UI.cur && F1.UI.go('results', Object.assign({}, T.res, { race: Object.assign(T.res.race, { net: {} }) })); await wait(300); F1.UI.UI.last.opts.race.net.told || F1.NetPlay.ui.results(s); await wait(200); F1.NetPlay.ui.leaving(48); },
   });
+  async function chatting(line) {
+    await T.hud('race');
+    const s = room({ me: 2 });
+    hudded(s, false);
+    await wait(400);
+    for (const [id, words, quick] of TALK.slice(3)) if (!quick) F1.NetPlay.view.chatter(s.players.get(id).name, words);
+    if (!line) return;
+    F1.NetPlay.view.write(s);
+    document.querySelector('.np-ask input').value = line;
+  }
   const hudded = (s, quali) => {
     const R = qrows(20), h = document.getElementById('hint'); F1.NetPlay.quali = quali ? () => ({ mode: 5, left: 134, rows: R, me: 4, waiting: 3 }) : () => null; F1.UI.hide(); shade(''); F1.Game.state = 'race'; F1.Game.paused = false; s.race = { over: false, alive: () => true };
     h.innerHTML = 'Too fast for the next corner. <b>Brake on the red line</b>'; h.classList.add('on'); F1.NetPlay.view.paint(s); setTimeout(() => F1.NetPlay.view.paint(s), 260);

@@ -232,10 +232,10 @@
       } else if (cls === 2) {
         const cast = await r.u8(), vis = await r.u8(), transp = await r.u8(), nv = await r.i32();
         const v = new Float32Array((await r.copy(nv * 44)).buffer), ni = await r.i32(), ix = new Uint16Array((await r.copy(ni * 2)).buffer);
-        const mat = await r.i32(); await r.i32(); await r.f32();
-        const lodOut = await r.f32(); await r.skip(16);
+        const mat = await r.i32(); await r.i32();
+        const lodIn = await r.f32(), lodOut = await r.f32(); await r.skip(16);
         const rend = await r.u8();
-        await on.mesh({ name, active, cast, vis, transp, nv, v, ix, mat, lodOut, rend, M });
+        await on.mesh({ name, active, cast, vis, transp, nv, v, ix, mat, lodIn, lodOut, rend, M });
       } else if (cls === 3) { // (an animated mesh, a flag or a tree in the wind: passed over)
         await r.skip(3);
         for (let n = await r.i32(); n > 0; n--) { await r.str(); await r.skip(64); }
@@ -878,52 +878,7 @@
 
   // ---------- textures: S3TC blocks with their mip levels ----------
   // A graphics card reads these blocks as they are, at an eighth to a quarter of the memory of a plain
-  // picture. Most tracks carry them already; the rest (png, jpg, plain dds) are packed here.
-  const BLOCK = { DXT1: 8, DXT3: 16, DXT5: 16, BC7: 16 };
-  function ddsHead(b) {
-    if (b.length < 128 || b[0] !== 0x44 || b[1] !== 0x44 || b[2] !== 0x53 || b[3] !== 0x20) return null;
-    const v = new DataView(b.buffer, b.byteOffset, b.byteLength), four = String.fromCharCode(b[84], b[85], b[86], b[87]);
-    const o = { h: v.getUint32(12, true), w: v.getUint32(16, true), mips: Math.max(1, v.getUint32(28, true)), flags: v.getUint32(80, true), bits: v.getUint32(88, true), mask: [92, 96, 100, 104].map(k => v.getUint32(k, true)), off: 128, fmt: null };
-    if (o.flags & 4) {
-      if (four === 'DX10') { const d = v.getUint32(128, true); o.off = 148; o.fmt = { 71: 'DXT1', 72: 'DXT1', 74: 'DXT3', 75: 'DXT3', 77: 'DXT5', 78: 'DXT5', 98: 'BC7', 99: 'BC7' }[d] || null; if (d === 28 || d === 29 || d === 87 || d === 91) { o.bits = 32; o.mask = d < 80 ? [0xff, 0xff00, 0xff0000, 0xff000000] : [0xff0000, 0xff00, 0xff, 0xff000000]; } } else if (BLOCK[four]) o.fmt = four;
-    }
-    return o;
-  }
-  const levelSize = (w, h, bs) => Math.max(1, (w + 3) >> 2) * Math.max(1, (h + 3) >> 2) * bs;
-
-  // the plain pixels of a DXT1, 3 or 5 level
-  function unpack(b, off, w, h, fmt) {
-    const out = new Uint8ClampedArray(w * h * 4), col = new Uint8Array(16), bs = BLOCK[fmt], al = new Uint8Array(8);
-    const c565 = (v, o) => { col[o] = (v >> 11 & 31) * 255 / 31; col[o + 1] = (v >> 5 & 63) * 255 / 63; col[o + 2] = (v & 31) * 255 / 31; col[o + 3] = 255; };
-    for (let by = 0; by < h; by += 4) for (let bx = 0; bx < w; bx += 4, off += bs) {
-      const o = fmt === 'DXT1' ? off : off + 8, a = b[o] | b[o + 1] << 8, c = b[o + 2] | b[o + 3] << 8;
-      c565(a, 0); c565(c, 4);
-      const four = fmt !== 'DXT1' || a > c;
-      for (let k = 0; k < 3; k++) { col[8 + k] = four ? (2 * col[k] + col[4 + k]) / 3 : (col[k] + col[4 + k]) / 2; col[12 + k] = four ? (col[k] + 2 * col[4 + k]) / 3 : 0; }
-      col[11] = 255; col[15] = four ? 255 : 0;
-      if (fmt === 'DXT5') { al[0] = b[off]; al[1] = b[off + 1]; if (al[0] > al[1]) for (let k = 1; k < 7; k++) al[k + 1] = ((7 - k) * al[0] + k * al[1]) / 7; else { for (let k = 1; k < 5; k++) al[k + 1] = ((5 - k) * al[0] + k * al[1]) / 5; al[6] = 0; al[7] = 255; } }
-      for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
-        if (by + y >= h || bx + x >= w) continue;
-        const i = y * 4 + x, s = (b[o + 4 + y] >> (x * 2) & 3) * 4, q = ((by + y) * w + bx + x) * 4;
-        out[q] = col[s]; out[q + 1] = col[s + 1]; out[q + 2] = col[s + 2];
-        if (fmt === 'DXT1') out[q + 3] = col[s + 3];
-        else if (fmt === 'DXT3') out[q + 3] = (b[off + (i >> 1)] >> ((i & 1) * 4) & 15) * 17;
-        else { const bit = i * 3, byte = off + 2 + (bit >> 3); out[q + 3] = al[(b[byte] | (byte + 1 < off + 8 ? b[byte + 1] << 8 : 0)) >> (bit & 7) & 7]; }
-      }
-    }
-    return out;
-  }
-  // an uncompressed dds (or a DX10 plain one)
-  function plainDds(b, D) {
-    const n = D.w * D.h, by = D.bits >> 3, out = new Uint8ClampedArray(n * 4);
-    if (by < 1 || by > 4 || D.off + n * by > b.length) return null;
-    const sh = D.mask.map(m => { if (!m) return null; let s = 0; while (!(m >>> s & 1)) s++; return [s, (m >>> s) >>> 0]; });
-    for (let k = 0, p = D.off; k < n; k++, p += by) {
-      let v = 0; for (let q = 0; q < by; q++) v |= b[p + q] << (8 * q);
-      for (let c = 0; c < 4; c++) out[k * 4 + c] = sh[c] ? ((v >>> sh[c][0]) & sh[c][1]) * 255 / sh[c][1] : c === 3 ? 255 : sh[0] ? out[k * 4] : 0;
-    }
-    return out;
-  }
+  // picture. Most tracks carry them already; the rest (png, jpg, plain dds) are packed here. js/acpics.js reads the files.
   // half the size: the mean of four pixels, colour weighted by how solid each is (a leaf's dark
   // surround must not creep into its edge)
   function half(px, w, h) {
@@ -940,7 +895,7 @@
   // pixels into DXT1 (solid) or DXT5 (see-through) blocks: each block's colours along the line between
   // its two ends
   function pack(px, w, h, alpha) {
-    const bs = alpha ? 16 : 8, out = new Uint8Array(levelSize(w, h, bs)), t = new Int32Array(64);
+    const bs = alpha ? 16 : 8, out = new Uint8Array(AC.levelSize(w, h, alpha ? 'DXT5' : 'DXT1')), t = new Int32Array(64);
     let o = 0;
     for (let by = 0; by < h; by += 4) for (let bx = 0; bx < w; bx += 4, o += bs) {
       let lr = 255, lg = 255, lb = 255, hr = 0, hg = 0, hb = 0, la = 255, ha = 0, mr = 0, mg = 0, mb = 0;
@@ -985,44 +940,161 @@
     g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, w, h); im.close();
     return { px: g.getImageData(0, 0, w, h).data, w, h };
   }
+  // sides that are whole blocks of four, by the nearest pixel
+  function wholeBlocks(I) {
+    const w = Math.max(4, Math.round(I.w / 4) * 4), h = Math.max(4, Math.round(I.h / 4) * 4);
+    const from = new Uint32Array(I.px.buffer, I.px.byteOffset, I.w * I.h), to = new Uint32Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const row = Math.floor((y + 0.5) * I.h / h) * I.w;
+      for (let x = 0; x < w; x++) to[y * w + x] = from[row + Math.floor((x + 0.5) * I.w / w)];
+    }
+    return { px: new Uint8ClampedArray(to.buffer), w, h };
+  }
+  const DRAWN = /^(DXT\d|BC7)$/; // (the blocks the game's materials take as they are, js/r3-ac.js)
+  // the levels a dds file holds, the largest first: { w, h, p, n }, n bytes from p on
+  function levelsIn(b, D) {
+    const out = [];
+    let p = D.off, w = D.w, h = D.h;
+    for (let m = 0; m < D.mips; m++) {
+      const n = AC.levelSize(w, h, D.fmt);
+      if (p + n > b.length) break;
+      out.push({ w, h, p, n });
+      if (w === 1 && h === 1) break;
+      p += n;
+      w = Math.max(1, w >> 1);
+      h = Math.max(1, h >> 1);
+    }
+    return out;
+  }
+  // those of them that can be drawn as they are, or null: none too large, and the smaller ones there, down to 4 pixels
+  function asTheyAre(D, all, cap) {
+    if ((D.w | D.h) & 3 || !DRAWN.test(D.fmt)) return null;
+    const keep = all.filter(l => Math.max(l.w, l.h) <= cap);
+    if (!keep.length || (keep.length < 3 && Math.max(keep[0].w, keep[0].h) > 8)) return null;
+    const whole4 = keep.filter(l => l.w >= 4 && l.h >= 4);
+    while (whole4.length && (whole4[0].w | whole4[0].h) & 3) whole4.shift();
+    return whole4.length ? whole4 : keep.slice(0, 1);
+  }
   // a texture file into { fmt, w, h, levels: [bytes] }, or null where it cannot be read
   async function texture(b, cap) {
-    const D = ddsHead(b);
+    const D = AC.ddsHead(b), all = D && D.fmt ? levelsIn(b, D) : [], use = asTheyAre(D || {}, all, cap);
+    if (use) return { fmt: D.fmt, w: use[0].w, h: use[0].h, levels: use.map(l => b.slice(l.p, l.p + l.n)) };
     let I = null;
-    if (D && D.fmt && !(D.w & 3) && !(D.h & 3)) {
-      const bs = BLOCK[D.fmt], lv = []; let p = D.off, w = D.w, h = D.h;
-      for (let m = 0; m < D.mips; m++) { const n = levelSize(w, h, bs); if (p + n > b.length) break; lv.push({ w, h, p, n }); p += n; if (w === 1 && h === 1) break; w = Math.max(1, w >> 1); h = Math.max(1, h >> 1); }
-      const keep = lv.filter(l => Math.max(l.w, l.h) <= cap);
-      // (as it is, where it has its smaller levels, down to 4 pixels)
-      if (keep.length && (keep.length > 2 || Math.max(keep[0].w, keep[0].h) <= 8 || D.fmt === 'BC7')) {
-        const k4 = keep.filter(l => l.w >= 4 && l.h >= 4); while (k4.length && ((k4[0].w & 3) || (k4[0].h & 3))) k4.shift(); const use = k4.length ? k4 : keep.slice(0, 1);
-        return { fmt: D.fmt, w: use[0].w, h: use[0].h, levels: use.map(l => b.slice(l.p, l.p + l.n)) };
-      }
-      if (D.fmt === 'BC7' || !lv.length) return null;
-      I = { px: unpack(b, lv[0].p, D.w, D.h, D.fmt), w: D.w, h: D.h };
-    } else if (D && D.bits && !D.fmt) { const px = plainDds(b, D); if (px) I = { px, w: D.w, h: D.h }; } else if (!D) I = await picture(b, cap);
+    if (!D) I = await picture(b, cap);
+    else {
+      const px = all.length ? AC.pixelsOf(b, all[0].p, D.w, D.h, D.fmt) : D.halves || D.bits ? AC.plainPixels(b, D) : null;
+      if (px) I = { px, w: D.w, h: D.h };
+    }
     if (!I) return null;
     while (Math.max(I.w, I.h) > cap) I = half(I.px, I.w, I.h);
-    if ((I.w & 3) || (I.h & 3)) return null;
-    let alpha = false; for (let k = 3; k < I.px.length; k += 4) if (I.px[k] < 250) { alpha = true; break; }
+    if ((I.w | I.h) & 3) I = wholeBlocks(I);
+    let alpha = false;
+    for (let k = 3; k < I.px.length && !alpha; k += 4) alpha = I.px[k] < 250;
     const levels = [], w = I.w, h = I.h;
-    for (;;) { levels.push(pack(I.px, I.w, I.h, alpha)); if (I.w <= 4 || I.h <= 4) break; I = half(I.px, I.w, I.h); }
+    for (;;) {
+      levels.push(pack(I.px, I.w, I.h, alpha));
+      if (I.w <= 4 || I.h <= 4) break;
+      I = half(I.px, I.w, I.h);
+    }
     return { fmt: alpha ? 'DXT5' : 'DXT1', w, h, levels };
   }
-  Object.assign(AC, { ddsHead, unpack, pack, half, texture });
+  Object.assign(AC, { pack, half, texture });
 
   // ---------- the scenery ----------
   const GRID = 260, REACH = 1400;
+  // (a picture's largest side in pixels, and what all of a track's may take in video memory together: where they would take
+  // more, the largest are halved first)
+  const SIDE = 2048, ALL_PICTURES = 350e6;
+  // halves the largest of the pictures until they take no more than most bytes together
+  function within(texs, most) {
+    const all = [...texs.values()].filter(Boolean), size = t => t.levels[0].length;
+    let held = all.reduce((n, t) => n + t.levels.reduce((m, l) => m + l.length, 0), 0);
+    while (held > most) {
+      const can = all.filter(t => t.levels.length > 1 && !((t.w | t.h) & 7));
+      if (!can.length) return;
+      const big = can.reduce((a, t) => (size(t) > size(a) ? t : a));
+      held -= big.levels.shift().length;
+      big.w >>= 1;
+      big.h >>= 1;
+    }
+  }
   const NOT = /^(AC_|groove|skidmarks)|_SHADOW$|sky[-_ ]?(dome|box|sphere)|^sky$/i;
   const SLOTS = ['txDiffuse', 'txMask', 'txDetail', 'txDetailR', 'txDetailG', 'txDetailB', 'txDetailA'];
+  // A map holds some things several times over, each version drawn between two distances (a stack of tyres at Monza: up to
+  // 20 m, 20 to 30, 30 to 600). Those are marked, so that they are drawn in turn and never one in the other. The last one of
+  // such things may be made of another material, so they are found by their place and the distance where one follows the other
+  function markTurns(groups) {
+    const later = groups.filter(g => g.from > 0);
+    for (const g of groups) {
+      g.turn = g.from > 0 || later.some(l => l.i === g.i && l.j === g.j && l.lod > g.lod && l.from > g.lod * 0.6 && l.from < g.lod * 1.6);
+    }
+  }
+  // What a drawn material lies on, by the track's own driving surfaces: square metres over [paved, kerb, grass, gravel]. A
+  // material's name says it only where its maker cared to (js/r3-ac.js groundOf)
+  const LIES = [0, 1, 0, 2, 3, 0]; // (by the surface's code, readSurfaces)
+  function groundUnder(mats, groups, gr) {
+    for (const m of mats) m.on = [0, 0, 0, 0];
+    for (const g of groups.values()) {
+      if (g.from) continue; // (a stand-in for far away)
+      for (const { pos, ix } of g.parts) {
+        for (let t = 0; t < ix.length; t += 3) {
+          const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3;
+          const area = Math.abs((pos[b] - pos[a]) * (pos[c + 2] - pos[a + 2]) - (pos[c] - pos[a]) * (pos[b + 2] - pos[a + 2])) / 2;
+          if (area < 0.01) continue;
+          const h = (pos[a + 1] + pos[b + 1] + pos[c + 1]) / 3, s = gr.look((pos[a] + pos[b] + pos[c]) / 3, (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3, h);
+          if (s < LIES.length && Math.abs(gr.R.h - h) < 0.3) mats[g.mid].on[LIES[s]] += area;
+        }
+      }
+    }
+    for (const m of mats) m.on = m.on.map(Math.round);
+  }
+  // Fewer and larger pieces to draw: first the pieces of a cell together however far each is drawn, then small ones of one
+  // material over three cells by three (a draw costs the same however small). What is drawn in turn stays apart
+  function joinGroups(groups) {
+    markTurns([...groups.values()]);
+    const join = (all, key, g) => {
+      const j = all.get(key);
+      if (!j) { all.set(key, Object.assign({}, g, { parts: g.parts.slice() })); return; }
+      j.parts.push(...g.parts); j.nv += g.nv; j.ni += g.ni; j.cast |= g.cast; j.lod = Math.max(j.lod, g.lod);
+    };
+    const cells = new Map(), joined = new Map();
+    for (const [key, g] of groups) join(cells, g.turn ? key : [g.mid, g.i, g.j].join(':'), g);
+    for (const [key, g] of cells) {
+      join(joined, g.turn || g.ni >= 9000 ? key : [g.mid, 's', Math.floor(g.i / 3), Math.floor(g.j / 3)].join(':'), g);
+    }
+    return joined;
+  }
+  // a mesh's points as they are kept, 32 bytes each: place, facing and picture place
+  function pointsOf(m, P) {
+    const v = m.v, M = m.M, n = m.nv, pos = new Float32Array(n * 3), nrm = new Int8Array(n * 4), uv = new Float32Array(n * 2);
+    for (let k = 0; k < n; k++) {
+      pos[k * 3] = P[k * 3]; pos[k * 3 + 1] = P[k * 3 + 2]; pos[k * 3 + 2] = P[k * 3 + 1];
+      const a = v[k * 11 + 3], h = v[k * 11 + 4], c = v[k * 11 + 5], x = a * M[0] + h * M[4] + c * M[8], y = a * M[1] + h * M[5] + c * M[9], z = a * M[2] + h * M[6] + c * M[10], l = 127 / (Math.hypot(x, y, z) || 1);
+      nrm[k * 4] = Math.round(x * l); nrm[k * 4 + 1] = Math.round(y * l); nrm[k * 4 + 2] = Math.round(z * l);
+      uv[k * 2] = v[k * 11 + 6]; uv[k * 2 + 1] = v[k * 11 + 7];
+    }
+    return { pos, nrm, uv, ix: m.ix, n };
+  }
+  // How the scenery is brought in. 2: every packed picture read, things drawn by their distances, materials by what they lie on
+  const SCENERY = 2;
+  AC.SCENERY = SCENERY;
   function makeScene(guide, sink) {
-    const mats = [], bySig = new Map(), groups = new Map(), texs = new Map(), lap = near(guide, 200);
-    let fileMats = [], tris = 0;
+    const mats = [], bySig = new Map(), groups = new Map(), texs = new Map(), aside = new Map(), lap = near(guide, 200);
+    let fileMats = [], lost = [], tris = 0;
+    const unread = new Set(); // (pictures of things that are drawn which could not be read)
     const S = {
-      // (maps of bumps and gloss are never drawn here: not kept)
-      want: (name, size) => !texs.has(name) && size < 200e6 && !/(_nm|_nrm|_norm|normal|_bump|_spec)[^/]*\.\w+$/i.test(name),
-      async texture(name, bytes) { texs.set(name, await texture(bytes, /road|asph|tarmac|track/i.test(name) ? 2048 : 1024)); },
+      want: (name, size) => !texs.has(name) && size < 200e6,
+      async texture(name, bytes) {
+        // (maps of bumps and gloss are not drawn here, but some makers mix a ground's pictures by one: kept small and aside
+        // until the materials, which come after the pictures, say so)
+        if (/(_nm|_nrm|_norm|normal|_bump|_spec)[^/]*\.\w+$/i.test(name)) { aside.set(name, await texture(bytes, 512)); return; }
+        texs.set(name, await texture(bytes, SIDE));
+        within(texs, ALL_PICTURES);
+      },
       materials(list) {
+        for (const m of list) for (const s of SLOTS) if (aside.has(m.tex[s])) texs.set(m.tex[s], aside.get(m.tex[s]));
+        aside.clear();
+        lost = list.map(m => (texs.get(m.tex.txDiffuse) === null ? m.tex.txDiffuse : null));
         fileMats = list.map(m => {
           const tex = {}; for (const s of SLOTS) if (m.tex[s] && texs.get(m.tex[s])) tex[s] = m.tex[s];
           const props = {}; for (const k of ['ksDiffuse', 'ksAmbient', 'ksSpecular', 'ksSpecularEXP', 'ksEmissive', 'ksAlphaRef', 'multR', 'multG', 'multB', 'multA', 'detailUVMultiplier']) if (m.props[k] != null) props[k] = +m.props[k].toFixed(3);
@@ -1036,22 +1108,16 @@
         const mid = fileMats[m.mat]; if (mid == null) return;
         const b = W.b, cx = (b[0] + b[3]) / 2, cy = (b[1] + b[4]) / 2, r = Math.hypot(b[3] - b[0], b[4] - b[1]) / 2;
         const q = lap.one(cx, cy, REACH + Math.min(r, 6000)); if (!q || q.d - r > REACH) return;
-        const key = mid + ':' + Math.floor(cx / GRID) + ':' + Math.floor(cy / GRID);
-        let g = groups.get(key); if (!g) groups.set(key, g = { mid, i: Math.floor(cx / GRID), j: Math.floor(cy / GRID), parts: [], nv: 0, ni: 0, lod: 0, cast: 0 });
-        // (32 bytes a point: place, facing and picture place)
-        const P = W.P, v = m.v, M = m.M, n = m.nv, pos = new Float32Array(n * 3), nrm = new Int8Array(n * 4), uv = new Float32Array(n * 2);
-        for (let k = 0; k < n; k++) {
-          pos[k * 3] = P[k * 3]; pos[k * 3 + 1] = P[k * 3 + 2]; pos[k * 3 + 2] = P[k * 3 + 1];
-          const a = v[k * 11 + 3], h = v[k * 11 + 4], c = v[k * 11 + 5], x = a * M[0] + h * M[4] + c * M[8], y = a * M[1] + h * M[5] + c * M[9], z = a * M[2] + h * M[6] + c * M[10], l = 127 / (Math.hypot(x, y, z) || 1);
-          nrm[k * 4] = Math.round(x * l); nrm[k * 4 + 1] = Math.round(y * l); nrm[k * 4 + 2] = Math.round(z * l);
-          uv[k * 2] = v[k * 11 + 6]; uv[k * 2 + 1] = v[k * 11 + 7];
-        }
-        g.parts.push({ pos, nrm, uv, ix: m.ix, n }); g.nv += n; g.ni += m.ix.length; g.cast |= m.cast;
-        g.lod = Math.max(g.lod, m.lodOut > 0 ? m.lodOut : 1e9); tris += m.ix.length / 3;
+        if (lost[m.mat]) unread.add(lost[m.mat]);
+        const i = Math.floor(cx / GRID), j = Math.floor(cy / GRID), from = Math.max(0, m.lodIn), lod = m.lodOut > 0 ? m.lodOut : 1e9;
+        const key = [mid, i, j, from, lod].join(':');
+        let g = groups.get(key);
+        if (!g) groups.set(key, g = { mid, i, j, from, lod, parts: [], nv: 0, ni: 0, cast: 0 });
+        g.parts.push(pointsOf(m, W.P)); g.nv += m.nv; g.ni += m.ix.length; g.cast |= m.cast;
+        tris += m.ix.length / 3;
       },
-      // everything written out: textures first, then the groups; small groups of one material joined
-      // over three cells by three (a draw costs the same however small)
-      async write(progress) {
+      // everything written out: textures first, then the groups
+      async write(gr, progress) {
         const used = new Set(); for (const m of mats) for (const s in m.tex) used.add(m.tex[s]);
         const tex = {}; let to = 0, k = 0;
         for (const name of used) {
@@ -1060,8 +1126,8 @@
           tex[name] = { fmt: t.fmt, w: t.w, h: t.h, lv }; texs.set(name, null);
           if (progress && !(++k & 15)) progress(0.4 * k / used.size);
         }
-        const joined = new Map();
-        for (const [key, g] of groups) { const k2 = g.ni >= 9000 ? key : g.mid + ':s:' + Math.floor(g.i / 3) + ':' + Math.floor(g.j / 3), j = joined.get(k2); if (!j) joined.set(k2, Object.assign({}, g, { parts: g.parts.slice() })); else { j.parts.push(...g.parts); j.nv += g.nv; j.ni += g.ni; j.cast |= g.cast; j.lod = Math.max(j.lod, g.lod); } }
+        groundUnder(mats, groups, gr);
+        const joined = joinGroups(groups);
         groups.clear();
         const out = []; let off = 0, done = 0;
         const put = async u8 => { await sink.geo(u8); off += u8.length; const pad = -off & 3; if (pad) { await sink.geo(new Uint8Array(pad)); off += pad; } };
@@ -1071,11 +1137,14 @@
           for (const p of g.parts) { pos.set(p.pos, v * 3); nrm.set(p.nrm, v * 4); uv.set(p.uv, v * 2); for (let q = 0; q < p.ix.length; q++) ix[i + q] = p.ix[q] + v; v += p.n; i += p.ix.length; }
           g.parts = null;
           for (let q = 0; q < pos.length; q++) { const a = q % 3; if (pos[q] < lo[a]) lo[a] = pos[q]; if (pos[q] > hi[a]) hi[a] = pos[q]; }
-          out.push({ m: g.mid, nv: g.nv, ni: g.ni, i32: big ? 1 : 0, off, lo: lo.map(q => +q.toFixed(2)), hi: hi.map(q => +q.toFixed(2)), lod: g.lod, cast: g.cast });
+          const one = { m: g.mid, nv: g.nv, ni: g.ni, i32: big ? 1 : 0, off, lo: lo.map(q => +q.toFixed(2)), hi: hi.map(q => +q.toFixed(2)), lod: g.lod, cast: g.cast };
+          // (all versions of a thing are measured from the middle of their cell, so that one ends where the next begins)
+          if (g.turn) Object.assign(one, { from: g.from, at: [(g.i + 0.5) * GRID, (g.j + 0.5) * GRID], r: GRID * Math.SQRT1_2 });
+          out.push(one);
           for (const a of [pos, nrm, uv, ix]) await put(new Uint8Array(a.buffer));
           if (progress && !(++done & 15)) progress(0.4 + 0.6 * done / joined.size);
         }
-        return { v: 1, mats, tex, groups: out, tris, geo: off, texBytes: to };
+        return { v: 1, mats, tex, groups: out, tris, geo: off, texBytes: to, unread: unread.size };
       },
     };
     return S;
@@ -1263,7 +1332,9 @@
     if (D.info.found < 0.98) { M = null; D.line = null; D.info.lost = 1; } // (lost: looked for a better way, and none was found)
     if (other) D.info.way = [other.how, other.was, other.now]; // (what was wrong with the map's own line, in metres off the road, before and after)
     let S = null;
-    if (scene) { say(0.86, 'Saving the scenery'); S = await scene.write(p => say(0.86 + 0.13 * p, 'Saving the scenery')); }
+    if (scene) { say(0.86, 'Saving the scenery'); S = await scene.write(gr, p => say(0.86 + 0.13 * p, 'Saving the scenery')); }
+    if (S) D.info.scenery = SCENERY;
+    if (S && S.unread) D.info.unread = S.unread;
     return { survey: D, scene: S, mesh: M || { p: new Float32Array(0), i: new Uint32Array(0), w: new Float32Array(0), s: new Uint8Array(0) } };
   }
   AC.convert = convert;

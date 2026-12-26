@@ -14285,7 +14285,12 @@ void main() {
     if (state.wheel) spinWheel(state.wheel, clock);
     if (state.root && state.root.userData.farList) {
       const cp = camera.position, lift = 1 + Math.max(0, cp.y - (o.focus ? o.focus.z || 0 : 0)) / 40;
-      for (const m of state.root.userData.farList) { const b = m.geometry.boundingSphere, c = b.center, dx = c.x - cp.x, dz = c.z - cp.z, r = m.userData.far * lift + b.radius; m.visible = dx * dx + dz * dz < r * r; }
+      for (const m of state.root.userData.farList) {
+        const b = m.geometry.boundingSphere, turn = m.userData.turn; // (turn: one of several versions of a thing, js/r3-ac.js)
+        const dx = (turn ? turn.x : b.center.x) - cp.x, dz = (turn ? turn.z : b.center.z) - cp.z, d2 = dx * dx + dz * dz;
+        const r = turn ? turn.r : b.radius, most = m.userData.far * lift + r, least = turn && turn.from ? turn.from * lift + r : 0;
+        m.visible = d2 < most * most && d2 >= least * least;
+      }
       if (F1.Kit) F1.Kit.update(state.root, cp, lift); // (the kit's chunks: their level of detail by distance)
     }
     // tree draw distance (advanced graphics; 700 m in Rock): tiles whose nearest edge is further are skipped
@@ -14691,8 +14696,14 @@ void main() {
     if (F1.R3Shadow.setNightOnly) F1.R3Shadow.setNightOnly(on);
     towerLights(on || !!state.towers0, on);
   }
-  function towerLights(on, shadows) {
+  // On a town circuit the "towers" are street lamps 20 to 30 m apart: the three nearest the car changed every second at
+  // speed, and their wide beams made the buildings and the road ahead pulse in time with it. There the towers' share goes
+  // back to the even overhead key, and the lamps' own pools stay baked into the ground.
+  const townLamps = () => !!(state.tr && state.tr.gen2 && state.tr.gen2.city);
+  // (and there they are not put into the scene at all: three.js works out a light of no brightness for every pixel too)
+  function towerLights(wanted, shadows) {
     if (!scene) return;
+    const on = wanted && !townLamps();
     for (const s of TOWERS) s.castShadow = !!shadows;
     TOWERS.shadows = !!shadows;
     if (on === towersIn) return;
@@ -14707,11 +14718,7 @@ void main() {
     }
     for (const s of TOWERS) { if (on) scene.add(s, s.target); else { scene.remove(s, s.target); s.intensity = 0; } }
   }
-  // (not on a town circuit: its "towers" are street lamps 20 to 30 m apart, so the three nearest the
-  // car changed every second at speed and their wide beams made the buildings and the road ahead
-  // pulse in time with the car's speed. There the towers' share goes back to the even overhead key,
-  // and the lamps' own pools stay baked into the ground)
-  const towersOn = () => towersIn && !(state.root && state.root.userData.flood && state.root.userData.flood.city) && state.todOn && (state.nightK || 0) > 0.02 && ((state.base && state.base.floodKey) || 0) > 1e-6 && SV('nightTowers', 0.8) > 0.001 && !!(state.root && state.root.userData.flood && state.root.userData.flood.grp.visible && state.root.userData.flood.lampPos);
+  const towersOn = () => towersIn && state.todOn && (state.nightK || 0) > 0.02 && ((state.base && state.base.floodKey) || 0) > 1e-6 && SV('nightTowers', 0.8) > 0.001 && !!(state.root && state.root.userData.flood && state.root.userData.flood.grp.visible && state.root.userData.flood.lampPos);
   const _tf = new THREE.Vector3();
   function towerAim(focus) {
     if (!towersIn) return;
