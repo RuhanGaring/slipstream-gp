@@ -483,7 +483,10 @@
     '    float pw = viewW(vUv); vec3 wp = (uInvView * vec4(viewPos(vUv), 1.0)).xyz; vec2 mu = (wp.xz - uMaskB.xy) / uMaskB.zw, tk = texture2D(tTrk, mu).rg;',
     '    float fd = abs(tk.x) < 40.0 && pw < 260.0 ? mix(wxField(wp.xz, tk.x, tk.y), 1.0, smoothstep(90.0, 260.0, pw)) : 1.0;',
     '    float dp = smoothstep(0.15, 2.0, uWaterQ.x * (1.0 - texture2D(tMask, mu).g * (1.0 - uWaterQ.y)) * fd * r3Dry(wp.xz));',
-    '    vec3 d = f.rgb * (1.0 - q.a) * wFr(mix(0.58, 0.24, dp), nv) * mix(0.6, 1.1, dp) + q.rgb * wFr(0.12, nv);',
+    // (every place is wet through in the rain, so the thin film's roughness is damp stone's in the road's own material. At the 0.58
+    // and the 0.6 of its light it had, it sent back a tenth of what the deep one does at a flat angle, and lay as black tongues
+    // on the road ahead, like oil; on real wet roads the darkest tenth has 0.64 to 0.86 of the middle's light)
+    '    vec3 d = f.rgb * (1.0 - q.a) * wFr(mix(0.40, 0.28, dp), nv) + q.rgb * wFr(0.12, nv);',
     '    if (uDbg == 1) c.rgb = d; else if (uDbg == 3) c.rgb = vec3(tag, q.a, 0.0); else c.rgb += d * tag;',
     '  } else if (uDbg > 0) c.rgb = vec3(0.0);',
     '  gl_FragColor = c;',
