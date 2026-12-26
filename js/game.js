@@ -1437,7 +1437,12 @@
           // (and no other build of shaders still running, a graphics setting changed just before the start or the automatic
           // quality's step: nothing is drawn until it ends, and the race began behind a black screen for as long as it took)
           .then(async () => { const tb = performance.now(); while (R3ok && R3.building && R3.building() && performance.now() - tb < 150000) await U.wait(30); })
-          .then(() => { if (gone()) return null; lap('settle'); return firstFrames(race); }).catch(e => console.warn('first pictures', e))
+          .then(() => {
+            if (gone()) return null;
+            lap('settle');
+            return R3ok && R3.stepG ? R3.stepG(F1.R3Glove.holdsG()) : null;
+          })
+          .then(() => (gone() ? null : firstFrames(race))).catch(e => console.warn('first pictures', e))
           .then(() => { if (gone()) return; lap('first pictures'); shown(1); loadAt(1); if (o.net) o.net.loaded(race, simLink).then(goRace, () => {}); else U.later(goRace, 300); });
       };
       // a procedural circuit the AI has not learned yet: the race waits for it, with no way past,
