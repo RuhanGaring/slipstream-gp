@@ -196,7 +196,7 @@
     { group: 'Road: rain', key: 'wetBlur', label: 'Wet road reflections: blur and distortion (x; 0 a mirror)', type: 'f', min: 0, max: 3, step: 0.01, def: 2.6 },
     { group: 'Road: rain', key: 'wetRefl', label: 'Wet road reflections: strength (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1.1 },
     { group: 'Road: rain', key: 'rainStreak', label: 'Falling rain streaks: strength (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1 },
-    { group: 'Road: rain', key: 'sprayLit', label: 'Spray off the tyres: brightness (x of the light on it)', type: 'f', min: 0.5, max: 1.5, step: 0.01, def: 1 },
+    { group: 'Road: rain', key: 'sprayLit', label: 'Spray off the tyres: brightness (x of the light on it)', type: 'f', min: 0.5, max: 1.5, step: 0.01, def: 0.7 },
     { group: 'Road: wear', key: 'roadMarks', label: 'Tyre marks: braking, corners, wheelspin (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1.05, u: 'uRdMarks' },
     { group: 'Road: wear', key: 'roadEdge', label: 'Dust along the edges (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uRdEdge' },
     { group: 'Road: wear', key: 'roadLane', label: 'Paving lanes and their joints (x)', type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uRdLane' },
