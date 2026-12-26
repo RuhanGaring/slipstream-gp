@@ -13,12 +13,15 @@
     ring: 100,     // looks kept: five seconds, long enough for a bump that is heard of late
     before: 0.35,  // s before a bump in which who moved towards whom is read
     mass: 860,     // kg, of a car as told apart from its fuel: only for how hard a bump is shown to be
-    hits: 40, slow: 20, says: 60, // the most of each in a record
+    hits: 40, slow: 20, says: 60, chat: 20, // the most of each in a record
     way: 2, stand: 5, // s the wrong way, or standing on the road, before it is written down
     spam: 12,      // messages of one player within a minute: this page stops showing them
     ask: [2, 60],  // s after a race when the server is asked whether it wants the record
   };
-  const REASONS = ['Ramming', 'Wrong way or blocking', 'Name', 'Message spam', 'Cheating'].map((t, i) => ({ n: i + 1, t })), APPEAL = 300;
+  const REASONS = ['Ramming', 'Wrong way or blocking', 'Name', 'Message spam', 'Cheating', 'Chat'].map((t, i) => ({ n: i + 1, t }));
+  const CHAT = 6, APPEAL = 300;
+  // (a server from before the chat knows neither its switch nor that reason)
+  const reasons = () => REASONS.filter(r => r.n !== CHAT || flags.chat != null);
   const NOTICE = ['Please race fairly. Ramming leads to a ban.', 'Please keep the messages to a minimum.', 'Please choose another name.', 'This room will be closed soon.', 'The server restarts in a few minutes. Finish your race.', 'An admin is watching this room.'];
   const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, put = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
   const listeners = new Set(), changed = () => { for (const f of listeners) try { f(); } catch (e) { console.error('netmod:', e); } };
@@ -32,20 +35,22 @@
   }
   // This browser's key: made here, at random, once. The server makes an id from it that nobody can turn back
   function key() { let k = get('slip_net_dev'); if (!/^[a-z0-9]{32}$/.test(k || '')) { const a = new Uint8Array(32); crypto.getRandomValues(a); k = [...a].map(v => 'abcdefghijklmnopqrstuvwxyz234567'[v & 31]).join(''); if (!put('slip_net_dev', k)) return ''; } return k; }
-  let token = '', me = [], flags = { news: '', maint: '' }, at = -1e9, busy = null;
-  const T = is.num(0, 1e14), ME = is.obj({ act: is.int(1, 1e12), no: is.text(5, /^[A-Z0-9]{0,5}$/), kind: is.one('ban', 'mute', 'hold', 'name', 'warn', 'remove', 'lifted'), why: is.int(0, 5), t: T, until: T, say: is.text(200), appeal: is.one('', 'may', 'open', 'answered'), answer: is.text(300) });
+  let token = '', me = [], flags = { news: '', maint: '', chat: null }, at = -1e9, busy = null;
+  const T = is.num(0, 1e14), ME = is.obj({ act: is.int(1, 1e12), no: is.text(5, /^[A-Z0-9]{0,5}$/), kind: is.one('ban', 'mute', 'hold', 'name', 'warn', 'remove', 'lifted'), why: is.int(0, REASONS.length), t: T, until: T, say: is.text(200), appeal: is.one('', 'may', 'open', 'answered'), answer: is.text(300) });
   const told = L => { if (is.list(0, 200, ME)(L)) { me = L.slice().sort((a, b) => b.t - a.t).slice(0, 20); changed(); } };
   function look(force) {
     if (busy) return busy; if (!force && now() - at < P.fresh * 1000 && token) return Promise.resolve(true); const k = key(); if (!k) return Promise.resolve(false);
-    return busy = ask('hello', { k }).then(r => { busy = null; if (typeof r.t !== 'string' || !/^[\w.]{20,60}$/.test(r.t)) return false; token = r.t; at = now(); const f = r.flags || {}, line = x => (typeof x === 'string' ? x.slice(0, 160) : ''); flags = { news: line(f.news), maint: line(f.maint) }; told(r.me); changed(); return true; });
+    return busy = ask('hello', { k }).then(r => { busy = null; if (typeof r.t !== 'string' || !/^[\w.]{20,60}$/.test(r.t)) return false; token = r.t; at = now(); const f = r.flags || {}, line = x => (typeof x === 'string' ? x.slice(0, 160) : ''); flags = { news: line(f.news), maint: line(f.maint), chat: typeof f.chat === 'boolean' ? f.chat : null }; told(r.me); changed(); return true; });
   }
 
   // [read] what a player reads about a decision: the same words as in tools/mp-server/admin/app.client.js (its test checks that)
   const until = t => (t ? 'until ' + new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'for good');
-  const REASON = ['', 'ramming other cars', 'driving the wrong way or blocking the road', 'your name', 'too many messages', 'cheating'];
+  const REASON = [
+    '', 'ramming other cars', 'driving the wrong way or blocking the road', 'your name', 'too many messages', 'cheating', 'what you wrote',
+  ];
   function read(a) {
     const w = REASON[a.why] || 'your conduct';
-    return a.kind === 'ban' ? `You cannot join open races ${until(a.until)}. Reason: ${w}. Private rooms still work.` : a.kind === 'mute' ? `Your quick messages are off in open races ${until(a.until)}. Reason: ${w}.` : a.kind === 'hold' ? `Several players have reported you for ${w}. An admin will look at it. Until then, ${until(a.until).slice(6)} at the latest, you cannot join open races.`
+    return a.kind === 'ban' ? `You cannot join open races ${until(a.until)}. Reason: ${w}. Private rooms still work.` : a.kind === 'mute' ? `Your messages are off in open races ${until(a.until)}. Reason: ${w}.` : a.kind === 'hold' ? `Several players have reported you for ${w}. An admin will look at it. Until then, ${until(a.until).slice(6)} at the latest, you cannot join open races.`
       : a.kind === 'name' ? 'Your name is not allowed in open races. Choose another one to join.' : a.kind === 'warn' ? `A warning from the admins. Reason: ${w}. The next time may mean a ban.` : a.kind === 'remove' ? `An admin has removed you from this room. Reason: ${w}.` : a.kind === 'lifted' ? 'Your appeal was accepted. The decision against you has been lifted.' : '';
   }
   // [/read]
@@ -53,7 +58,7 @@
 
   // ---------- who is who in a room ----------
   // The server gives everybody a handle for the one room. The host is told them as people come in, and tells the others
-  const open = ses => !!(ses && ses.pub && !ses.over), of = ses => ses.mod || (ses.mod = { room: '', tags: new Map(), last: new Map(), rn: 0, done: new Set(), rec: null, ev: null, says: [], seen: 0, notice: null, spam: new Set(), shut: false }), TAG = is.text(16, /^[a-z0-9]{4,16}$/);
+  const open = ses => !!(ses && ses.pub && !ses.over), of = ses => ses.mod || (ses.mod = { room: '', tags: new Map(), last: new Map(), rn: 0, done: new Set(), rec: null, ev: null, seen: 0, askT: now(), notice: null, spam: new Set(), shut: false }), TAG = is.text(16, /^[a-z0-9]{4,16}$/);
   const FROM_HOST = { tags: is.row(is.any, is.text(6, /^[A-HJ-NP-Z2-9]{6}$/), is.list(0, 12, is.row(is.int(0, 99), TAG))), notice: is.row(is.any, is.int(0, NOTICE.length - 1)) };
   function tell(ses) {
     if (!ses.host || !open(ses) || !F1.NetOpen) return; const q = of(ses), L = ses.list().map(p => [p.id, F1.NetOpen.tagOf(ses, p.id)]).filter(r => TAG(r[1])), room = ses.pub.code || '', s = room + L.join(); if (!room || s === q.told) return; q.told = s; took(ses, ['tags', room, L]); ses.tellAll('mod', ['tags', room, L]);
@@ -113,15 +118,44 @@
   async function offer(E, fin) {
     if (E.sent || !await look()) return; const r = await ask('race', { t: token, room: E.room, tag: E.tag, rn: E.rn, fin: fin ? 1 : 0 }); if (Array.isArray(r.me)) told(r.me); if (r.want !== 1 || E.sent) return; E.sent = true; const a = await ask('proof', { t: token, room: E.room, tag: E.tag, rn: E.rn, ev: full(E.e) }); if (a.no === 'down') E.sent = false;
   }
-  let says = []; const full = e => Object.assign({}, e, { says: says.slice(-P.says).map(s => [s.t, s.tag, s.n]) });
+  // says: the quick messages, by their number; lines: what was said in players' own words
+  let says = [], lines = [];
+  function full(e) {
+    const quick = says.slice(-P.says).map(s => [s.t, s.tag, s.n]);
+    if (flags.chat == null) return Object.assign({}, e, { says: quick });
+    return Object.assign({}, e, { says: quick, chat: lines.map(s => [s.t, s.tag, s.text]) });
+  }
 
   // ---------- messages: who sent how many ----------
   function hear(ses) {
     const q = of(ses), log = ses.play && ses.play.log; if (!log) return; const R = ses.race, race = R && R.t0 && R.race;
-    for (const m of log) { if (m.t <= q.seen) continue; const tag = q.tags.get(m.id); if (tag) { const day = Date.now() / 1000 % 86400; says.push({ id: m.id, tag, n: m.k, at: m.t, t: Math.round((race ? race.time : day - 1e5) * 10) / 10 }); if (says.length > 200) says.shift(); if (m.id !== ses.me && !q.spam.has(tag) && says.filter(s => s.tag === tag && m.t - s.at < 60000).length > P.spam) { q.spam.add(tag); ses.play.mute.add(m.id); changed(); } } }
+    for (const m of log) {
+      const tag = q.tags.get(m.id);
+      if (m.t <= q.seen || !tag) continue;
+      const day = Date.now() / 1000 % 86400, t = Math.round((race ? race.time : day - 1e5) * 10) / 10;
+      if (m.text) { // (js/netchat.js holds everybody to a pace)
+        lines.push({ tag, text: m.text, t });
+        if (lines.length > P.chat) lines.shift();
+        continue;
+      }
+      says.push({ id: m.id, tag, n: m.k, at: m.t, t });
+      if (says.length > 200) says.shift();
+      if (m.id !== ses.me && !q.spam.has(tag) && says.filter(s => s.tag === tag && m.t - s.at < 60000).length > P.spam) {
+        q.spam.add(tag);
+        ses.play.mute.add(m.id);
+        changed();
+      }
+    }
     if (log.length) q.seen = Math.max(q.seen, log[log.length - 1].t);
   }
-  let timer = 0; function tick() { const ses = Net.session; if (!open(ses)) { clearInterval(timer); timer = 0; return; } tell(ses); hear(ses); }
+  let timer = 0; function tick() { const ses = Net.session; if (!open(ses)) { clearInterval(timer); timer = 0; return; } tell(ses); hear(ses); again(ses); }
+  // (the host asks now and then whether the admins have switched something)
+  function again(ses) {
+    const q = of(ses);
+    if (!ses.host || now() - q.askT < P.fresh * 1000) return;
+    q.askT = now();
+    look(true);
+  }
 
   // ---------- reports ----------
   let many = 0; const WORDS = { again: 'You have already reported this player in this race.', many: 'You have sent as many reports as one can in a day.', busy: 'Too many at once. Try again in a minute.', self: 'You cannot report yourself.', room: 'This player cannot be reported any more.', down: 'The report did not get through. Try again in a minute.' };
@@ -129,7 +163,7 @@
   const tagOf = (ses, who) => (typeof who === 'string' ? (of(ses).last.has(who) ? who : '') : of(ses).tags.get(who) || '');
   function can(ses, who) { if (!open(ses)) return 'private'; const tag = tagOf(ses, who); if (!tag || !mine(ses)) return 'unknown'; if (tag === mine(ses)) return 'self'; if (of(ses).done.has(tag)) return 'done'; return many > Date.now() ? 'many' : ''; }
   async function report(ses, who, n) {
-    const w = can(ses, who); if (w) return { ok: false, text: { done: WORDS.again, many: WORDS.many, self: WORDS.self, private: 'Reports are for open races. In a private room the host can remove a player.' }[w] || WORDS.room }; if (!REASONS.some(r => r.n === n)) return { ok: false, text: WORDS.down };
+    const w = can(ses, who); if (w) return { ok: false, text: { done: WORDS.again, many: WORDS.many, self: WORDS.self, private: 'Reports are for open races. In a private room the host can remove a player.' }[w] || WORDS.room }; if (!reasons().some(r => r.n === n)) return { ok: false, text: WORDS.down };
     const q = of(ses), tag = tagOf(ses, who), R = ses.race, e = q.ev ? q.ev.e : q.rec && R && R.race ? q.rec.out(R.race) : { b: Net.BUILD, tr: '', laps: 0, who: [], hits: [], slow: [] }; q.done.add(tag); changed();
     const r = await look() ? await ask('report', { t: token, room: q.room, tag: mine(ses), about: tag, why: n, rn: q.rn, saw: (q.last.get(tag) || {}).name || '', ev: full(e) }) : { no: 'down' };
     if (r.ok) { if (q.ev) q.ev.sent = true; return { ok: true, text: 'Thank you. An admin will look at it, together with what the game has recorded.' }; }
@@ -137,11 +171,11 @@
   }
   function people(ses) { if (!open(ses)) return []; const q = of(ses), L = new Map(); if (q.rec) for (const c in q.rec.o.who) { const tag = q.rec.tags[c]; if (tag) L.set(tag, q.rec.names[c]); } for (const [id, tag] of q.tags) { const p = ses.players.get(id); L.set(tag, p ? p.name : L.get(tag) || ''); } L.delete(mine(ses)); return [...L].map(([tag, name]) => { const id = [...q.tags].find(x => x[1] === tag); return { id: id ? id[0] : null, tag, name: NS.cleanName(name) || 'Player', can: can(ses, tag) }; }); }
 
-  Net.plug('mod', { host: m => fits(FROM_HOST, m), take(ses, m, p) { if (!p && open(ses)) took(ses, m); }, enter: ses => tell(ses), start, back() { changed(); }, end(ses) { const q = ses.mod; if (q && q.ev && !q.ev.sent) offer(q.ev, false); says = []; } });
+  Net.plug('mod', { host: m => fits(FROM_HOST, m), take(ses, m, p) { if (!p && open(ses)) took(ses, m); }, enter: ses => tell(ses), start, back() { changed(); }, end(ses) { const q = ses.mod; if (q && q.ev && !q.ev.sent) offer(q.ev, false); says = []; lines = []; } });
   Net.on(ses => { if (open(ses) && !timer) timer = setInterval(tick, 250); });
 
   F1.NetMod = {
-    P, REASONS, APPEAL, Rec, read, on(f) { listeners.add(f); return () => listeners.delete(f); }, look, can, report, people,
+    P, reasons, APPEAL, Rec, read, on(f) { listeners.add(f); return () => listeners.delete(f); }, look, can, report, people,
     // the id that goes along to the open races (js/netopen.js asks for it before it connects)
     identity: async () => (await look() ? token : ''),
     mine: () => me.filter(a => a.kind === 'warn' || a.kind === 'lifted' || !a.until || a.until > Date.now()).map(a => ({ act: a.act, no: a.no, kind: a.kind, title: TITLE[a.kind], text: read(a), until: a.until, say: NS.cleanName ? a.say.replace(/[\p{C}]/gu, ' ') : a.say, appeal: a.appeal, answer: a.answer.replace(/[\p{C}]/gu, ' ') })),

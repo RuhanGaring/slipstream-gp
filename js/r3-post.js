@@ -117,7 +117,7 @@
     'float viewW(vec2 uv){ float d = texture2D(tDepth, uv).x; return uLogFar < 0.0 ? -uLogFar / max(d, 1e-7) : exp2(d * uLogFar) - 1.0; }',
     'vec3 viewPos(vec2 uv){ float w = viewW(uv); vec2 n = uv * 2.0 - 1.0; return vec3(n.x * w / uProj.x, n.y * w / uProj.y, -w); }'].join('\n');
   const ALL = []; // every pass material, for precompile()
-  const mk = (frag, uniforms, o = {}) => { const m = new THREE.ShaderMaterial(Object.assign({ vertexShader: VS, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false }, o)); ALL.push(m); return m; };
+  const mk = (frag, uniforms, o = {}) => { const m = new THREE.ShaderMaterial(Object.assign({ vertexShader: VS, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false, toneMapped: false }, o)); ALL.push(m); return m; };
   let revNear = 0;
   // (the depth the smoke layer's particles are hidden by: shared with js/render3d.js pointsLayer)
   const FXU = { tDepth: { value: null }, uLogFar: { value: 0 }, uProj: { value: new THREE.Vector2(1, 1) }, uFxRes: { value: new THREE.Vector2(1, 1) } };
@@ -1279,6 +1279,18 @@
     ldr = target(w, h, { type: THREE.UnsignedByteType });
     return ldr;
   }
+  // The composite writes finished colours itself, so one program serves the screen and a target. three builds two when the
+  // renderer's own output colours differ between them, and on Direct3D it is the longest build of the whole game: a change
+  // from the cockpit's view to the T-cam would wait for it.
+  function asWritten(draw) {
+    const colours = R.outputColorSpace;
+    R.outputColorSpace = THREE.LinearSRGBColorSpace;
+    const result = draw();
+    R.outputColorSpace = colours;
+    return result;
+  }
+  const composite = to => asWritten(() => pass(compMat, to));
+
   // The last pass for a camera of the broadcast on the car (js/r3-onboardcam.js), then its link. The link's own noise
   // reduction leaves no noise and no jagged edge, so neither the sensor's noise nor FXAA is drawn
   function onboardPicture(view, w, h, moves, sunOn) {
@@ -1290,7 +1302,7 @@
     u.uGn.value = 0;
     u.uFlK.value.z = 0;
     if (Q.halation) u.uHalT.value.fromArray(OC.K.glow).multiplyScalar(Q.camHal);
-    pass(compMat, ldrTarget(w, h));
+    composite(ldrTarget(w, h));
     linkMat.uniforms.tSrc.value = ldr.texture;
     pass(linkMat, null);
   }
@@ -1301,8 +1313,10 @@
   function setQuality(o) {
     const need = o.scale !== Q.scale || o.msaa !== Q.msaa || (o.taa != null && !!o.taa !== !!Q.taa);
     if (o.fxaa != null) o.fxaa = !!o.fxaa;
+    const passes = fxaaOn != null && o.fxaa != null && o.fxaa !== Q.fxaa;
     Object.assign(Q, o);
     if (need) dirty = true;
+    if (passes) precompile();
   }
 
   const prevVP = new THREE.Matrix4(), curVP = new THREE.Matrix4(), _pvp = new THREE.Matrix4(), SUN = new THREE.Vector3();
@@ -1542,27 +1556,42 @@
       return;
     }
     // 7. FXAA on the finished picture (the composite then draws into an 8-bit target, without grain)
-    if (Q.fxaa && !fxaaMat.userData.broken) {
+    if ((fxaaOn == null ? Q.fxaa : fxaaOn) && !fxaaMat.userData.broken) {
       const grain = u.uGrain.value; u.uGrain.value = 0;
-      pass(compMat, ldrTarget(cw, ch));
+      composite(ldrTarget(cw, ch));
       const f = fxaaMat.uniforms;
       f.tSrc.value = ldr.texture; f.uTexel.value.set(1 / cw, 1 / ch); f.uGrain.value = grain; f.uLens.value = u.uLens.value; f.uTime.value = u.uTime.value; f.uRes.value.set(cw, ch);
       pass(fxaaMat, null);
-      if (fxaaMat.userData.broken) { u.uGrain.value = grain; pass(compMat, null); } // (a GPU that cannot compile it: the picture as before)
-    } else pass(compMat, null);
+      if (fxaaMat.userData.broken) { u.uGrain.value = grain; composite(null); } // (a GPU that cannot compile it: the picture as before)
+    } else composite(null);
   }
 
-  // compile the passes' shaders in the background before the first frame (see R3.precompile)
-  function precompile() {
-    if (!R || !R.compileAsync) return Promise.resolve();
-    const sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), g = new THREE.PlaneGeometry(2, 2);
-    for (const m of ALL) { const q = new THREE.Mesh(g, m); q.frustumCulled = false; sc.add(q); }
-    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), prev = R.getRenderTarget();
-    R.setRenderTarget(rt);
-    let p;
-    try { p = R.compileAsync(sc, cam); } catch (e) { p = Promise.resolve(); }
+  // Hands these passes to the browser to build, for the target they will draw into (null: the screen, whose colours are
+  // written another way, so it is another program), and returns their programs.
+  function compileFor(mats, target) {
+    const sc = new THREE.Scene(), g = new THREE.PlaneGeometry(2, 2), prev = R.getRenderTarget();
+    for (const m of mats) sc.add(new THREE.Mesh(g, m));
+    R.setRenderTarget(target);
+    try { R.compile(sc, quadCam); } catch (e) { /* built when first drawn */ }
     R.setRenderTarget(prev);
-    return p.catch(() => {}).then(() => { rt.dispose(); g.dispose(); });
+    g.dispose();
+    return mats.map(m => R.properties.get(m).currentProgram).filter(Boolean);
+  }
+  // Whether the picture is drawn with FXAA (null: the passes were not built ahead yet). A change in the settings waits here
+  // until its pass is built.
+  let fxaaOn = null;
+  // Compile the passes' shaders in the background before the first frame (see R3.precompile). The last ones write to the
+  // screen. Until 2026-12-26 they were built for a target like the others: a program nothing ever drew with, so the browser
+  // did not keep it and every start waited for it anew, and the one needed was built on the first frame.
+  async function precompile() {
+    if (!R || !R.compileAsync) return;
+    const fxaa = Q.fxaa && !fxaaMat.userData.broken, toScreen = fxaa ? [fxaaMat, linkMat] : [linkMat];
+    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+    const toTargets = ALL.filter(m => m !== compMat && m !== fxaaMat && m !== linkMat);
+    const programs = compileFor(toTargets, rt).concat(compileFor(toScreen, null), asWritten(() => compileFor([compMat], null)));
+    rt.dispose();
+    while (programs.some(p => !p.isReady())) await F1.U.wait(10);
+    if (fxaa === Q.fxaa) fxaaOn = fxaa;
   }
   // which passes this GPU could not compile (switched off), for the graphics report
   function status() { const b = ALL.filter(m => m.userData.broken).length; return { on: Q.on, ssao: Q.ssao && !ssaoMat.userData.broken, taa: Q.taa && !taaMat.userData.broken, fxaa: Q.fxaa && !fxaaMat.userData.broken, wet: WET.k, lensRain: +compMat.uniforms.uRain.value.toFixed(2), brokenPasses: b }; }
