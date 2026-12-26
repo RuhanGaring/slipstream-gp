@@ -164,6 +164,7 @@
     /directionalLightShadows\[ i \]\.shadowNormalBias/g, '( 2.6 * directionalLightShadows[ i ].shadowNormalBias )');
 
   const FRAGMENT_HEAD = `
+    #define R3_SOFT_SUN
     ${PARTS.map((part, i) => `#define GC_${part.toUpperCase()} uGloveCol[${i}]`).join('\n')}
     varying vec4 vGlove;
     varying vec3 vGlovePic;

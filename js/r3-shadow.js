@@ -284,7 +284,7 @@
     '#ifdef R3_LITE',
     '  if ( receiveShadow && vViewPosition.z < r3ShadowEnd ) {',
     '    vec3 r3q = vDirectionalShadowCoord[ 0 ].xyz / vDirectionalShadowCoord[ 0 ].w; r3q.z += directionalLightShadows[ 0 ].shadowBias;',
-    '    if ( r3q.x > 0.0 && r3q.x < 1.0 && r3q.y > 0.0 && r3q.y < 1.0 && r3q.z < 1.0 ) r3SunVis = mix( textureLod( r3ShMap, r3q, 0.0 ), 1.0, smoothstep( r3ShadowEnd * 0.85, r3ShadowEnd, vViewPosition.z ) );',
+    '    if ( r3q.x > 0.0 && r3q.x < 1.0 && r3q.y > 0.0 && r3q.y < 1.0 && r3q.z < 1.0 ) r3SunVis = mix( r3LiteSun( r3q ), 1.0, smoothstep( r3ShadowEnd * 0.85, r3ShadowEnd, vViewPosition.z ) );',
     '  }',
     '#else',
     '  if ( receiveShadow ) {',
@@ -428,7 +428,23 @@
     '}',
     '#endif',
   ].join('\n');
-  const PARS = 'uniform vec3 r3Casc[3]; uniform float r3ShadowEnd; uniform float r3SunA; uniform vec2 r3Pcss;\n#ifdef R3_LITE\nuniform highp sampler2DShadow r3ShMap;\n#endif\n';
+  // Low's sun at a place of the shadow map: one look, with its hard edge. A material that is seen from a hand's breadth
+  // (R3_SOFT_SUN: the gloves) takes four round the place, and an edge there is some two centimetres soft.
+  const LITE_SUN = `
+uniform highp sampler2DShadow r3ShMap;
+float r3LiteSun( vec3 at ) {
+  #ifdef R3_SOFT_SUN
+    vec2 across = vec2( 0.01 / ( r3Pcss.y * float( textureSize( r3ShMap, 0 ).x ) ), 0.0 ), along = across.yx;
+    return 0.25 * ( textureLod( r3ShMap, at + vec3( across + 0.4 * along, 0.0 ), 0.0 )
+      + textureLod( r3ShMap, at - vec3( across + 0.4 * along, 0.0 ), 0.0 )
+      + textureLod( r3ShMap, at + vec3( along - 0.4 * across, 0.0 ), 0.0 )
+      + textureLod( r3ShMap, at - vec3( along - 0.4 * across, 0.0 ), 0.0 ) );
+  #else
+    return textureLod( r3ShMap, at, 0.0 );
+  #endif
+}
+`;
+  const PARS = 'uniform vec3 r3Casc[3]; uniform float r3ShadowEnd; uniform float r3SunA; uniform vec2 r3Pcss;\n#ifdef R3_LITE\n' + LITE_SUN + '#endif\n';
 
   // ---------- sky occlusion under the cars ----------
   // The road under a car is in deep shade: the car hides most of the sky above it. Screen-space

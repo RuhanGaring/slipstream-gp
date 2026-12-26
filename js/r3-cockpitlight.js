@@ -28,34 +28,36 @@
     return (tables[carId] = text ? unpack(text, box) : null);
   }
   function unpack(text, box) {
-    const raw = Uint8Array.from(atob(text), c => c.charCodeAt(0)), signed = new Int8Array(raw.buffer);
+    const packed = atob(text), raw = new Uint8Array(packed.length), signed = new Int8Array(raw.buffer);
+    for (let i = 0; i < raw.length; i++) raw[i] = packed.charCodeAt(i);
     const count = raw.length / BYTES, size = [0, 1, 2].map(k => Math.ceil((box.max[k] - box.min[k]) / REACH));
     const t = { box, size, at: new Float32Array(count * 3), facing: new Float32Array(count * 3), light: new Float32Array(count * LIGHTS) };
+    const scale = [0, 1, 2].map(k => (box.max[k] - box.min[k]) / BYTE), order = orderByCell(t, raw, scale, count);
     for (let i = 0; i < count; i++) {
-      const o = i * BYTES;
+      const o = order[i] * BYTES, v = i * 3, l = i * LIGHTS;
       for (let k = 0; k < 3; k++) {
-        t.at[i * 3 + k] = box.min[k] + (raw[o + k] / BYTE) * (box.max[k] - box.min[k]);
-        t.facing[i * 3 + k] = signed[o + 3 + k] / SIGNED;
+        t.at[v + k] = box.min[k] + raw[o + k] * scale[k];
+        t.facing[v + k] = signed[o + 3 + k] / SIGNED;
+        t.light[l + k] = (raw[o + 6 + k] / BYTE) ** 2;
       }
-      for (let k = 0; k < 3; k++) t.light[i * LIGHTS + k] = (raw[o + 6 + k] / BYTE) ** 2;
-      t.light[i * LIGHTS + 3] = raw[o + 9] / BYTE;
-      for (let k = 4; k < LIGHTS; k++) t.light[i * LIGHTS + k] = signed[o + 6 + k] / SIGNED;
+      t.light[l + 3] = raw[o + 9] / BYTE;
+      for (let k = 4; k < LIGHTS; k++) t.light[l + k] = signed[o + 6 + k] / SIGNED;
     }
-    return sortIntoCells(t, count);
+    return t;
   }
-  // the places in the order of a grid of cells as wide as the reach, so that those round a point are quickly found
-  function sortIntoCells(t, count) {
-    const [nx, ny, nz] = t.size, cell = new Int32Array(count);
+  // the stored places in the order of a grid of cells as wide as the reach: those round a point then lie side by side, and
+  // t.first says where each cell begins
+  function orderByCell(t, raw, scale, count) {
+    const [nx, ny, nz] = t.size, cell = new Int32Array(count), at = (i, k) => cellOf(t, k, t.box.min[k] + raw[i * BYTES + k] * scale[k]);
     t.first = new Int32Array(nx * ny * nz + 1);
     for (let i = 0; i < count; i++) {
-      cell[i] = cellOf(t, 0, t.at[i * 3]) + nx * (cellOf(t, 1, t.at[i * 3 + 1]) + ny * cellOf(t, 2, t.at[i * 3 + 2]));
+      cell[i] = at(i, 0) + nx * (at(i, 1) + ny * at(i, 2));
       t.first[cell[i] + 1]++;
     }
     for (let c = 1; c < t.first.length; c++) t.first[c] += t.first[c - 1];
-    const next = t.first.slice();
-    t.places = new Int32Array(count);
-    for (let i = 0; i < count; i++) t.places[next[cell[i]]++] = i;
-    return t;
+    const next = t.first.slice(), order = new Int32Array(count);
+    for (let i = 0; i < count; i++) order[next[cell[i]]++] = i;
+    return order;
   }
   function cellOf(t, axis, v) {
     return Math.max(0, Math.min(t.size[axis] - 1, Math.floor((v - t.box.min[axis]) / REACH)));
@@ -73,7 +75,7 @@
       for (let j = Math.max(0, cy - 1); j <= Math.min(t.size[1] - 1, cy + 1); j++) {
         const row = t.size[0] * (j + t.size[1] * k);
         const from = t.first[row + Math.max(0, cx - 1)], to = t.first[row + Math.min(t.size[0] - 1, cx + 1) + 1];
-        for (let q = from; q < to; q++) total += addPlace(t, t.places[q], p.x, p.y, z, n.x, n.y, nz);
+        total += addPlaces(t, from, to, p.x, p.y, z, n.x, n.y, nz);
       }
     }
     if (total <= 0) return false;
@@ -84,15 +86,21 @@
     }
     return true;
   }
-  function addPlace(t, i, x, y, z, nx, ny, nz) {
-    const o = i * 3, dx = t.at[o] - x, dy = t.at[o + 1] - y, dz = t.at[o + 2] - z;
-    const near = 1 - (dx * dx + dy * dy + dz * dz) / (REACH * REACH);
-    if (near <= 0) return 0;
-    const alike = t.facing[o] * nx + t.facing[o + 1] * ny + t.facing[o + 2] * nz;
-    if (alike <= 0) return 0;
-    const weight = near * near * alike * alike * alike;
-    for (let c = 0; c < LIGHTS; c++) _sum[c] += t.light[i * LIGHTS + c] * weight;
-    return weight;
+  // the places from one number to another, each by how near it lies and how alike it faces; the sum of their weights
+  function addPlaces(t, from, to, x, y, z, nx, ny, nz) {
+    const { at, facing, light } = t;
+    let total = 0;
+    for (let i = from; i < to; i++) {
+      const o = i * 3, dx = at[o] - x, dy = at[o + 1] - y, dz = at[o + 2] - z;
+      const near = 1 - (dx * dx + dy * dy + dz * dz) / (REACH * REACH);
+      if (near <= 0) continue;
+      const alike = facing[o] * nx + facing[o + 1] * ny + facing[o + 2] * nz;
+      if (alike <= 0) continue;
+      const weight = near * near * alike * alike * alike, l = i * LIGHTS;
+      for (let c = 0; c < LIGHTS; c++) _sum[c] += light[l + c] * weight;
+      total += weight;
+    }
+    return total;
   }
   // how far inside the box a place lies: 1 inside, falling to 0 at its edge (its middle plane, z = 0, is no edge)
   function insideBox(box, p) {
@@ -235,8 +243,6 @@
       #ifdef USE_CLEARCOAT
         clearcoatSpecularIndirect *= ckSky;
       #endif
-      // (the bright picture round the cockpit scatters in the camera's glass: in no real frame is a dark corner quite black)
-      reflectedLight.indirectSpecular += (irradiance + iblIrradiance) * RECIPROCAL_PI * uCkVeil * (1.0 - vCk.a);
       #if NUM_DIR_LIGHTS > 0
         vec3 ckBounce = vCk.rgb * vCk.rgb * BRIGHTEST * uCkBounce * ckLift;
         if (ckBounce.r + ckBounce.g + ckBounce.b > 0.0) {
@@ -248,6 +254,10 @@
           vec3 ckMirrored = EnvironmentBRDF(
             normal, normalize(vViewPosition), material.specularColor, material.specularF90, material.roughness);
           reflectedLight.indirectDiffuse += ckBounce * ckInto * ckSun.color * BRDF_Lambert(diffuseColor.rgb + ckMirrored);
+          // (the bright picture round the cockpit scatters in the camera's glass: in no real frame is a dark corner quite
+          // black. By night there is only dark round it)
+          vec3 ckRound = (irradiance + iblIrradiance) * (1.0 - vRoofK) + uTunIrr * vTunK + ckSun.color * ckLit;
+          reflectedLight.indirectSpecular += ckRound * RECIPROCAL_PI * uCkVeil * (1.0 - vCk.a) * (1.0 - uFloodOn);
         }
       #endif
     }
