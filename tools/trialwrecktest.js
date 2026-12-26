@@ -70,7 +70,12 @@ const page = {
   Path2D: any, Image: any, devicePixelRatio: 1, innerWidth: 1280, innerHeight: 720,
 };
 page.window = page;
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../js/game.js'), 'utf8'), page, { filename: 'js/game.js' });
+// (game.js and what it is made of, in the page's order)
+vm.createContext(page);
+for (const name of ['keymap', 'keyboard', 'touch', 'mousesteer', 'pads', 'controls', 'rewind', 'game']) {
+  const file = `js/${name}.js`;
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), page, { filename: file });
+}
 
 // ---------- the game ----------
 const { Game, tick, press, release } = page.__game;

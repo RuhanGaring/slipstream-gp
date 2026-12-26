@@ -4,6 +4,7 @@
 const play = require('./playtest'), { T: OTHERS, test, wait, beat, room, ready, begin, steps, F1 } = play;
 for (const name in OTHERS) delete OTHERS[name]; // (its own tests)
 require('../js/networds.js');
+require('../js/keymap.js');
 const { tidy, why, MAX } = F1.NetWords;
 const turn = s => s.replace(/[a-z]/gi, c => String.fromCharCode(c.charCodeAt(0) + (/[a-m]/i.test(c) ? 13 : -13)));
 
@@ -224,6 +225,21 @@ test('race', async ck => {
   ck(N.key('KeyB') && N.key('Enter') && opened.length === 1, 'the list of quick messages needs it');
   ck(H.NP.said(H.s, 2) === 'Good race' || await wait(300, () => H.NP.said(H.s, 2) === 'Good race', steps(R)), 'the quick message');
   return 'over the race and cut at the car; the key opens the box, and the driving keys stay the race\'s';
+});
+test('keys', async ck => {
+  const map = own => new F1.KeyMap(keys => Object.assign(keys, own), () => {});
+  ck(map().translate('Enter') === 'Enter' && map().name('chat') === 'ENTER', 'the key as it comes');
+  const old = map({ cam: 'Enter' });
+  ck(old.binds.chat === 'KeyN' && old.translate('KeyN') === 'Enter', 'Enter was taken: ' + old.binds.chat);
+  ck(old.translate('Enter') === 'KeyC', 'the player\'s own key for the camera');
+  const both = map({ up: 'KeyB', down: 'Enter' });
+  ck(new Set(Object.values(both.binds)).size === F1.KeyMap.ACTIONS.length, 'two actions on one key');
+  const moved = map();
+  moved.bind('chat', 'KeyG');
+  ck(moved.translate('KeyG') === 'Enter' && moved.translate('Enter') === 'NumpadEnter', 'moved, and Enter still picks in the lists');
+  moved.reset();
+  ck(moved.translate('Enter') === 'Enter' && moved.translate('KeyG') === 'KeyG', 'back to the default');
+  return 'its key can be moved, and gives way to a key the player already had there';
 });
 
 if (require.main === module) (async () => {
