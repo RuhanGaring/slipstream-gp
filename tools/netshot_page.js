@@ -28,6 +28,7 @@
     [5, 'Dry please, I only learned this one yesterday and turn 9 still gets me every time'], [6, 0, 'quick'],
     [4, 'Same here, that kerb is mean'], [1, 'Dry then, medium tyres'], [2, 'ok \u{1F44D}'],
   ];
+  const SWEARING = 'that was sh1t driving';
   const spoken = () => TALK.map(([id, w, quick], j) => {
     const t = performance.now() - (TALK.length - j) * 9000;
     return quick ? { id, t, k: w } : { id, t, text: w };
@@ -96,7 +97,13 @@
     car: () => { room({ wait: '' }); at('car'); },
     talk: () => { room({ play: (s, q) => { const t = performance.now(); q.log = [[2, 0], [1, 6], [0, 3], [4, 7], [3, 1]].map(([id, k], j) => ({ id, k, t: t - (60 - j * 9) * 1000 })); q.mute.add(3); } }); at('talk'); },
     'talk-own': () => talking(0, 'See you at the first', ''),
-    'talk-no': () => talking(2, 'mail me at jo@example.com', F1.NetChat.WHY.link),
+    // (swearing: the sender keeps the line and is told why, the others see nothing of it)
+    'talk-no': () => talking(0, SWEARING, F1.NetChat.WHY.swear),
+    'talk-other': () => talking(2, '', ''),
+    'talk-mute': () => {
+      talking(0, '', '');
+      F1.NetPlay.mute(F1.Net.session, 5, true);
+    },
     vote: () => { room({ me: 2, who: { 3: { away: true } }, play: vote(1, [[0, 5], [1, 2, 4, 6], [], [7]]) }); at(''); },
     'vote-host': () => { room({ n: 4, play: vote(null, [[1], [2, 3], [], []]) }); at(''); },
     'lobby-load': () => { room({ me: 2, n: 4, who: { 0: { ready: false }, 1: { ready: false }, 3: { ready: false }, 2: { ready: false } }, play: (s, q) => { q.load = 1; } }); at(''); },
@@ -157,7 +164,7 @@
     'x-chat': () => chatting(''),
     'x-chat-write': () => chatting('Mind the kerb at turn 9'),
     'x-chat-no': async () => {
-      await chatting('join foo.com');
+      await chatting(SWEARING);
       document.querySelector('.np-ask button').click();
     },
     'x-hud-race': async () => { await T.hud('messages'); hudded(room({ me: 2 }), false); await wait(400); },

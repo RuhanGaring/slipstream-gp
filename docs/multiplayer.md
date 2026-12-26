@@ -402,6 +402,9 @@ at once and one more every 2.5 seconds, and hands it on with the number of the p
 player's name in the lobby and over the car's name tag in the race. A player can be muted, on one's own page only. Keys in
 the race: B, then 1 to 8 or the arrows and Enter; on a gamepad left and right on the D-pad, then down.
 
+Five seconds after one's own finish or retirement the page changes to the viewer (js/viewer.js) with all its cameras: left
+and right change the car, C the camera. When the race is done the page is the driver's own again, for the results.
+
 ### In one's own words
 
 A line of at most 80 characters, in the lobby on the page Messages, in the race with Enter (Controls has the key) or
@@ -427,9 +430,6 @@ not sent, at the host and at every receiver, who drop it without a word: a chang
 **No list catches everything.** New words, words of other languages, insults made of harmless words and pictures made of
 letters get through. Muting, reports and the switch are there for that. A new word: into `WORD` or `PART`, and with a
 harmless neighbour into `tools/chattest.js`, which has lines that must be stopped and lines that must pass.
-
-Five seconds after one's own finish or retirement the page changes to the viewer (js/viewer.js) with all its cameras: left
-and right change the car, C the camera. When the race is done the page is the driver's own again, for the results.
 
 ## Rules of their own (js/netrules.js)
 
