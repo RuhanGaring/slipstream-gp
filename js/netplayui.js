@@ -119,17 +119,19 @@
     const L = lay = { el: e('div'), feed: e('div', 'np-feed'), list: e('div', 'np-says'), bar: e('div', 'np-bar'), wait: e('div', 'np-wait'), quali: e('div', 'np-q'), grid: e('div', 'np-grid'), was: '', wasW: '', wasQ: '', wasG: '', atQ: 0 }, open = () => NP.onkey(ses, 'KeyB'); L.el.id = 'np-race'; L.el.dataset.ui = Skin.id || '';
     NP.SAY.forEach((t, k) => { const b = press(e('button'), () => NP.choose(ses, k)); b.append(e('i', '', k + 1), e('span', '', t)); L.list.appendChild(b); });
     for (const [t, c, ic] of [['Previous car', 'ArrowLeft', 'left'], ['Next car', 'ArrowRight', 'right'], ['Camera', 'KeyC', 'camera']]) { const b = press(e('button'), () => F1.Viewer.key(c)); b.innerHTML = Skin.icon(ic); b.setAttribute('aria-label', t); b.append(e('span', '', t)); L.bar.appendChild(b); }
-    L.bar.appendChild(press(e('button', 'np-bm', 'Message'), open)); L.btn = press(e('button', 'np-msg'), open); L.btn.setAttribute('aria-label', 'Message'); L.btn.append(e('span', '', 'Message'), e('span', 'sh', 'MSG')); L.feed.setAttribute('role', 'log'); box(ses, L); L.el.append(L.quali, L.grid, L.wait, L.feed, L.lines, L.list, L.ask, L.bar, L.btn); document.body.appendChild(L.el); L.tick = setInterval(() => { dress(ses, L); aside(); }, 200); return L;
+    L.bar.appendChild(press(e('button', 'np-bm', 'Message'), open)); L.btn = press(e('button', 'np-msg'), open); L.btn.setAttribute('aria-label', 'Message'); L.btn.append(e('span', '', 'Message'), e('span', 'sh', 'MSG')); L.feed.setAttribute('role', 'log'); box(ses, L); L.el.append(L.quali, L.grid, L.wait, L.feed, L.chat, L.list, L.bar, L.btn); document.body.appendChild(L.el); L.tick = setInterval(() => { dress(ses, L); aside(); place(L); }, 200); return L;
   }
   // ---------- one's own words, over the race ----------
-  // Lines come in at the side (L.lines) and go by themselves. The box to write in (L.ask) has the keyboard while it is open
-  // and only then: the car keeps to the pedals held down before, to a wheel or a gamepad
+  // Lines come in under the order of the cars (L.lines) and go by themselves. The box to write in (L.ask) has the keyboard
+  // while it is open and only then: the car keeps to the pedals held down before, to a wheel or a gamepad
   const STAY = 9000, MOST = 4; // ms a line stands, and lines at once
   function box(ses, L) {
     L.asking = false;
+    L.chat = e('div', 'np-chat');
     L.lines = e('div', 'np-lines');
     L.lines.setAttribute('role', 'log');
     L.ask = e('div', 'np-ask');
+    L.chat.append(L.lines, L.ask);
     if (!Chat) return;
     const own = tap(e('button', 'np-own'), () => NP.write(ses));
     own.append(e('i', '', F1.Game.usingPad || F1.Game.mobile && F1.Game.mobile() ? '' : F1.Game.keyName('chat')), e('span', '', 'Write'));
@@ -143,7 +145,11 @@
       if (ev.key === 'Enter') send(ses, L);
       if (ev.key === 'Escape') shut(ses, L);
     });
-    input.addEventListener('input', () => { L.note.textContent = ''; });
+    input.addEventListener('input', () => {
+      if (!L.note.textContent) return;
+      L.note.textContent = '';
+      place(L);
+    });
     input.addEventListener('blur', () => shut(ses, L));
     L.note = e('p');
     L.note.setAttribute('role', 'status');
@@ -168,7 +174,9 @@
       return;
     }
     L.asking = true;
+    L.boxFor = 0;
     dress(ses, L);
+    place(L);
     // (the key that has opened it would be typed into it)
     if (byKey) setTimeout(() => L.input.focus(), 0);
     else L.input.focus();
@@ -179,11 +187,13 @@
     L.note.textContent = '';
     L.input.blur();
     dress(ses, L);
+    place(L);
   }
   function send(ses, L) {
     const why = Chat.send(ses, L.input.value);
     if (why && why !== 'empty') {
       L.note.textContent = Chat.WHY[why];
+      place(L);
       return;
     }
     L.input.value = '';
@@ -199,6 +209,44 @@
     if (!L) return;
     n.append(e('b', '', name), e('span', '', words));
     stand(L.lines, n, STAY);
+    place(L);
+  }
+  // Where the talk stands: in the column of the order, in the first free stretch under it that takes the box, or on a phone
+  // the newest line. Without one, beside the order at its lower end. What does not fit is the oldest
+  const setPx = (n, q) => { for (const k in q) n.style[k] = Math.round(q[k]) + 'px'; };
+  function place(L) {
+    const at = (L.lines.firstChild || L.asking) && F1.HUD && F1.HUD.place();
+    if (!at) return;
+    const phone = document.body.classList.contains('mobile'), gap = phone ? 4 : 8, lines = [...L.lines.children];
+    if (phone && L.asking && L.boxFor !== innerWidth) placeBox(L, at, gap);
+    setPx(L.chat, { width: at.width });
+    for (const n of lines) n.hidden = false;
+    const between = parseFloat(getComputedStyle(L.lines).rowGap), high = lines.map(n => n.offsetHeight + between);
+    const box = L.asking && !phone ? L.ask.offsetHeight : 0, least = box || high[high.length - 1] || 0;
+    const taken = phone && L.asking ? [L.ask.getBoundingClientRect()] : [], takes = ([from, to]) => to - from - 2 * gap >= least;
+    const side = at.side + gap, under = F1.HUD.room(at.left, at.width, at.bottom, taken).find(takes);
+    const [from, to] = under || F1.HUD.room(side, at.width, at.top, taken).reverse().find(takes) || [at.top, at.bottom];
+    let used = box;
+    for (let k = lines.length - 1; k >= 0; k--) {
+      if (used + high[k] > to - from - 2 * gap) {
+        for (const n of lines.slice(0, k + 1)) n.hidden = true;
+        break;
+      }
+      used += high[k];
+    }
+    setPx(L.chat, under ? { left: at.left, top: from + gap } : { left: side, top: Math.min(at.bottom, to - gap) - used });
+  }
+  // On a phone the box stays in the upper half, clear of the keyboard: beside the order, from the row of the button that has
+  // opened it down to where nothing else stands; where that is too short, from edge to edge under the order; and without
+  // room there, under the button. Found once as it opens (boxFor): it does not jump while somebody writes
+  const SHORT = 180; // px
+  function placeBox(L, at, gap) {
+    L.boxFor = innerWidth;
+    const b = L.btn.getBoundingClientRect(), side = at.top < b.bottom ? at.side + gap : gap, short = b.right - side < SHORT;
+    const left = short ? gap : side, width = short ? innerWidth - 2 * gap : b.right - side, from = short ? at.bottom : b.top - gap;
+    const high = L.input.offsetHeight + gap, fits = ([y, to]) => to - y >= high && y + high < innerHeight / 2;
+    const free = F1.HUD.room(left, width, from).find(fits);
+    setPx(L.ask, { left, top: (free ? free[0] : b.bottom) + gap, width });
   }
   function feed(t) { if (lay) stand(lay.feed, e('div', '', t), 6000); }
 

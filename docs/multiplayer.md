@@ -426,6 +426,9 @@ not sent, at the host and at every receiver, who drop it without a word: a chang
 - Muting a player covers it. Settings, Display, Chat switches it off for oneself: nothing is shown and nothing can be
   written. The admins can switch it off for open races (docs/moderation.md); the host tells the guests.
 - Everything goes on the page as text (`textContent`), never as markup.
+- In the race the lines stand in the column of the running order, in the first free stretch under it (`HUD.place` and
+  `HUD.room` in js/hud.js measure, `place` in js/netplayui.js puts them there), and the box under them. As many of the
+  newest lines as fit, four at most. Without room for the box: beside the order. A phone has the box in its upper half.
 
 **No list catches everything.** New words, words of other languages, insults made of harmless words and pictures made of
 letters get through. Muting, reports and the switch are there for that. A new word: into `WORD` or `PART`, and with a
