@@ -220,8 +220,14 @@
     return r.blob();
   }
 
+  // the hash of a game file's content in this build ('' when the manifest cannot be had)
+  async function hash(p) {
+    const m = await manifest(), f = m && m.byPath.get(p);
+    return f ? f.h : '';
+  }
+
   F1.Offline = {
-    sync, get, hold, theme,
+    sync, get, hold, theme, hash,
     buffer: p => get(p).then(b => b.arrayBuffer()),
     blob: get,
     // a module's files that this browser will never load (fn(path) true): not downloaded
