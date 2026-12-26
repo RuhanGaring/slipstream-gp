@@ -780,7 +780,7 @@
       if (!use.length) return null;
       let nv = 0, ni = 0;
       for (const [, g] of use) { nv += g.attributes.position.count; ni += g.index.count; }
-      const pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 3), uv = new Float32Array(nv * 2), rect = new Uint16Array(nv * 4), surf = new Uint8Array(nv * 4), spec = new Uint8Array(nv), idx = new Uint32Array(ni);
+      const pos = new Float32Array(nv * 3), nor = new Int16Array(nv * 3), uv = new Float32Array(nv * 2), rect = new Uint16Array(nv * 4), surf = new Uint8Array(nv * 4), spec = new Uint8Array(nv), idx = new Uint32Array(ni);
       let v = 0, n = 0;
       for (const [m, g] of use) {
         const P = g.attributes.position, N = g.attributes.normal, T = g.attributes.uv, I = g.index, ch = charts.get(keyOf(m));
@@ -790,7 +790,7 @@
         const sp = Math.round(Math.max(0, Math.min(1, o.specularIntensity == null ? 1 : o.specularIntensity)) * 255);
         for (let i = 0; i < P.count; i++, v++) {
           pos[v * 3] = P.getX(i); pos[v * 3 + 1] = P.getY(i) + up; pos[v * 3 + 2] = P.getZ(i);
-          nor[v * 3] = Math.round(N.getX(i) * 127); nor[v * 3 + 1] = Math.round(N.getY(i) * 127); nor[v * 3 + 2] = Math.round(N.getZ(i) * 127);
+          nor[v * 3] = Math.round(N.getX(i) * 32767); nor[v * 3 + 1] = Math.round(N.getY(i) * 32767); nor[v * 3 + 2] = Math.round(N.getZ(i) * 32767);
           uv[v * 2] = T ? T.getX(i) : 0; uv[v * 2 + 1] = T ? T.getY(i) : 0;
           rect.set(r, v * 4); surf.set(s, v * 4); spec[v] = sp;
         }
@@ -905,7 +905,7 @@
         const b = by.get(m) || { pos: [], nor: [], uv: [], idx: [], wc: [], wi: [], ts: [] }, p = Gw.attributes.position, n = Gw.attributes.normal, t = Gw.attributes.uv, base = b.pos.length / 3;
         by.set(m, b);
         const qq = hub ? q0 : q;
-        // read through the attributes: the normals are packed (normalised bytes)
+        // read through the attributes: the normals are packed (normalised 16-bit integers)
         for (let i = 0; i < p.count; i++) {
           v.fromBufferAttribute(p, i).applyQuaternion(qq); nv.fromBufferAttribute(n, i).applyQuaternion(qq);
           b.pos.push(v.x + c[0], v.y + c[1] - WL_Y, v.z + c[2]);
@@ -1371,7 +1371,7 @@
       const g = new THREE.BufferGeometry(), n = b.wb.length;
       g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
       if (full) {
-        // (normals as the parts have them: normalised bytes, or floats where the tyre has its own)
+        // (normals as the parts have them: normalised 16-bit integers, or floats where the tyre has its own)
         g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
         g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
         g.setAttribute('aWi', new THREE.BufferAttribute(new Uint8Array(b.wi), 1));
