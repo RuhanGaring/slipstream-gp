@@ -339,14 +339,14 @@
     for (const side of [-1, 1]) {
       if (Math.random() < dt * 52 * k) {
         const x = c.x - ch * 2.3 - sh * side * 0.78, y = c.y - sh * 2.3 + ch * side * 0.78;
-        puff(x, y, c.vx * 0.55 + (Math.random() - 0.5) * 2.5, c.vy * 0.55 + (Math.random() - 0.5) * 2.5, 0.55, 2.8 + Math.random() * 1.6, 0.6 + Math.random() * 0.4, '214,220,226', 0.6 * k + 0.1).up = 1.6;
+        puff(x, y, c.vx * 0.55 + (Math.random() - 0.5) * 2.5, c.vy * 0.55 + (Math.random() - 0.5) * 2.5, 0.55, 2.8 + Math.random() * 1.6, 0.6 + Math.random() * 0.4, '220,220,220', 0.6 * k + 0.1).up = 1.6;
       }
     }
     // (judge round 2: the cars ahead threw no plume to speak of, where in F1 25's rain they vanish into
     // it: the rear tyres' fan and the mist behind larger, denser and longer lived)
     if (Math.random() < dt * 16 * k) {
       const x = c.x - ch * 5, y = c.y - sh * 5;
-      puff(x, y, c.vx * 0.35, c.vy * 0.35, 2.4, 8 + Math.random() * 4, 2 + Math.random() * 1, '200,206,212', 0.22 * k + 0.03).up = 3.2;
+      puff(x, y, c.vx * 0.35, c.vy * 0.35, 2.4, 8 + Math.random() * 4, 2 + Math.random() * 1, '206,206,206', 0.22 * k + 0.03).up = 3.2;
     }
   }
   function carEffects(c, dt) {
@@ -811,7 +811,10 @@
     if (Game.world && Game.world.tr === tr && !again) return Promise.resolve();
     if (!R3ok || !R3.setTrackAsync) { buildWorld(tr); return Promise.resolve(); }
     return Promise.resolve(Render.buildG && R3.stepG ? R3.stepG(Render.buildG(tr, ctx)) : Render.build(tr, ctx))
-      .then(W2 => R3.setTrackAsync(tr, W2).then(() => { if (again || !(Game.world && Game.world.tr === tr)) Game.world = W2; }));
+      .then(W2 => R3.setTrackAsync(tr, W2).then(() => {
+        if (again || !(Game.world && Game.world.tr === tr)) Game.world = W2;
+        return F1.AudioSpace && R3.stepG(F1.AudioSpace.buildG(tr, Game.world)); // (how it echoes along the lap, js/audio.js)
+      }));
   }
 
   // Team and driver select: that team's car (that driver's) in the showroom, js/r3-showroom.js
@@ -1437,7 +1440,12 @@
           // (and no other build of shaders still running, a graphics setting changed just before the start or the automatic
           // quality's step: nothing is drawn until it ends, and the race began behind a black screen for as long as it took)
           .then(async () => { const tb = performance.now(); while (R3ok && R3.building && R3.building() && performance.now() - tb < 150000) await U.wait(30); })
-          .then(() => { if (gone()) return null; lap('settle'); return firstFrames(race); }).catch(e => console.warn('first pictures', e))
+          .then(() => {
+            if (gone()) return null;
+            lap('settle');
+            return R3ok && R3.stepG ? R3.stepG(F1.R3Glove.holdsG()) : null;
+          })
+          .then(() => (gone() ? null : firstFrames(race))).catch(e => console.warn('first pictures', e))
           .then(() => { if (gone()) return; lap('first pictures'); shown(1); loadAt(1); if (o.net) o.net.loaded(race, simLink).then(goRace, () => {}); else U.later(goRace, 300); });
       };
       // a procedural circuit the AI has not learned yet: the race waits for it, with no way past,

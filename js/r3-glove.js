@@ -25,7 +25,9 @@
 
   // ---------- the baked arm ----------
   function bytes(base64) {
-    return Uint8Array.from(atob(base64), c => c.charCodeAt(0)).buffer;
+    const text = atob(base64), out = new Uint8Array(text.length);
+    for (let i = 0; i < out.length; i++) out[i] = text.charCodeAt(i);
+    return out.buffer;
   }
 
   let _arm;
@@ -133,6 +135,16 @@
     const key = side + carId, hold = bakedArm().holds[carId];
     return _holds[key] || (_holds[key] = hold.a.map((_, k) => unpackHold(hold, k, side)));
   }
+  // The holds of every arm made so far, one glove a step. Run behind the loading screen: left to the first
+  // turn of the wheels, all the cars' gloves were unpacked in the one picture in which the lights went out.
+  const _made = new Map();
+  function* holdsG() {
+    for (const { side, carId } of _made.values()) {
+      if (_holds[side + carId]) continue;
+      unpackedHolds(side, carId);
+      yield 'gloves';
+    }
+  }
   function ownShape(arm) {
     const { full, light } = geometries(arm.side, arm.carId), wasLight = arm.mesh.geometry === light;
     const position = full.attributes.position.clone().setUsage(THREE.DynamicDrawUsage);
@@ -189,6 +201,7 @@
   function makeArm(side, team, modelId, fabric, number) {
     const { holds, prints } = bakedArm(), carId = holds[modelId] ? modelId : FALLBACK_CAR, hold = holds[carId];
     const { full, light } = geometries(side, carId), skeleton = makeSkeleton();
+    _made.set(side + carId, { side, carId });
     const mesh = new THREE.SkinnedMesh(full, F1.R3GloveCloth.material(team, side, fabric, number, prints));
     mesh.bindMode = THREE.DetachedBindMode;
     mesh.bind(skeleton, new THREE.Matrix4());
@@ -309,5 +322,5 @@
     arm.mesh.skeleton.moved = true;
   }
 
-  F1.R3Glove = { makeArm, poseArm };
+  F1.R3Glove = { makeArm, poseArm, holdsG };
 })(typeof window !== 'undefined' ? window : globalThis);

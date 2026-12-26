@@ -60,12 +60,27 @@
   // the order of the colours in the shader, where each is called GC_ and its name
   const PARTS = ['main', 'panel', 'tips', 'cuff', 'hem', 'palm', 'grip', 'bars', 'stripe', 'pipe', 'print', 'num'];
   const WHITEST = 0.62; // dyed cloth never sends back all of the light, white knit about six tenths
-  const SUIT_SHADE = 0.8; // the sleeve against the team's paint
+  // A dye is never as pure as a paint: the fibres' own surfaces send some light back undyed, about three hundredths of
+  // it, and the shade between the threads takes a quarter of the rest.
+  const DYE = 0.75, UNDYED = 0.03;
+  const SUIT_SHEEN = 0.55;
+  const CLOTH_TILE = '0.1'; // metres the scanned cloth covers: the glove's knit has a stitch every 0.8 mm
   const HOLLOW_DEPTH = 0.3; // how dark the hollows between the seams and folds are, of what the picture holds
 
   function dyed(colour, team) {
     const c = new THREE.Color(team[colour] || colour), brightest = Math.max(c.r, c.g, c.b);
-    return brightest > WHITEST ? c.multiplyScalar(WHITEST / brightest) : c;
+    if (brightest > WHITEST) c.multiplyScalar(WHITEST / brightest);
+    return c.multiplyScalar(DYE).addScalar(UNDYED);
+  }
+  // Loose fibres standing off the cloth scatter light at a grazing look: a pale rim, half in the cloth's own colour.
+  const FIBRES = 0.12, BRIGHTEST_RIM = 0.4;
+  function rimColour(dye) {
+    return new THREE.Color(...dye.toArray().map(v => (FIBRES + Math.min(v, BRIGHTEST_RIM)) / 2));
+  }
+  // the race suit's cloth away from the arms: its colour, and its sheen's
+  function suitColours(team) {
+    const dye = dyed(BASE, team);
+    return { dye, sheen: rimColour(dye).multiplyScalar(SUIT_SHEEN) };
   }
   function kitColours(team) {
     const kit = KITS[team.id] || KITS.vanta;
@@ -149,6 +164,7 @@
     /directionalLightShadows\[ i \]\.shadowNormalBias/g, '( 2.6 * directionalLightShadows[ i ].shadowNormalBias )');
 
   const FRAGMENT_HEAD = `
+    #define R3_SOFT_SUN
     ${PARTS.map((part, i) => `#define GC_${part.toUpperCase()} uGloveCol[${i}]`).join('\n')}
     varying vec4 vGlove;
     varying vec3 vGlovePic;
@@ -192,7 +208,7 @@
     vec2 gvAt = gvGlove > 0.5 ? vGlovePic.xy * 0.353 : gvSleeve; // place on the cloth, metres
     vec4 gvRelief = texture2D(uGloveRelief, vGlovePic.xy);
     vec4 gvMask = texture2D(uGloveMask, vGlovePic.xy);
-    vec4 gvWeave = texture2D(uFabric, gvAt / 0.05);
+    vec4 gvWeave = texture2D(uFabric, gvAt / ${CLOTH_TILE});
     float gvPalm = (gvMask.a - 0.4) / 0.6; // (alpha runs from 0.4: a clear pixel's colour does not survive decoding)
     float gvSuede = smoothstep(0.12, 0.38, gvPalm), gvSilicone = smoothstep(0.62, 0.88, gvPalm);
 
@@ -217,19 +233,23 @@
 
     // the weave fades out as it gets finer than the screen can show, or it would shimmer
     float gvPixel = max(length(dFdx(gvAt)), length(dFdy(gvAt)));
-    float gvNear = 1.0 - smoothstep(0.00016, 0.00042, gvPixel);
-    float gvThread = mix(gvWeave.r, mix(gvWeave.g, gvWeave.b, gvSuede), gvGlove);
-    gvThread = mix(0.5, gvThread, 0.25 + 0.75 * gvNear);
+    float gvNear = 1.0 - smoothstep(0.0003, 0.0009, gvPixel);
+    // (in relief a stitch takes four pixels at least: with fewer its slopes are guesses, and dark dots stand on the lit cloth)
+    float gvStitches = 1.0 - smoothstep(0.00012, 0.00025, gvPixel);
+    // (the thicker and thinner yarns of the suit's weave run through the knit too: seen from further off they are what
+    // tells cloth from rubber)
+    float gvYarn = (gvWeave.r - 0.42) * 1.3;
+    float gvThread = mix(gvWeave.r, mix(gvWeave.g + gvYarn, gvWeave.b, gvSuede), gvGlove);
+    gvThread = mix(0.5, gvThread, 0.35 + 0.65 * gvNear);
 
     gvSuitCol *= mix(0.74, 1.12, gvThread) * (1.0 + 0.16 * gvFolds);
     gvCol *= mix(mix(0.70, 1.14, gvThread), 1.0, max(gvSilicone, gvPrint * 0.6));
     gvCol = mix(gvSuitCol, gvCol, gvGlove);
     gvCol *= mix(1.0, mix(0.45, 1.1, gvRelief.b), gvGlove * 0.8 * ${HOLLOW_DEPTH});
-    gvCol *= mix(0.55, 1.0, smoothstep(0.0, 0.55, vGlovePic.z));
 
     gvOpen = vGlovePic.z * mix(1.0, smoothstep(0.0, 0.62, gvRelief.b), gvGlove * ${HOLLOW_DEPTH});
     gvSpec = mix(0.35, mix(mix(0.3, 0.2, gvSuede), 0.9, gvSilicone), gvGlove);
-    gvSheen = mix(0.55, mix(mix(0.5, 0.8, gvSuede), 0.0, max(gvSilicone, gvPrint)), gvGlove);
+    gvSheen = mix(${SUIT_SHEEN}, mix(mix(0.5, 0.8, gvSuede), 0.0, max(gvSilicone, gvPrint)), gvGlove);
     diffuseColor.rgb = gvCol;
   `;
   const FRAGMENT_ROUGHNESS = `
@@ -248,24 +268,26 @@
       vec2 slope = (gvRelief.xy * 2.0 - 1.0) * gvGlove;
       vec3 bump = (tangent * slope.x + bitangent * slope.y) * unit;
       // the cloth's own weave and folds as relief, from their slope on the screen (Mikkelsen)
-      float weave = mix(0.00055, mix(0.00034, 0.00042, gvSuede) * (1.0 - gvSilicone), gvGlove);
-      float height = gvThread * gvNear * weave + gvFolds * 0.0016;
+      float weave = mix(0.0008, 0.0006 * (1.0 - gvSilicone), gvGlove);
+      float height = gvThread * gvStitches * weave + gvFolds * 0.0016;
       float det = dot(alongX, r1);
       vec3 rise = (dFdx(height) * r1 + dFdy(height) * r2) / max(abs(det), 1e-12);
       normal = normalize(normal + (bump - rise) * sign(det) * faceDirection);
     }
   `;
-  // Sheen is light scattered by the fibres: it takes the cloth's own colour, and there is none on silicone.
+  // (rimColour as above; there are no loose fibres on silicone)
   const FRAGMENT_LIGHTS = `
     #include <lights_physical_fragment>
-    material.sheenColor *= clamp(diffuseColor.rgb * 2.0, 0.0, 1.0) * gvSheen;
+    material.sheenColor *= mix(vec3(${FIBRES}), min(diffuseColor.rgb, ${BRIGHTEST_RIM}), 0.5) * gvSheen;
     material.specularColor *= gvSpec;
     material.specularF90 *= gvSpec;
   `;
   const FRAGMENT_AO = `
     #include <aomap_fragment>
-    reflectedLight.indirectDiffuse *= gvOpen;
-    reflectedLight.indirectSpecular *= gvOpen * gvOpen;
+    // (only what the hand's own relief hides beyond the traced light of the whole cockpit, js/r3-cockpitlight.js)
+    float gvFine = min(1.0, gvOpen / max(vCk.a, 0.05));
+    reflectedLight.indirectDiffuse *= gvFine;
+    reflectedLight.indirectSpecular *= gvFine * gvFine;
     reflectedLight.directSpecular *= mix(0.4, 1.0, gvOpen);
   `;
 
@@ -289,7 +311,7 @@
     const prints = placePrints(sheet, team.id, side, number);
     const uniforms = {
       uGloveCol: { value: kitColours(team) },
-      uSuitCol: { value: new THREE.Color(team.base).multiplyScalar(SUIT_SHADE) },
+      uSuitCol: { value: dyed(BASE, team) },
       uFabric: { value: fabric },
       uGloveRelief: relief,
       uGloveMask: mask,
@@ -305,8 +327,8 @@
     m.name = 'glove';
     m.userData.patchKey = 'glove';
     m.userData.patchExtra = shader => patchShader(shader, uniforms);
-    return m;
+    return F1.R3CockpitLight.receive(m);
   }
 
-  F1.R3GloveCloth = { material };
+  F1.R3GloveCloth = { material, suitColours };
 })(typeof window !== 'undefined' ? window : globalThis);
