@@ -290,14 +290,26 @@
     });
     return dbp;
   }
-  const keyOf = file => file + '|bc7v' + api.VERSION;
+  // A copy is kept under its file's name and content (the manifest's hash). Under the name alone, players who had raced
+  // before the cars were repainted on 2026-12-19 went on seeing the old paint: its files had kept their names.
+  const pathOf = file => (file.includes('/') ? file : 'js/assets/cars/tex/' + file);
+  async function keyOf(file) {
+    const hash = G.F1.Offline && G.F1.Offline.hash ? await G.F1.Offline.hash(pathOf(file)) : '';
+    return file + '|bc7v' + api.VERSION + (hash && '|' + hash);
+  }
   async function cached(file) {
     const d = await db(); if (!d) return null;
-    return new Promise(res => { try { const r = d.transaction(STORE, 'readonly').objectStore(STORE).get(keyOf(file)); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); } catch (e) { res(null); } });
+    const key = await keyOf(file);
+    return new Promise(res => { try { const r = d.transaction(STORE, 'readonly').objectStore(STORE).get(key); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); } catch (e) { res(null); } });
   }
   async function store(file, val) {
     const d = await db(); if (!d) return;
-    try { d.transaction(STORE, 'readwrite').objectStore(STORE).put(val, keyOf(file)); } catch (e) {}
+    const key = await keyOf(file);
+    try {
+      const s = d.transaction(STORE, 'readwrite').objectStore(STORE);
+      s.delete(IDBKeyRange.bound(file + '|', file + '|\uffff')); // (the copies of its earlier contents)
+      s.put(val, key);
+    } catch (e) { /* not kept: made again at the next start */ }
   }
   // the workers: decode the WebP (WebCodecs ImageDecoder: exact, unpremultiplied; else a canvas),
   // build the mips, encode
