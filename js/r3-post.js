@@ -20,7 +20,7 @@
 //               direction (the classic FXAA of Timothy Lottes); the grain goes on after it
 (function (G) {
   'use strict';
-  const F1 = G.F1;
+  const F1 = G.F1, OC = F1.R3OnboardCam;
 
   let R = null, W = 2, H = 2;
   const Q = { on: true, taa: true, fxaa: true, scale: 1, msaa: 4, ssao: true, aoSamples: 12, aoK: 0.85, bloom: true, bloomK: 0.06, shafts: true, shaftK: 0.45, motion: true, shutter: 180, lens: true, grain: true, tone: 'agx', autoExp: 0.6, aeKey: 0.2, aeMin: 0.6, aeMax: 3.2, aeSpeed: 1.2, aeCenter: 0.6, aeSky: 0.35, aeSun: 1, aeNear: 4, aeSkyKey: 0.8,
@@ -37,7 +37,8 @@
     // flare: ghosts (1 = as the lens's coatings give), the star, its length, the veil, the sun's
     // blown core, lens dirt, and the sun's brightness against the sky round it (sets everything's scale)
     camGhost: 0.5, camStar: 1.4, camStarLen: 0.35, camVeil: 0.01, camCore: 0.35, camDirt: 0.006, camGrad: 0, // (camGrad: the onboard cameras' graduated ND, stops at the top. Off since 2026-12-20: F1 25's T-cam has none, its sky stays pale to the top of the picture, and at 1.7 stops ours read navy)
-    camSunRatio: 20000 };
+    camSunRatio: 20000,
+    onboardCam: 'broadcast', onboardK: 1 }; // the broadcast's camera on the car ('clean': none), js/r3-onboardcam.js
   // Lenses measured for the Lensfun database (lensfun.github.io, data/db): ptlens distortion (a, b, c), poly3
   // lateral chromatic aberration (vr, br, vb, bb), pa vignetting (k1, k2, k3) at its widest measured aperture,
   // and the aspect of the sensor it was measured on (Lensfun's unit radius is half its shorter side)
@@ -569,9 +570,9 @@
   // How much of the sun's disc is open sky, and how bright it is there (clouds dim it): 32 taps of
   // the depth and the scene round the sun's place, into one pixel the composite reads (no readback).
   const sunVisMat = mk([
-    'varying vec2 vUv;', DEPTH, 'uniform sampler2D tScene; uniform vec2 uSun; uniform float uFar; uniform float uAsp;',
+    'varying vec2 vUv;', DEPTH, 'uniform sampler2D tScene; uniform vec2 uSun; uniform float uFar; uniform float uAsp; uniform sampler2D tSun; uniform float uOwnCar;',
     'void main(){',
-    '  float sky = 0.0, L = 0.0;',
+    '  float sky = 0.0, L = 0.0, lit = 0.0;',
     '  for (int i = 0; i < 32; i++) {',
     '    float t = (float(i) + 0.5) / 32.0, a = float(i) * 2.3999632;',
     '    vec2 uv = uSun + vec2(cos(a), sin(a)) * sqrt(t) * 0.01 / vec2(uAsp, 1.0);',
@@ -579,8 +580,18 @@
     '    float s = step(uFar * 0.8, viewW(uv));',
     '    sky += s; L += s * min(dot(texture2D(tScene, uv).rgb, vec3(0.2126, 0.7152, 0.0722)), 64.0);',
     '  }',
-    '  gl_FragColor = vec4(sky / 32.0, L / max(sky, 1.0), 0.0, 1.0);',
-    '}'].join('\n'), Object.assign(depthU(), { tScene: { value: null }, uSun: { value: new THREE.Vector2() }, uFar: { value: 14000 }, uAsp: { value: 1 } }));
+    // (b: an onboard camera's cover is lit when the car round it is, the halo and the cockpit's rim, which stand still in its
+    // picture. With the sun outside the picture that also says how much of the sun there is, against a common sky)
+    '  if (uOwnCar > 0.5) {',
+    '    for (int i = 0; i < 12; i++) {',
+    '      vec2 onCar = vec2(0.3 + 0.4 * float(i) / 11.0, 0.18 + 0.12 * float(i % 3));',
+    '      lit += clamp(texture2D(tSun, onCar).a, 0.0, 1.0);',
+    '    }',
+    '    lit = smoothstep(0.05, 0.3, lit / 12.0);',
+    '    if (max(abs(uSun.x - 0.5), abs(uSun.y - 0.5)) > 0.5) { sky = 32.0 * lit; L = sky; }',
+    '  }',
+    '  gl_FragColor = vec4(sky / 32.0, L / max(sky, 1.0), lit, 1.0);',
+    '}'].join('\n'), Object.assign(depthU(), { tScene: { value: null }, uSun: { value: new THREE.Vector2() }, uFar: { value: 14000 }, uAsp: { value: 1 }, tSun: { value: null }, uOwnCar: { value: 0 } }));
 
   // ---------- sun shafts ----------
   const shaftMaskMat = mk([
@@ -616,7 +627,7 @@
     'bool inFocus(vec3 q) { if (uFocOn < 0.5) return false; vec3 lp = (uFocInv * vec4(q, 1.0)).xyz; return all(greaterThan(lp, uFocMin)) && all(lessThan(lp, uFocMax)); }',
     // spinning wheels: centre (world) and radius, axle (world, unit) and the angle turned while
     // the shutter is open, for the wheels of the nearest cars
-    'uniform vec4 uWh[8]; uniform vec4 uWa[8]; uniform int uWn; uniform mat4 uVP;',
+    'uniform vec4 uWh[8]; uniform vec4 uWa[8]; uniform int uWn; uniform mat4 uVP; uniform vec2 uPace;',
     'float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }',
     'void main(){',
     '  vec3 p = viewPos(vUv);',
@@ -637,7 +648,7 @@
     '      float nn = 0.0;',
     '      for (int k = 0; k < 8; k++) { float a = ((float(k) + j0) / 7.0 - 0.5) * ang; vec4 cp = uVP * vec4(base + rd * cos(a) + cr * sin(a), 1.0); vec2 u2 = cp.xy / cp.w * 0.5 + 0.5;',
     '        if (u2.x > 0.0 && u2.x < 1.0 && u2.y > 0.0 && u2.y < 1.0 && abs(viewW(u2) - cp.w) < 0.05 + 0.01 * cp.w) { c += texture2D(tScene, u2).rgb; nn += 1.0; } }',
-    '      gl_FragColor = vec4(nn > 0.0 ? c / nn : texture2D(tScene, vUv).rgb, 1.0); return;',
+    '      gl_FragColor = vec4(nn > 0.0 ? c / nn : texture2D(tScene, vUv).rgb, 0.0); return;',
     '    }',
     '  }',
     '  vec4 pc = uPrevVP * wp;',
@@ -651,8 +662,11 @@
     // the car you follow moves with the camera: everything inside its box stays sharp (it was every pixel
     // nearer than 9.5 m in the chase cameras and 3.5 m on board, which took the near road with it)
     '  if (inFocus(p)) vel = vec2(0.0);',
+    // (alpha: how far the picture moves here in a fiftieth of a second, in picture heights, for the onboard camera's
+    // link, js/r3-onboardcam.js)
+    '  float pace = length(vel * uPace);',
     '  float l = length(vel); if (l > uMaxLen) { vel *= uMaxLen / l; l = uMaxLen; }',
-    '  if (l * max(uRes.x, uRes.y) < 0.5) { gl_FragColor = vec4(texture2D(tScene, vUv).rgb, 1.0); return; }',
+    '  if (l * max(uRes.x, uRes.y) < 0.5) { gl_FragColor = vec4(texture2D(tScene, vUv).rgb, pace); return; }',
     // the taps along the streak, about one per 3 pixels of it (8 to 24); a tap that lands on the car you
     // follow (anything in its box, by the picture's own depth) or on another car nearer than this pixel is
     // left out, so no car is smeared into the road round it. (The velocity hull alone is the car's coarsest
@@ -661,8 +675,8 @@
     '  vec3 c = vec3(0.0); float j = ign(gl_FragCoord.xy) - 0.5;',
     '  for (int i = 0; i < 24; i++) { if (float(i) >= n) break; float t = (float(i) + 0.5 + j) / n - 0.5; vec2 u2 = vUv - vel * t;',
     '    vec3 q = viewPos(u2); float k = inFocus(q) || mv.a < 0.8 && texture2D(tVel, u2).a > 0.8 && -q.z < w0 - 0.3 - 0.05 * w0 ? 0.0 : 1.0; c += texture2D(tScene, u2).rgb * k; wt += k; }',
-    '  gl_FragColor = vec4(wt > 0.0 ? c / wt : texture2D(tScene, vUv).rgb, 1.0);',
-    '}'].join('\n'), Object.assign(depthU(), { tScene: { value: null }, tVel: { value: null }, uInvView: { value: new THREE.Matrix4() }, uPrevVP: { value: new THREE.Matrix4() }, uScale: { value: 0.5 }, uCamK: { value: 1 }, uMaxLen: { value: 0.06 }, uRes: { value: new THREE.Vector2(1, 1) },
+    '  gl_FragColor = vec4(wt > 0.0 ? c / wt : texture2D(tScene, vUv).rgb, pace);',
+    '}'].join('\n'), Object.assign(depthU(), { tScene: { value: null }, tVel: { value: null }, uInvView: { value: new THREE.Matrix4() }, uPrevVP: { value: new THREE.Matrix4() }, uScale: { value: 0.5 }, uCamK: { value: 1 }, uMaxLen: { value: 0.06 }, uRes: { value: new THREE.Vector2(1, 1) }, uPace: { value: new THREE.Vector2() },
     uFocInv: { value: new THREE.Matrix4() }, uFocMin: { value: new THREE.Vector3() }, uFocMax: { value: new THREE.Vector3() }, uFocOn: { value: 0 },
     uWh: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4()) }, uWa: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4()) }, uWn: { value: 0 }, uVP: { value: new THREE.Matrix4() } }));
 
@@ -729,7 +743,7 @@
   // down toward the circuit's own exposure, by how much of the sun shows.)
   let skyHoldK = 1, warmK = 1, aeNightK = 1, aeNightMax = 1, aeNightW = 0, aeNightMin = 1; // (night: the floodlit circuit's brightness the exposure aims for, as a share of the day's; js/render3d.js)
   const aeMat = mk([
-    'varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tPrev; uniform float uKey; uniform float uMin; uniform float uMax; uniform float uRate; uniform float uBase; uniform float uCenter; uniform float uSkyW; uniform sampler2D tSunV; uniform float uSunAE; uniform float uNear; uniform float uSkyKey; uniform sampler2D tMark; uniform float uWetDry;', DEPTH,
+    'varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tPrev; uniform float uKey; uniform float uMin; uniform float uMax; uniform float uRate; uniform float uBase; uniform float uCenter; uniform float uSkyW; uniform sampler2D tSunV; uniform float uSunAE; uniform float uNear; uniform float uSkyKey; uniform sampler2D tMark; uniform float uWetDry; uniform vec2 uServo;', DEPTH,
     'void main() {',
     '  float sum = 0.0, wsum = 0.0, sumF = 0.0, wsumF = 0.0, sumS = 0.0, sqS = 0.0, nS = 0.0;',
     // (the floor under the darkest samples, and the cap on the brightest, are levels in the picture, so they go down as
@@ -767,9 +781,15 @@
     // at uSkyKey)
     '  if (uSkyKey > 0.0 && nS >= 3.0) { float mS = sumS / nS, sdS = sqrt(max(sqS / nS - mS * mS, 0.0));',
     '    k = max(uMin, min(k, uSkyKey / max(exp2(mS + sdS) * uBase, 1e-4))); }',
-    '  float prev = max(texture2D(tPrev, vec2(0.5)).r, 0.05);',
-    '  gl_FragColor = vec4(exp2(mix(log2(prev), log2(k), uRate)), avg, k, 1.0);',
-    '}'].join('\n'), { tScene: { value: null }, tPrev: { value: null }, uKey: { value: 0.2 }, uMin: { value: 0.6 }, uMax: { value: 2.2 }, uRate: { value: 0 }, uBase: { value: 1 }, uCenter: { value: 0.6 }, uSkyW: { value: 1 }, tSunV: { value: null }, uSunAE: { value: 0 }, uNear: { value: 0 }, uSkyKey: { value: 0 }, tMark: { value: null }, uWetDry: { value: 1 }, tDepth: { value: null }, uLogFar: { value: 1 }, uProj: { value: new THREE.Vector2(1, 1) } });
+    '  vec4 was = texture2D(tPrev, vec2(0.5)); float prev = log2(max(was.r, 0.05)), next = mix(prev, log2(k), uRate), speed = 0.0;',
+    // (uServo: an onboard camera's iris, js/r3-onboardcam.js: seconds, and how stiff. It has weight: it starts late and
+    // runs a little past its mark. Its speed, in stops a second, is kept in the alpha, 1 for none)
+    '  if (uServo.x > 0.0 && uRate < 1.0) {',
+    '    speed = was.a - 1.0; speed += uServo.x * uServo.y * (uServo.y * (log2(k) - prev) - 1.7 * speed);',
+    '    next = prev + speed * uServo.x;',
+    '  }',
+    '  gl_FragColor = vec4(exp2(next), avg, k, 1.0 + speed);',
+    '}'].join('\n'), { tScene: { value: null }, tPrev: { value: null }, uKey: { value: 0.2 }, uMin: { value: 0.6 }, uMax: { value: 2.2 }, uRate: { value: 0 }, uBase: { value: 1 }, uCenter: { value: 0.6 }, uSkyW: { value: 1 }, tSunV: { value: null }, uSunAE: { value: 0 }, uNear: { value: 0 }, uSkyKey: { value: 0 }, tMark: { value: null }, uWetDry: { value: 1 }, uServo: { value: new THREE.Vector2() }, tDepth: { value: null }, uLogFar: { value: 1 }, uProj: { value: new THREE.Vector2(1, 1) } });
   // the tone curves (AgX and ACES) and the sRGB encoding, shared with the team select showroom (js/r3-showroom.js)
   const TONE = [
     'const mat3 SRGB_2020 = mat3(vec3(0.6274, 0.0691, 0.0164), vec3(0.3293, 0.9195, 0.0880), vec3(0.0433, 0.0113, 0.8956));',
@@ -1064,10 +1084,11 @@
     '}',
     TONE,
     'float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }',
+    OC.GLSL,
     'void main(){',
     '  vec2 d = vUv - 0.5;',
     '  vec3 c;',
-    '  vec2 uvL, uvR, uvB; lensUV3(vUv, uvL, uvR, uvB);', // (where this pixel's light comes from through the lens: every read of the scene goes there)
+    '  vec2 uvL, uvR, uvB; lensUV3(obShaken(vUv), uvL, uvR, uvB);', // (where this pixel's light comes from through the lens: every read of the scene goes there)
     '  vec2 suv = uvL; float drop = 0.0;',
     '  if (uRain > 0.01) { vec3 ld = lensDrops(vUv, uTime); suv = clamp(uvL - ld.xy, vec2(0.001), vec2(0.999)); uvR -= ld.xy; uvB -= ld.xy; drop = ld.z; }',
     // (through a profiled lens: its own colour fringing; the sharp read for green, which carries most
@@ -1116,6 +1137,12 @@
     '  float aeM = mix(1.0, texture2D(tAE, vec2(0.5)).r, uAE);',
     '  c *= uExposure * aeM * uWxWB;', // (uWxWB: the camera's white balance for the weather, setWxWB: under cloud it takes out the clear probe's blue)
     '  if (uSunOn > 0.0) { vec4 sg = sunGlare(uvL); c += (sg.rgb + uSunC * sg.a * uFlK.z * lensDirt((vUv - 0.5) * 2.0 * vec2(uRes.x / uRes.y, 1.0))) * uExposure * aeM; }',
+    '  if (uObMist > 0.0) c = obCoverMist(c, vUv, texture2D(tAE, vec2(0.5)).g * aeM);',
+    '  if (uObHaze.x > 0.0) {',
+    '    vec4 sunV = texture2D(tSunV, vec2(0.5)); vec2 frameShape = 2.0 * vec2(uRes.x / uRes.y, 1.0);',
+    '    vec3 onCover = obCoverHaze(vUv) * sunV.b + obGhosts((vUv - 0.5) * frameShape, (uSunUV - 0.5) * frameShape) * sunV.r;',
+    '    c += onCover * uExposure * aeM;',
+    '  }',
     '  if (uLfS.w > 0.5) c *= lensVig(vUv);',
     // F1's onboard cameras carry a graduated ND filter that darkens the sky and keeps the car's
     // own exposure (motorsinside.com on FOM's onboards): a soft fade over the top of the picture
@@ -1160,11 +1187,11 @@
     // grain doubles as dither, which also hides 8-bit banding in skies and fog
     '  float g = hash(vUv * uRes + fract(uTime) * 61.0) - 0.5;',
     // (with the sensor noise on, the grain is only the dither: the noise is the camera's own now)
-    '  c += g * (uNz.x > 0.0 ? 1.0 / 255.0 : (uLens > 0.5 ? 0.016 : 0.006)) * uGrain;',
-    '  if (uDbg == 1) c = vec3(texture2D(tAO, vUv).r); else if (uDbg == 2) c = vec3(texture2D(tSun, vUv).a); else if (uDbg == 3) c = vec3(carSky(vUv, uSrcTexel, viewW(vUv))); else if (uDbg == 4) c = vec3(drop, abs(suv - vUv) * 20.0);', // debug views (window.__postDbg; 5: the haze darkened with the shade, as it was)
-    '  gl_FragColor = vec4(c, 1.0);',
+    '  c += g * (uNz.x > 0.0 || uObLink > 0.5 ? 1.0 / 255.0 : (uLens > 0.5 ? 0.016 : 0.006)) * uGrain;',
+    '  if (uDbg == 1) c = vec3(texture2D(tAO, vUv).r); else if (uDbg == 2) c = vec3(texture2D(tSun, vUv).a); else if (uDbg == 3) c = vec3(carSky(vUv, uSrcTexel, viewW(vUv))); else if (uDbg == 4) c = vec3(drop, abs(suv - vUv) * 20.0); else if (uDbg == 6) c = vec3(texture2D(tScene, suv).a * 10.0);', // debug views (window.__postDbg; 5: the haze darkened with the shade, as it was)
+    '  gl_FragColor = vec4(c, uObLink > 0.5 ? min(texture2D(tScene, suv).a * uObPace, 1.0) : 1.0);',
     '}'].join('\n'), {
-    tFx: { value: null }, uFxOn: { value: 0 },
+    ...OC.uniforms, tFx: { value: null }, uFxOn: { value: 0 },
     tScene: { value: null }, tAO: { value: null }, tBloom: { value: null }, tShaft: { value: null }, tSun: { value: null }, uDbg: { value: 0 }, uAOSize: { value: new THREE.Vector2(1, 1) }, uSunK: { value: 1 }, uSharp: { value: 0 }, uSrcTexel: { value: new THREE.Vector2(1, 1) }, uRain: { value: 0 }, uRainV: { value: 0 },
     tDepth: { value: null }, uLogFar: { value: 1 }, uProj: { value: new THREE.Vector2(1, 1) }, uInvView: { value: new THREE.Matrix4() },
     ...(F1.R3Shadow ? { uOccCar: F1.R3Shadow.U.uOccCar, uOccN: F1.R3Shadow.U.uOccN, uOccSt: F1.R3Shadow.U.uOccSt, uOccBC: F1.R3Shadow.U.uOccBC, uOccBR: F1.R3Shadow.U.uOccBR } : {}),
@@ -1179,6 +1206,9 @@
     uNz: { value: new THREE.Vector4() }, uR2C: { value: new THREE.Matrix3().set(...CAM_R2C) }, uC2R: { value: CAM_C2R }, uWB: { value: new THREE.Vector3(...CAM_WB) }, uFrameN: { value: 0 },
     uLens: { value: 1 }, uGrain: { value: 1 }, uTime: { value: 0 }, uTone: { value: 0 }, uAgxK: { value: 0 }, uRes: { value: new THREE.Vector2() }, uGrade: { value: new THREE.Vector3(0, 1, 0) }, uLook: { value: new THREE.Vector4(0, 0, 1, 0) }, uLumSat: { value: new THREE.Vector4(0.45, 0.42, 0.15, 0.8) },
   });
+
+  // the onboard camera's detail enhancer and its link, on the finished picture
+  const linkMat = mk(OC.LINK, OC.linkUniforms);
 
   // ---------- targets ----------
   const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true;
@@ -1239,6 +1269,30 @@
     RT.ae = [target(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), target(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })]; aeI = 0;
     clearTo(RT.ae[0], 0xff0000); clearTo(RT.ae[1], 0xff0000); // (1: no change, until it has measured)
     RT.w = w; RT.h = h;
+  }
+
+  // the finished picture in 8 bits, for a pass after the last one (not in RT: it has the canvas's size, whatever the scale)
+  let ldr = null;
+  function ldrTarget(w, h) {
+    if (ldr && ldr.width === w && ldr.height === h) return ldr;
+    if (ldr) ldr.dispose();
+    ldr = target(w, h, { type: THREE.UnsignedByteType });
+    return ldr;
+  }
+  // The last pass for a camera of the broadcast on the car (js/r3-onboardcam.js), then its link. The link's own noise
+  // reduction leaves no noise and no jagged edge, so neither the sensor's noise nor FXAA is drawn
+  function onboardPicture(view, w, h, moves, sunOn) {
+    const u = compMat.uniforms;
+    OC.frame(view, w, h, moves, sunOn, Q.onboardK);
+    u.uNz.value.x = 0;
+    u.uRain.value *= OC.K.drops;
+    // (its own ghosts and the film on its cover stand in for those of the lens the other cameras share)
+    u.uGn.value = 0;
+    u.uFlK.value.z = 0;
+    if (Q.halation) u.uHalT.value.fromArray(OC.K.glow).multiplyScalar(Q.camHal);
+    pass(compMat, ldrTarget(w, h));
+    linkMat.uniforms.tSrc.value = ldr.texture;
+    pass(linkMat, null);
   }
 
   let dirty = true;
@@ -1328,6 +1382,8 @@
       // 1e6 there, as before; on and behind a car it blurs everything but the car itself, view.focusBox)
       mu.uCamK.value = (view.motionNear || 0) > 1e5 ? 0 : 1;
       mu.uMaxLen.value = view.blurMax != null ? view.blurMax : 0.06; mu.uRes.value.set(w, h);
+      const perFiftieth = 0.02 / view.dt / Math.max(1e-4, mu.uScale.value);
+      mu.uPace.value.set(perFiftieth * w / h, perFiftieth);
       const fb = view.focusBox;
       if (fb && fb.mw) { mu.uFocOn.value = 1; mu.uFocInv.value.copy(fb.mw).invert().multiply(camera.matrixWorld); mu.uFocMin.value.copy(fb.min); mu.uFocMax.value.copy(fb.max); } else mu.uFocOn.value = 0;
       // the wheels: the angle each turns while the shutter is open (shutter angle of a 60 Hz frame)
@@ -1405,16 +1461,24 @@
       }
     }
     // 5a. the sun's glare: where it is on the screen, and how much of it shows
-    let sunOn = 0;
+    let sunOn = 0, sunIn = true;
+    const film = Q.onboardCam !== 'clean' && !linkMat.userData.broken && OC.films(view.mode);
+    const reach = film ? OC.SUN_REACH : 1.1;
+    if (!film) OC.still();
     if (Q.flare && view.sunDir && !sunVisMat.userData.broken) {
       SUN.copy(view.sunDir).multiplyScalar(5000).add(camera.position).project(camera);
       const facing = _fw.set(0, 0, -1).applyQuaternion(camera.quaternion).dot(view.sunDir);
-      if (SUN.z < 1 && facing > 0.1 && Math.abs(SUN.x) < 1.1 && Math.abs(SUN.y) < 1.1) {
+      if (SUN.z < 1 && facing > 0.1 && Math.abs(SUN.x) < reach && Math.abs(SUN.y) < reach) {
         _su.set(SUN.x * 0.5 + 0.5, SUN.y * 0.5 + 0.5);
         setDepth(sunVisMat);
         sunVisMat.uniforms.tScene.value = src; sunVisMat.uniforms.uSun.value.copy(_su); sunVisMat.uniforms.uFar.value = camera.far; sunVisMat.uniforms.uAsp.value = w / h;
+        sunVisMat.uniforms.tSun.value = sunTex;
+        sunVisMat.uniforms.uOwnCar.value = film ? 1 : 0;
         pass(sunVisMat, RT.sunv);
         if (!sunVisMat.userData.broken) { sunOn = Math.min(1, (facing - 0.1) * 4); compMat.uniforms.uSunUV.value.copy(_su); }
+        const out = Math.max(Math.abs(SUN.x), Math.abs(SUN.y));
+        sunIn = out < 1.1;
+        if (!sunIn) sunOn *= 1 - (out - 1.1) / (reach - 1.1);
       }
     }
     // 5b. auto exposure: measure, then ease the stored multiplier toward the target
@@ -1422,7 +1486,8 @@
     if (Q.autoExp > 0 && RT.ae && !aeMat.userData.broken) {
       const a = aeMat.uniforms, speed = Q.aeSnap ? 1 : view.dt > 0 ? 1 - Math.exp(-Math.min(view.dt, 0.1) * Q.aeSpeed) : 0; // (aeSnap: a still-frame tool, E:/f1/env/studio, settles the meter at once on a paused race)
       a.tScene.value = src; a.tPrev.value = RT.ae[aeI].texture; a.uKey.value = Q.aeKey * aeNightK; a.uMin.value = Q.aeMin * aeNightK * (1 - aeNightW) + aeNightMin * aeNightW; a.uMax.value = Math.max(Q.aeMax * aeNightMax, a.uMin.value);
-      a.uRate.value = speed; a.uBase.value = view.exposure; a.uCenter.value = Q.aeCenter; a.uSkyW.value = Q.aeSky; a.tSunV.value = RT.sunv ? RT.sunv.texture : null; a.uSunAE.value = RT.sunv ? sunOn * Q.aeSun : 0;
+      a.uServo.value.set(film ? Math.min(view.dt, 0.05) : 0, OC.K.iris);
+      a.uRate.value = speed; a.uBase.value = view.exposure; a.uCenter.value = Q.aeCenter; a.uSkyW.value = Q.aeSky; a.tSunV.value = RT.sunv ? RT.sunv.texture : null; a.uSunAE.value = RT.sunv && sunIn ? sunOn * Q.aeSun : 0;
       // (every camera measures the circuit and holds the sky, as the car's own do: following a car, the meter read its dark
       // tail and tyres, opened up, and a noon road came out half again brighter than from the T-cam at the same spot,
       // under a white sky)
@@ -1471,14 +1536,17 @@
       u.uFlK.value.set(Q.camGhost, Q.camCore, Q.camDirt * cam.dirt, Q.camSunRatio * 6.8e-5);
     }
     u.uNz.value.set(Q.camNoiseShot * cam.iso / Math.min(CAM_OPEN, Math.max(1, view.exposure / NOON_EXP)), Q.camNoiseRead, Q.camNoiseWhite, cam.bayer); u.uFrameN.value = frame;
-    // 7. FXAA on the finished picture (the composite then draws into an 8-bit target, without grain)
     const cw = R.domElement.width, ch = R.domElement.height;
+    if (film) {
+      onboardPicture(view, cw, ch, Q.motion && moving, sunOn);
+      return;
+    }
+    // 7. FXAA on the finished picture (the composite then draws into an 8-bit target, without grain)
     if (Q.fxaa && !fxaaMat.userData.broken) {
-      if (!RT.ldr || RT.ldr.width !== cw || RT.ldr.height !== ch) { if (RT.ldr) RT.ldr.dispose(); RT.ldr = target(cw, ch, { type: THREE.UnsignedByteType }); }
       const grain = u.uGrain.value; u.uGrain.value = 0;
-      pass(compMat, RT.ldr);
+      pass(compMat, ldrTarget(cw, ch));
       const f = fxaaMat.uniforms;
-      f.tSrc.value = RT.ldr.texture; f.uTexel.value.set(1 / cw, 1 / ch); f.uGrain.value = grain; f.uLens.value = u.uLens.value; f.uTime.value = u.uTime.value; f.uRes.value.set(cw, ch);
+      f.tSrc.value = ldr.texture; f.uTexel.value.set(1 / cw, 1 / ch); f.uGrain.value = grain; f.uLens.value = u.uLens.value; f.uTime.value = u.uTime.value; f.uRes.value.set(cw, ch);
       pass(fxaaMat, null);
       if (fxaaMat.userData.broken) { u.uGrain.value = grain; pass(compMat, null); } // (a GPU that cannot compile it: the picture as before)
     } else pass(compMat, null);
