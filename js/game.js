@@ -808,7 +808,10 @@
     if (Game.world && Game.world.tr === tr && !again) return Promise.resolve();
     if (!R3ok || !R3.setTrackAsync) { buildWorld(tr); return Promise.resolve(); }
     return Promise.resolve(Render.buildG && R3.stepG ? R3.stepG(Render.buildG(tr, ctx)) : Render.build(tr, ctx))
-      .then(W2 => R3.setTrackAsync(tr, W2).then(() => { if (again || !(Game.world && Game.world.tr === tr)) Game.world = W2; }));
+      .then(W2 => R3.setTrackAsync(tr, W2).then(() => {
+        if (again || !(Game.world && Game.world.tr === tr)) Game.world = W2;
+        return F1.AudioSpace && R3.stepG(F1.AudioSpace.buildG(tr, Game.world)); // (how it echoes along the lap, js/audio.js)
+      }));
   }
 
   // Team and driver select: that team's car (that driver's) in the showroom, js/r3-showroom.js
@@ -1434,7 +1437,12 @@
           // (and no other build of shaders still running, a graphics setting changed just before the start or the automatic
           // quality's step: nothing is drawn until it ends, and the race began behind a black screen for as long as it took)
           .then(async () => { const tb = performance.now(); while (R3ok && R3.building && R3.building() && performance.now() - tb < 150000) await U.wait(30); })
-          .then(() => { if (gone()) return null; lap('settle'); return firstFrames(race); }).catch(e => console.warn('first pictures', e))
+          .then(() => {
+            if (gone()) return null;
+            lap('settle');
+            return R3ok && R3.stepG ? R3.stepG(F1.R3Glove.holdsG()) : null;
+          })
+          .then(() => (gone() ? null : firstFrames(race))).catch(e => console.warn('first pictures', e))
           .then(() => { if (gone()) return; lap('first pictures'); shown(1); loadAt(1); if (o.net) o.net.loaded(race, simLink).then(goRace, () => {}); else U.later(goRace, 300); });
       };
       // a procedural circuit the AI has not learned yet: the race waits for it, with no way past,

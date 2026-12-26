@@ -3438,7 +3438,10 @@ void main() {
     yield 'imported scenery';
     for (const m of list) root.add(m);
     yield 'crew';
-    if (F1.R3Crew) F1.R3Crew.build(tr, W2, root, { std, col });
+    if (F1.R3Crew) {
+      F1.R3Crew.build(tr, W2, root, { std, col });
+      yield* F1.R3Crew.restG();
+    }
     const gantry = buildGantry(root, tr), tvCams = buildTvCams(tr);
     tr.__spans = [(tr.L - 205 + tr.L) % tr.L, 4];
     root.updateMatrixWorld(true);
@@ -5366,7 +5369,10 @@ void main() {
 
     // the teams' pit crews, at their boxes (js/r3-pitcrew.js)
     yield 'crew';
-    if (F1.R3Crew) F1.R3Crew.build(tr, W2, root, { std, col });
+    if (F1.R3Crew) {
+      F1.R3Crew.build(tr, W2, root, { std, col });
+      yield* F1.R3Crew.restG();
+    }
 
     // Every part of the venue is tagged with a category (userData.cat) so the scenery setting
     // can thin or hide it as a whole: road and ground stay; stands, buildings, trees, boards...
