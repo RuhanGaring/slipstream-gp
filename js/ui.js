@@ -1722,6 +1722,12 @@
     add(optRow('Speed units', '', ['kmh', 'mph'], () => st.units, v => { st.units = v; touched(); }, v => (v === 'kmh' ? 'KM/H' : 'MPH')));
     add(optRow('Timing tower gaps', '', ['interval', 'leader'], () => st.gapMode, v => { st.gapMode = v; touched(); }, v => (v === 'interval' ? 'TO CAR AHEAD' : 'TO LEADER')));
     add(optRow('Name tags', 'Driver codes above nearby cars', [true, false], () => st.tags, v => { st.tags = v; touched(); }, v => (v ? 'ON' : 'OFF')));
+    const setChat = v => {
+      st.chat = v;
+      touched();
+    };
+    add(optRow('Chat', 'Multiplayer: messages in players\u2019 own words. Off: you neither see nor write them. Quick messages stay',
+      [true, false], () => st.chat !== false, setChat, v => (v ? 'ON' : 'OFF')));
     const onOff0 = v => (v ? 'ON' : 'OFF');
     here = 'aids';
     // Driving assists of the race in progress (simulation handling), changed at once: they act on the
@@ -2623,7 +2629,7 @@
   const netFiles = () => netP || (netP = (async () => {
     const at = document.head.querySelector('link[href*="css/import.css"]'), put = (tag, o, where) => new Promise((ok, no) => { const e = Object.assign(document.createElement(tag), o); e.onload = ok; e.onerror = () => { e.remove(); no(new Error('no ' + (o.src || o.href))); }; if (where) where.after(e); else document.head.appendChild(e); });
     for (const n of ['nethud', 'netplay', 'net']) if (!document.head.querySelector(`link[href*="css/${n}.css"]`)) await put('link', { rel: 'stylesheet', href: `css/${n}.css${VER}` }, at);
-    for (const [n, there] of [['netsim', () => F1.NetSim], ['netrules', () => F1.NetRules], ['netfair', () => F1.NetFair], ['netset', () => F1.NetSet], ['netprint', () => F1.NetPrint], ['netsame', () => F1.NetSame], ['net', () => F1.Net], ['netplay', () => F1.NetPlay], ['netopen', () => F1.NetOpen], ['netmod', () => F1.NetMod], ['netplayui', () => F1.NetPlayUI], ['netui', () => F1.NetUI]]) if (!there()) await put('script', { src: `js/${n}.js${VER}` });
+    for (const [n, there] of [['netsim', () => F1.NetSim], ['netrules', () => F1.NetRules], ['netfair', () => F1.NetFair], ['netset', () => F1.NetSet], ['netprint', () => F1.NetPrint], ['netsame', () => F1.NetSame], ['net', () => F1.Net], ['netplay', () => F1.NetPlay], ['netopen', () => F1.NetOpen], ['netmod', () => F1.NetMod], ['networds', () => F1.NetWords], ['netchat', () => F1.NetChat], ['netplayui', () => F1.NetPlayUI], ['netui', () => F1.NetUI]]) if (!there()) await put('script', { src: `js/${n}.js${VER}` });
     S.net = F1.NetUI.screen({ h, foot, sure, drawTrackMap, peek, tcol, setFocus, go, key, UI, compact, FLAGS });
   })());
   S.net = () => {
