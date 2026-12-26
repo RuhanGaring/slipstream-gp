@@ -111,8 +111,9 @@
   // The people on the board, whatever the style has built: a sign beside the code (data-man, css/nethud.css), and under
   // the board the nearest person ahead and behind, by name
   const BOARD = '.b-tower, .ht-r, .hd-tower, .h-tower, .h-tw';
+  const board = () => (view === own ? $('tower') : box && box.querySelector(BOARD));
   function people(m) {
-    const race = m.race, t = m.tower, q = view === own ? $('tower') : box && box.querySelector(BOARD); if (!q) return;
+    const race = m.race, t = m.tower, q = board(); if (!q) return;
     for (let k = 0; k < t.n; k++) { const e = q.children[k], v = t.rows[k].man; if (!e) break; if (e._man !== v) { e._man = v; if (v) e.dataset.man = ''; else delete e.dataset.man; } }
     let N = q._near;
     if (!N || N.el.parentNode !== q) {
@@ -139,6 +140,48 @@
     const free = (x, y) => { for (let i = 0; i < B.length; i += 4) if (x < B[i + 2] + 3 && x + w > B[i] - 3 && y < B[i + 3] + 3 && y + h > B[i + 1] - 3) return false; return true; }; if (free(x, y)) return [x, y];
     let best = null, d0 = far; const X = [x], Y = [y]; for (let i = 0; i < B.length; i += 4) { X.push(B[i] - w - 4, B[i + 2] + 4); Y.push(B[i + 1] - h - 4, B[i + 3] + 4); }
     for (const u of X) for (const v of Y) { const d = Math.hypot(u - x, v - y); if (d < d0 && v >= 0 && free(u, v)) { d0 = d; best = [u, v]; } } return best;
+  }
+  // For what the players of a room write (js/netplayui.js). place(): the board of the race, or of the one who watches: its
+  // column (left, width), from the head over it (top) to its last row (bottom), and the right edge of its widest row (side).
+  // A board that is hidden (key H) still has its place. null: there is none
+  const WATCHED = '#viewer.show .vw-tower';
+  const HEAD = '.b-tl, .ht, .hd-tl, .h-tl, .h-l';
+  const PANEL = '.h-l'; // (Studio's board stands in a panel with edges of its own)
+  const placed = e => !!e && e.getClientRects().length > 0;
+  const boxOf = e => e.getBoundingClientRect();
+  function place() {
+    const q = [document.querySelector(WATCHED), board()].find(placed);
+    if (!q) return null;
+    const { left, right, width, bottom } = boxOf(q.closest(PANEL) || q);
+    const rows = [...q.querySelectorAll(':scope > *, .near > *')].filter(placed).map(boxOf);
+    return {
+      left, width, top: boxOf(q.closest(HEAD) || q).top,
+      bottom: Math.max(bottom, ...rows.map(b => b.bottom)), side: Math.max(right, ...rows.map(b => b.right)),
+    };
+  }
+  // room(left, width, from, taken): the free stretches of a column below `from`, [top, bottom] each: free of everything that
+  // is on show there, and of the boxes in `taken`
+  const MARKS = [
+    '.b-map, .hv, .hd-map, .h-map, #minimap',
+    '.b-tr, .hc, .hd-tr, .h-tr, .h-r, .h-fines, #timing',
+    '.b-dash, .hd, .hd-br, .h-br, .h-dash, .h-d',
+    '.b-pit, .hp, .hd-pit, .h-pit, .h-hint',
+    '.b-flag, .hm-f, .hd-flag, .h-flag, .b-lights, .hm-l, .hd-lights, .h-lights, .h-lamps',
+    ':is(.b-msgs, .hm-m, .hd-msgs, .h-msgs, #msgs) > *',
+  ].map(m => `#hud :is(${m})`).join(', ') + ', #hint.on, #touch :is([data-k], [data-hold], .t-knob), .vw-card, .vw-bar, .np-bar';
+  const EDGE = 8; // px that stay free at the window's lower edge
+  const seen = e => placed(e) && (!e.checkVisibility || e.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+  function room(left, width, from, taken = []) {
+    const over = b => b.right > left && b.left < left + width && b.bottom > from;
+    const marks = [...document.querySelectorAll(MARKS)].filter(seen).map(boxOf).concat(taken).filter(over);
+    marks.sort((a, b) => a.top - b.top);
+    const free = [];
+    let y = from;
+    for (const b of [...marks, { top: innerHeight - EDGE, bottom: innerHeight }]) {
+      if (b.top > y) free.push([y, b.top]);
+      y = Math.max(y, b.bottom);
+    }
+    return free;
   }
   // the running order
   function readTower(race, p, settings) {
@@ -541,7 +584,7 @@
   }
 
   const HUD = F1.HUD = {
-    init, setup, update, map, use, aside, model: M,
+    init, setup, update, map, use, aside, place, room, model: M,
     get view() { return view; },
     // who: a player's name in the text or below it, or a list of them. A style that turns the capitals into a sentence puts them back as the players wrote them: o.own(sentence). All of it is text: a style that puts it into markup escapes it
     message: (text, kind = '', sub = '', dur = 2.6, who = '') => { const W = [].concat(who).filter(Boolean); call('message', { text, kind, sub, dur, who: W[0] || '', own: s => W.reduce(putBack, s) }); },

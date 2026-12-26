@@ -10817,10 +10817,15 @@ void main() {
     const stands = W2.decor.filter(it => it.type === 'stand' || it.type === 'garage' || it.type === 'building' || it.type === 'lot' || it.type === 'poly');
     const cams = (tr.__ml && tr.__ml.cams) || [];
     const RJ = { why: '' }, FD = tr.__fansDbg = []; // (why each corner's people were turned away: for the test tools)
+    // (the plain differences first: nearly everything is far off, and the exact distance is dear)
+    const within = (dx, dz, r) => Math.abs(dx) < r && Math.abs(dz) < r && Math.hypot(dx, dz) < r;
     const away = (x, z) => {
-      for (const it of stands) { const r = it.type === 'stand' ? 22 : it.type === 'poly' ? 60 : it.type === 'garage' ? 30 : Math.max(it.w || 20, it.h || 20) * 0.7; if (Math.hypot(it.x - x, it.y - z) < r) { RJ.why = 'dec_' + it.type; return false; } }
-      for (const f of venue || []) if (Math.hypot(f.x - x, f.y - z) < f.r + 3) { RJ.why = 'venue'; return false; }
-      for (const m of tr.__masts || []) if (Math.hypot(m[0] - x, m[1] - z) < 1.5) { RJ.why = 'mast'; return false; }
+      for (const it of stands) {
+        const r = it.type === 'stand' ? 22 : it.type === 'poly' ? 60 : it.type === 'garage' ? 30 : Math.max(it.w || 20, it.h || 20) * 0.7;
+        if (within(it.x - x, it.y - z, r)) { RJ.why = 'dec_' + it.type; return false; }
+      }
+      for (const f of venue || []) if (within(f.x - x, f.y - z, f.r + 3)) { RJ.why = 'venue'; return false; }
+      for (const m of tr.__masts || []) if (within(m[0] - x, m[1] - z, 1.5)) { RJ.why = 'mast'; return false; }
       // (and 3 m clear of a camera tower's 2.3 m square, built first: marshalLayout)
       for (const q of cams) if (Math.abs(q.x - x) < 8 && Math.abs(q.z - z) < 8 && Math.hypot(q.x - x, q.z - z) < q.r + 3.6) { RJ.why = 'cam'; return false; }
       // (never on the service road: the exact distance to its points nearby, not its coarse cells,
@@ -12557,8 +12562,9 @@ void main() {
     if (keepCars && keepCars.has(car)) { if (o.visible) { o.visible = false; const vp = o.userData.velParts; for (let i = 0; i < vp.length; i++) vp[i].visible = false; } return; }
     takeOut(o, car);
   }
-  // A model leaves the scene at once, but what only it used is freed after the next picture (freeGone): the model that takes
-  // its place, a car made anew, asks for the same shaders then, and freed before it they would all be built again.
+  // A model leaves the scene at once, but what only it used is freed after the next picture (freeGone). Its shaders stay
+  // longer (js/r3-programs.js): the model that takes its place, a car made anew, asks for the same ones, some of them only
+  // when a part is first drawn, a few pictures on.
   const goneCars = [];
   function takeOut(o, car) {
     scene.remove(o);
@@ -12566,7 +12572,11 @@ void main() {
     live.delete(car);
     goneCars.push(o);
   }
-  function freeGone() { while (goneCars.length) freeCar(goneCars.pop()); }
+  function freeGone() {
+    if (!goneCars.length) return;
+    F1.R3Programs.keep(renderer);
+    while (goneCars.length) freeCar(goneCars.pop());
+  }
   // On an imported circuit a car is drawn on the very plane its physics stands on (js/car.js meshPlane), carried from
   // the last step's place to the drawn one; in a replay, which has none, on the driving mesh under it
   function meshUnder(tr, c) {
@@ -13359,7 +13369,7 @@ void main() {
     if (!renderer || !state.tr || !renderer.compileAsync) return Promise.resolve();
     updateCars(cars || state.lastCars || [], 0, null); // the car models join the scene here
     freeGone();
-    if (cars && race) keepCars = new Set(cars);
+    if (cars) keepCars = new Set(cars);
     // The race's own hour, before anything is compiled: the night's sky map is made at another size than
     // the day's, and a material's shader is built for one size, so the first frame of a night race built
     // every lit shader of the circuit again, over twenty seconds with nothing moving.
@@ -13631,7 +13641,11 @@ void main() {
     // (what the draws built: the shadow maps' own programs among them)
     const tq = performance.now(), postP = F1.R3Post.Q.on ? F1.R3Post.precompile() : null;
     ylog('post', tq); ylog('sync part', tIn);
-    return Promise.all([drawn.then(allReady).catch(() => {}), postP]).then(() => { rt.dispose(); U.measure('shaders: all', t0, performance.now()); });
+    return Promise.all([drawn.then(allReady).catch(() => {}), postP]).then(() => {
+      rt.dispose();
+      if (!over()) F1.R3Programs.tidy(renderer);
+      U.measure('shaders: all', t0, performance.now());
+    });
   }
 
   // Live reflections (GFX.liveRefl: 1 on High, 2 on Ultra, 0 off). The cars otherwise reflect the
@@ -14469,7 +14483,7 @@ void main() {
       renderer.render(scene, camera);
       sun.color.setRGB(sr, sg, sb, THREE.LinearSRGBColorSpace);
     }
-    if (goneCars.length) freeGone();
+    freeGone();
     if (++probeN >= cpuK.probe) { probeN = 0; probeStep(o.focus); }
     if (G.__grab) G.__grab(renderer.domElement); // (debug: each finished frame, for frame-by-frame capture)
   }

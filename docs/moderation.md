@@ -63,7 +63,7 @@ The address is never kept. A salted hash of it is, for two weeks at most: the sa
 
 ## A report
 
-Five reasons, no free text. One for each player and race, ten a day. The game adds its own record: bumps harder than a touch with who drove into whom and how fast, driving the wrong way, standing on the road, messages by their number, names, places, versions.
+Six reasons to choose from. One for each player and race, ten a day. The game adds its own record: bumps harder than a touch with who drove into whom and how fast, driving the wrong way, standing on the road, quick messages by their number, the last 20 lines players wrote in their own words, names, places, versions.
 
 After every race every player's game asks the server whether a record of it is wanted, reported or not, so being asked says nothing. So the host and the others are heard too, and the case shows for every line who has it and who has not. A record is somebody's word, not proof: a changed game can send what it likes. One that stands alone against the others is shown as that.
 
@@ -71,7 +71,9 @@ For cheating the record holds what no car of the game can do (`js/netfair.js`): 
 
 A case weighs more by independent reporters (one person or one address counts once), by what is said, by whether the others bear it out, by earlier warnings and bans; less by reporters who have mostly been wrong. The weight is the order of the queue and nothing else: it is shown as a priority, beside a plain sentence that says whether others' records confirm the reports. A reporter who was in the contact is marked as such: that is a party, not a witness.
 
-What the game does by itself: more than twelve messages of one player in a minute and this browser stops showing them. Three independent reporters within a day hide a player from open races until somebody has looked, a day at most. Nothing automatic lasts longer, and nothing automatic is a ban.
+**Chat.** Players may write to each other in their own words (docs/multiplayer.md). Every game checks each line against lists of swear words before it sends, hands on or shows it. No list catches everything, so there is the reason "Chat": the case then shows what the reported player wrote, line by line, with whose records have it. A line in the record of the reporter alone may be made up. Whether it is bad somebody has to read; the page never counts it as borne out. Controls has a switch "Chat" that turns it off for all open races: hosts ask every five minutes, so races that run follow a little later. Private rooms are not touched by any of it, and what is said there is never sent to the server.
+
+What the game does by itself: more than twelve quick messages of one player in a minute and this browser stops showing them. Three independent reporters within a day hide a player from open races until somebody has looked, a day at most. Nothing automatic lasts longer, and nothing automatic is a ban.
 
 The reported player is never told who reported them.
 
@@ -79,7 +81,7 @@ The reported player is never told who reported them.
 
 | What | How long |
 | --- | --- |
-| Evidence | 30 days |
+| Evidence, with what was written in the chat | 30 days |
 | Who was in which room | 2 days |
 | Address hashes | 2 weeks at most |
 | An admin's sign-in with GitHub | 1 week |
