@@ -93,13 +93,19 @@
     return texture;
   }
 
-  // The share of the lamps' light a surface takes. n: its normal, p: its place seen from above, both in the world
+  // The higher a wall stands, the flatter the lamps' light falls on it. The map holds one height, so its sideways part is taken
+  // LOW times at the ground and HIGH times at the lamps' fade height: on average right for barriers and for upper floors
+  const LOW = 0.92, HIGH = 1.12;
+
+  // The share of the lamps' light a surface takes. n: its normal, p: its place seen from above, both in the world;
+  // up: its height over the ground, 1 at the lamps' fade height
   const GLSL = [
     'uniform sampler2D uTowerWay;',
-    'float r3TowerShare(vec3 n, vec2 p) {',
+    'float r3TowerShare(vec3 n, vec2 p, float up) {',
     `  vec2 size = vec2(textureSize(uTowerWay, 0)) * (uTowerGrid.z / ${FINER}.0), at = (p - uTowerGrid.xy) / size;`,
     '  vec2 way = texture2D(uTowerWay, at).xy * 2.0 - 1.0;',
     '  vec3 spread = texture2D(uTowerWay, at + vec2(0.0, 0.5)).xyz * 2.0 - 1.0;',
+    `  n.xz *= mix(${LOW}, ${HIGH}, clamp(up, 0.0, 1.0));`,
     '  float toward = n.y + dot(n.xz, way), along = max(dot(spread, vec3(n.x * n.x, n.z * n.z, 2.0 * n.x * n.z)), 0.0);',
     '  return 0.5 * (toward + sqrt(toward * toward + along));',
     '}'].join('\n');
