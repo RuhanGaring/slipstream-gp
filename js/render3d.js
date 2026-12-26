@@ -2502,7 +2502,6 @@ void main() {
     Object.assign(state.base, T0.base, { fog: T0.base.fog.clone() });
     sun.color.copy(T0.sunCol); state.sunDir.copy(T0.sd0); S3.uSunDir.value.copy(state.sunDir);
     state.nightK = 0; todBoards(0); S3.uFloodCar.value = 1; S3.uCarNight.value = 1; F1.R3Post.setShadeK(1); state.todSat = 1; state.todNightEnv = false;
-    if (T0.ckAO != null) { S3.uCkAO.value = T0.ckAO; S3.uCkAlb.value = T0.ckAlb; T0.ckAO = null; }
     S3.uFloodOn.value = 0; S3.uFloodAmb.value.setRGB(0, 0, 0); if (F1.Kit && F1.Kit.standU) F1.Kit.standU.uStandE.value.setRGB(0, 0, 0); S3.uLiftK.value = 1; S3.uLiftF.value = 0; S3.uDispK.value = 1; S3.uFloodEnv.value = 0; S3.uGNight.value.set(1, 0); S3.uTNight.value.set(1, 0); if (MATS.gravel && MATS.gravel.userData.col0) MATS.gravel.color.copy(MATS.gravel.userData.col0); if (fx.assist) fx.assist.material.color.setScalar(1); if (fx.smoke) { fx.smoke.material.uniforms.gain.value = 1; fx.sparks.material.uniforms.gain.value = 1; } delete state.base.floodKey;
     if (!leaving) { if (envRT) envRT.dispose(); envRT = null; buildProbe(state.hdr); scene.environment = envRT.texture; }
     state.floodE = 0; state.floodAmb = 0; state.base.fogAdd = null;
@@ -2644,8 +2643,6 @@ void main() {
     if (state.roadGlare0 != null) S3.uRoadGlare.value = Math.exp(Math.log(rg0) + (Math.log(100) - Math.log(rg0)) * U.clamp(Math.max(nk, fl), 0, 1));
     // (with live reflections the cars mirror the real towers: probeStep)
     state.todNightEnv = nk > 0.5 && !(GFX.liveRefl | 0) && !mirrorsOn();
-    // the cockpit: its well less dark and its tub a little lighter under the floodlights (it was a flat 20)
-    if (S3.uCkAO) { if (T0.ckAO == null) { T0.ckAO = S3.uCkAO.value; T0.ckAlb = S3.uCkAlb.value; } const ck = SV('nightCockpit', 1); S3.uCkAO.value = T0.ckAO * (1 - Math.min(1, 0.75 * ck) * nk); S3.uCkAlb.value = T0.ckAlb * (1 + 1.6 * ck * nk); }
     state.todSat = 1 + SV('nightSat', 0.2) * fl * (1 - U.smooth(e / 8));
     todBoards(fl * (1 - U.smooth(e / 8)) * 0.45 * SV('nightBoards', 1) / CAM.exp); // (over the camera's exposure by uSelfK, as everything self-lit)
     state.todSoft = (I > 0 ? keyI / I : 0) * 1.6 * SV('nightSoft', 1); // (many towers: soft, overlapping shadows)
@@ -12411,6 +12408,7 @@ void main() {
     body.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
     applyAniso(body);
     F1.R3S.patchTree(body);
+    F1.R3CockpitLight.light(body);
     F1.R3S.splitTwoSided(body);
     rigScenery(body); // (the cars' sky reflection under the rig's fill too, not 9% over the scenery's)
     if (F1.R3CarShade && GFX.carSelfShade !== false && body.userData.carId) F1.R3CarShade.bakeSelf(body.userData.carId, body);

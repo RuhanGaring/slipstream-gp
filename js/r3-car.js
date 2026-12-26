@@ -530,31 +530,19 @@
     trim: { metalness: 0, roughness: 0.82 },
     lamp: { metalness: 0, roughness: 0.4 },
   };
-  // The cockpit opening, in the car frame (the cars are placed so their steering wheels line up,
-  // so their cockpits do too): the driver sits in a deep, narrow well that the sky and the sun's
-  // bounce barely reach. Inside it the light from the sky and the surroundings fades with depth
-  // below the rim, and the inboard faces of the painted bodywork read as the bare, matte carbon
-  // of a real tub, as on the earlier car.
+  // The cockpit opening, in the car frame (the cars are placed so their steering wheels line up, so their cockpits do
+  // too). In there the inboard faces of the painted bodywork are the bare, matt carbon of a real tub. How much light
+  // reaches them, and every other surface in and round the opening, is js/r3-cockpitlight.js's.
   const CK_REGION = 'step(-0.12, cP.x) * step(cP.x, 1.15) * step(abs(cP.z), 0.34) * step(0.16, cP.y) * step(cP.y, 0.83)';
-  function cockpitPatch(sh, paint) {
+  function cockpitPaint(sh) {
     sh.vertexShader = 'varying vec3 cP; varying vec3 cN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  cP = position; cN = normal;');
-    sh.fragmentShader = 'varying vec3 cP; varying vec3 cN; uniform float uCkAlb; uniform float uCkAO;\n' + sh.fragmentShader;
-    if (paint) sh.fragmentShader = sh.fragmentShader
+    sh.fragmentShader = 'varying vec3 cP; varying vec3 cN; uniform float uCkAlb;\n' + sh.fragmentShader
       .replace('#include <color_fragment>', [
         '#include <color_fragment>',
         '  float ckIn = ' + CK_REGION + ' * step(normalize(cN).z * sign(cP.z), 0.25);',
         '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(uCkAlb, uCkAlb * 1.07, uCkAlb * 1.21), ckIn);'].join('\n'))
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.6, ckIn);')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n  material.clearcoat *= 1.0 - ckIn;\n#endif');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', [
-      '#include <aomap_fragment>',
-      '  { float ckWell = ' + CK_REGION + ' * smoothstep(0.83, 0.4, cP.y);',
-      '    float ckAO = 1.0 - uCkAO * ckWell; reflectedLight.indirectDiffuse *= ckAO; reflectedLight.indirectSpecular *= ckAO;',
-      // (a clear coat's mirror of the sky is that same light: three keeps it apart, so it is faded too)
-      '#ifdef USE_CLEARCOAT',
-      '    clearcoatSpecularIndirect *= ckAO;',
-      '#endif',
-      '  }'].join('\n'));
   }
   // a model material as a three.js material
   // A used slick, over the model's own tyre texture (its lettering and compound band are kept):
@@ -675,15 +663,14 @@
     }
     m.name = o.n;
     const a = (hue * Math.PI) / 180, turn = hue && p.map;
-    m.userData.patchKey = (kind === 'tyre' || kind === 'rim' || kind === 'disc' ? 'w' + kind : 'ck' + (kind === 'paint' ? 'p' : '')) + (turn ? '_hue' + hue : '');
+    const isBody = kind !== 'tyre' && kind !== 'rim' && kind !== 'disc';
+    m.userData.patchKey = (!isBody ? 'w' + kind : 'ck' + (kind === 'paint' ? 'p' : '')) + (turn ? '_hue' + hue : '');
     // (no sheen: on rubber it lit every tyre's silhouette as a pale rim, against its own shadow most of all)
     // (rubber reflects as any dielectric does, F0 about 0.04: the model's halved specular left the
     // tyres without the satin sheen that rolls over a real slick's shoulder)
     if (kind === 'tyre') { m.envMapIntensity = 1.4; m.specularIntensity = 1; }
     m.userData.patchExtra = sh => {
-      // (not on the wheels: the cockpit's region is in the car's frame, but a wheel's mesh sits in its
-      // own, where the region's hard edges fell across the tyre as a line)
-      if (kind !== 'tyre' && kind !== 'rim' && kind !== 'disc') { cockpitPatch(sh, kind === 'paint'); if (BU) bodyPatch(sh, BU); }
+      if (isBody) { if (kind === 'paint') cockpitPaint(sh); if (BU) bodyPatch(sh, BU); }
       if (kind === 'tyre') tyrePatch(sh, null);
       // a team running this car in its own colours: the base colour's hue turned (luma kept)
       if (turn) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', [
@@ -695,7 +682,7 @@
         '    diffuseColor.rgb = max(toR * yiq, 0.0); }',
       ].join('\n'));
     };
-    return m;
+    return isBody ? F1.R3CockpitLight.receive(m) : m;
   }
 
   // Far detail level: the car's third model merged into one mesh (and a second for the transparent
@@ -706,7 +693,7 @@
   let farMatS = null;
   const FAR_SHADOW = () => farMatS || (farMatS = new THREE.MeshStandardMaterial({ roughness: 0.5, side: THREE.DoubleSide }));
   function farPatch(sh, U, cut) {
-    cockpitPatch(sh, true);
+    cockpitPaint(sh);
     sh.uniforms.uFarAtlas = U;
     sh.vertexShader = 'attribute vec2 aFaUv; attribute vec4 aFaRect; attribute vec4 aFaSurf; attribute float aFaSpec; varying vec2 vFaUv; varying vec4 vFaRect; varying vec4 vFaSurf; varying float vFaSpec;\n'
       + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vFaUv = aFaUv; vFaRect = aFaRect; vFaSurf = aFaSurf; vFaSpec = aFaSpec;');
@@ -729,7 +716,7 @@
     m.userData.carAO = { lift: 0, k: 0.55 };
     m.userData.patchKey = 'farA' + (decal ? 'd' : '');
     m.userData.patchExtra = sh => { farPatch(sh, MD.farU, !decal); bodyPatch(sh, bodyU(MD.key)); };
-    return m;
+    return F1.R3CockpitLight.receive(m);
   }
   // one square chart per surface, each a power of two in size, sized by how much of the car it covers
   // (the charts cover the surfaces of both merged levels, far and mid, which share the atlas)
@@ -1895,7 +1882,10 @@
   function cockpitMats(team, driverIdx) {
     const M = mats();
     // race suit: woven Nomex, matte with a soft sheen at grazing angles
-    const suit = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(team.base).multiplyScalar(0.6), roughness: 0.85, metalness: 0, sheen: 1, sheenRoughness: 0.5, sheenColor: new THREE.Color(team.accent).multiplyScalar(0.5) });
+    const cloth = F1.R3GloveCloth.suitColours(team); // (the sleeves')
+    const suit = new THREE.MeshPhysicalMaterial({
+      color: cloth.dye, roughness: 0.9, specularIntensity: 0.35, sheen: 1, sheenRoughness: 0.7, sheenColor: cloth.sheen,
+    });
     const panel = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(team.accent), roughness: 0.85, metalness: 0, sheen: 1, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xffffff).multiplyScalar(0.4) });
     // gloves: suede palms and knit backs, light grey so they read against the dark tub
     const glove = new THREE.MeshPhysicalMaterial({ color: 0x8f959e, roughness: 0.88, sheen: 0.8, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xc8ccd2), side: THREE.DoubleSide });
@@ -1911,20 +1901,20 @@
     if (!_tubMat) {
       const cf = F1.R3T.carbon(), wm = cf.map.clone(), wn = cf.normal.clone();
       wm.repeat.set(9, 9); wn.repeat.set(9, 9); wm.needsUpdate = wn.needsUpdate = true;
-      // The tub lies deep in the cockpit well. The environment map (and on High and Ultra the live
-      // reflection cube) is the world seen from outside the car, with no car in it, so the tub takes
-      // it at the bodywork's level, not three times over, and with the same fade with depth below the
-      // rim as the well's painted sides (cockpitPatch). At 3x and unshaded, its floor, sides and front
-      // bulkhead mirrored the open sky and the grass (bright green on Medium) and, from the T-cam
-      // tilted down, where the driver's legs are not drawn, showed as a pale gap in the cockpit floor.
-      _tubMat = new THREE.MeshPhysicalMaterial({ map: wm, normalMap: wn, normalScale: new THREE.Vector2(0.3, 0.3), color: 0xb4b7bc, roughness: 0.5, metalness: 0, clearcoat: 0.45, clearcoatRoughness: 0.25, side: THREE.DoubleSide });
-      _tubMat.userData.patchKey = 'tub';
-      _tubMat.userData.patchExtra = sh => cockpitPatch(sh, false);
+      // (the weave's picture is black, about 0.01, as it looks under gloss lacquer; bare satin carbon sends back uCkAlb)
+      const bare = new THREE.Color(0xb4b7bc).multiplyScalar(10);
+      _tubMat = new THREE.MeshPhysicalMaterial({
+        map: wm, normalMap: wn, normalScale: new THREE.Vector2(0.3, 0.3), color: bare, roughness: 0.5, metalness: 0,
+        clearcoat: 0.45, clearcoatRoughness: 0.25, side: THREE.DoubleSide,
+      });
       // energy-absorbing padding covered in black suede (the open cockpit is lit mostly by sky
       // bounce, so these take a little more of the environment than the bodywork)
       _padMat = new THREE.MeshPhysicalMaterial({ color: 0x3b3e44, roughness: 0.9, metalness: 0, sheen: 1, sheenRoughness: 0.5, sheenColor: new THREE.Color(0x7a7e88), envMapIntensity: 3 });
       // harness webbing
       _beltMat = new THREE.MeshPhysicalMaterial({ color: 0x24262b, roughness: 0.8, sheen: 0.6, sheenRoughness: 0.5, sheenColor: new THREE.Color(0x5a5e66), side: THREE.DoubleSide });
+    }
+    for (const m of [suit, grip, body, trim, M.cockpit, _tubMat, _beltMat]) {
+      if (!m.userData.cockpitLight) F1.R3CockpitLight.receive(m);
     }
     return { M, suit, panel, glove, grip, body, trim, pod, tub: _tubMat, pad: _padMat, belt: _beltMat };
   }
@@ -1952,10 +1942,18 @@
     if (k !== 1) M.multiply(new THREE.Matrix4().makeScale(k, k, 1));
     return sd > 0 ? M : new THREE.Matrix4().makeScale(-1, 1, 1).multiply(M);
   }
-  // The driver's tub: a deep carbon well inside the cockpit opening, wide enough for the elbows.
+  // The driver's tub: a deep carbon well inside the cockpit opening, wide enough for the elbows. Its walls are flat but
+  // finely divided: they carry the cockpit's traced light in their vertices (js/r3-cockpitlight.js).
+  const TUB_MESH = 0.05; // metres
   function tubGeo() {
     const parts = [];
-    const plane = (w, h, x, y, z, rx, ry) => { const g = new THREE.PlaneGeometry(w, h); g.rotateX(rx || 0); g.rotateY(ry || 0); g.translate(x, y, z); parts.push(g); };
+    const plane = (w, h, x, y, z, rx, ry) => {
+      const g = new THREE.PlaneGeometry(w, h, Math.ceil(w / TUB_MESH), Math.ceil(h / TUB_MESH));
+      g.rotateX(rx || 0);
+      g.rotateY(ry || 0);
+      g.translate(x, y, z);
+      parts.push(g);
+    };
     plane(0.9, 0.4, 0.57, 0.24, 0, -Math.PI / 2); // floor
     for (const sd of [-1, 1]) plane(0.9, 0.42, 0.57, 0.45, sd * 0.198, 0, sd > 0 ? Math.PI : 0); // side walls
     plane(0.4, 0.62, 0.1, 0.53, 0, 0, Math.PI / 2); // seat back
