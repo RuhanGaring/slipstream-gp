@@ -326,6 +326,7 @@
     'varying vec2 vUv;', DEPTH, WET_PARS,
     'uniform sampler2D tScene; uniform sampler2D tFx; uniform float uFxOn; uniform sampler2D tMask; uniform vec4 uMaskB; uniform mat4 uInvView; uniform mat4 uView; uniform mat4 uProjM; uniform float uK; uniform vec3 uWaterQ; uniform float uPud; uniform float uTime;',
     'uniform sampler2D tEnv; uniform vec3 uEnvP; uniform float uEnvI; uniform vec4 uEven; uniform vec2 uSky;',
+    'uniform float uOcG;', F1.R3S.OC_SKY, // (how far the sky is an overcast one, js/r3-shaders.js ocSky)
     '#define ENVMAP_TYPE_CUBE_UV\n#define CUBEUV_TEXEL_WIDTH uEnvP.x\n#define CUBEUV_TEXEL_HEIGHT uEnvP.y\n#define CUBEUV_MAX_MIP uEnvP.z\n#include <common>\n#include <cube_uv_reflection_fragment>',
     'float wxH(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
     'float wxN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wxH(i), wxH(i + vec2(1.0, 0.0)), f.x), mix(wxH(i + vec2(0.0, 1.0)), wxH(i + vec2(1.0, 1.0)), f.x), f.y); }',
@@ -340,8 +341,8 @@
     '  if (uLive > 0.5) { vec3 q = wp - uCubeC, u = d; float l = length(q), b = dot(q, d);',
     '    for (int i = 0; i < 2; i++) { float a = textureCube(tCube, u).a, r = a > 0.99 ? 1e4 : max(a * 300.0, l + 1.0); u = normalize(q + d * (sqrt(b * b + r * r - l * l) - b)); }',
     '    return textureCubeUV(tEnv, u, rg).rgb; }',
-    // (the cloud as js/render3d.js DECK_FS draws it: thin haze low down, under it the deck, darker in rain)
-    '  float hi = smoothstep(0.0, 0.22, d.y); vec3 E = mix(textureCubeUV(tEnv, d, rg).rgb * uEnvI, uEven.rgb * mix(1.0, 0.85 * (1.0 - 0.4 * uWaterQ.z), hi), uEven.w * mix(0.55, 0.97, hi));',
+    // (the cloud as js/render3d.js DECK_FS draws it: thin haze low down, under it the deck)
+    '  float hi = smoothstep(0.0, 0.22, d.y); vec3 E = mix(textureCubeUV(tEnv, d, rg).rgb * uEnvI, uEven.rgb * mix(1.0, ocSky(d.y), uOcG) * mix(1.0, 0.85, hi), uEven.w * mix(mix(0.55, 0.97, uOcG), 0.97, hi));',
     '  if (uHfB.z > 0.0) { vec2 h = normalize(d.xz + 1e-5); float el = d.y / max(length(d.xz), 1e-3), top = 0.0, t = 6.0;',
     '    for (int i = 0; i < 9; i++) { vec4 s = texture2D(tHf, (wp.xz + h * t - uHfB.xy) * uHfB.zw); top = max(top, (s.r - s.a * wp.y) / t * exp(-t * t * uFog.x * uFog.x)); t *= 1.45; }',
     '    E = mix(E, uHfC, smoothstep(el - 0.3 * rg, el + 0.6 * rg, top)); }',
@@ -429,7 +430,7 @@
     '  gl_FragColor = uPud > 0.5 ? vec4(d * pud, pud) : vec4(d, wPack(slope, sz1));',
     '}'].join('\n'), Object.assign(depthU(), { uTunMap: F1.R3S.U.uTunMap, uTunBox: F1.R3S.U.uTunBox, tScene: { value: null }, tFx: { value: null }, uFxOn: { value: 0 }, tMask: { value: null }, tTrk: { value: null }, uMaskB: { value: new THREE.Vector4(0, 0, 1, 1) }, uInvView: { value: new THREE.Matrix4() },
     uView: { value: new THREE.Matrix4() }, uProjM: { value: new THREE.Matrix4() }, uK: { value: 1 }, uLampL: { value: 0 }, uWaterQ: { value: new THREE.Vector3() }, uPud: { value: 0 }, uTime: { value: 0 },
-    tEnv: { value: null }, uEnvP: { value: new THREE.Vector3(1, 1, 8) }, uEnvI: { value: 1 }, uEven: { value: new THREE.Vector4() }, uSky: { value: new THREE.Vector2(0.3, 1) }, uLive: { value: 0 }, tCube: { value: null }, uCubeC: { value: new THREE.Vector3() }, tHf: { value: null }, uHfB: { value: new THREE.Vector4() }, uHfC: { value: new THREE.Color() }, uFog: { value: new THREE.Vector2() }, uFogNear: F1.R3S.U.uFogNear, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
+    tEnv: { value: null }, uEnvP: { value: new THREE.Vector3(1, 1, 8) }, uEnvI: { value: 1 }, uEven: { value: new THREE.Vector4() }, uOcG: { value: 0 }, uSky: { value: new THREE.Vector2(0.3, 1) }, uLive: { value: 0 }, tCube: { value: null }, uCubeC: { value: new THREE.Vector3() }, tHf: { value: null }, uHfB: { value: new THREE.Vector4() }, uHfC: { value: new THREE.Color() }, uFog: { value: new THREE.Vector2() }, uFogNear: F1.R3S.U.uFogNear, uAx: { value: new THREE.Vector2(0, 1) }, uSig: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }));
   // The lobe. uAx: one unit of angle along the road's up on the screen, in uv. Five taps down the streak by three
   // across, then five by five that fill the gaps between those exactly, so a lamp comes out as one even streak and
   // not as rows of beads. Across, the lobe is narrower by the sine of the angle the road is seen at. Out of the
@@ -482,7 +483,10 @@
     '    float pw = viewW(vUv); vec3 wp = (uInvView * vec4(viewPos(vUv), 1.0)).xyz; vec2 mu = (wp.xz - uMaskB.xy) / uMaskB.zw, tk = texture2D(tTrk, mu).rg;',
     '    float fd = abs(tk.x) < 40.0 && pw < 260.0 ? mix(wxField(wp.xz, tk.x, tk.y), 1.0, smoothstep(90.0, 260.0, pw)) : 1.0;',
     '    float dp = smoothstep(0.15, 2.0, uWaterQ.x * (1.0 - texture2D(tMask, mu).g * (1.0 - uWaterQ.y)) * fd * r3Dry(wp.xz));',
-    '    vec3 d = f.rgb * (1.0 - q.a) * wFr(mix(0.58, 0.24, dp), nv) * mix(0.6, 1.1, dp) + q.rgb * wFr(0.12, nv);',
+    // (every place is wet through in the rain, so the thin film's roughness is damp stone's in the road's own material. At the 0.58
+    // and the 0.6 of its light it had, it sent back a tenth of what the deep one does at a flat angle, and lay as black tongues
+    // on the road ahead, like oil; on real wet roads the darkest tenth has 0.64 to 0.86 of the middle's light)
+    '    vec3 d = f.rgb * (1.0 - q.a) * wFr(mix(0.40, 0.28, dp), nv) + q.rgb * wFr(0.12, nv);',
     '    if (uDbg == 1) c.rgb = d; else if (uDbg == 3) c.rgb = vec3(tag, q.a, 0.0); else c.rgb += d * tag;',
     '  } else if (uDbg > 0) c.rgb = vec3(0.0);',
     '  gl_FragColor = c;',
@@ -504,6 +508,7 @@
     u.uInvView.value.copy(camera.matrixWorld); u.uView.value.copy(camera.matrixWorldInverse); u.uProjM.value.copy(camera.projectionMatrix);
     u.tEnv.value = env; u.uEnvP.value.set(1 / (3 * Math.max(Math.pow(2, mip), 112)), 1 / img.height, mip); u.uEnvI.value = B.env || 1; u.uLive.value = live ? 1 : 0; u.tCube.value = live ? live.rt.texture : null; if (live) u.uCubeC.value.copy(live.cam.position);
     { const hf = !live && B.hf; u.tHf.value = hf ? hf.tex : black; if (hf) { u.uHfB.value.copy(hf.b); u.uHfC.value.copy(hf.c); } else u.uHfB.value.z = 0; }
+    u.uOcG.value = F1.R3S.U.uSkyGrey.value;
     { const q = F1.R3S.U.uSkyEven.value, a = F1.R3S.U.uSkyK.value; u.uEven.value.set(q.x * a, q.y * a, q.z * a, q.w); } u.uSky.value.set(W3.y, W3.z * F1.R3S.WET_SKY);
     { u.uFog.value.set(F1.R3S.U.uFogDensity.value, F1.R3S.U.uFogFalloff.value); }
     u.uLampL.value = live ? B.lamp || 0 : 0; u.uPud.value = 0; pass(wetTraceMat, RT.wetA);
@@ -1247,8 +1252,10 @@
   function setQuality(o) {
     const need = o.scale !== Q.scale || o.msaa !== Q.msaa || (o.taa != null && !!o.taa !== !!Q.taa);
     if (o.fxaa != null) o.fxaa = !!o.fxaa;
+    const passes = fxaaOn != null && o.fxaa != null && o.fxaa !== Q.fxaa;
     Object.assign(Q, o);
     if (need) dirty = true;
+    if (passes) precompile();
   }
 
   const prevVP = new THREE.Matrix4(), curVP = new THREE.Matrix4(), _pvp = new THREE.Matrix4(), SUN = new THREE.Vector3();
@@ -1473,7 +1480,7 @@
     u.uNz.value.set(Q.camNoiseShot * cam.iso / Math.min(CAM_OPEN, Math.max(1, view.exposure / NOON_EXP)), Q.camNoiseRead, Q.camNoiseWhite, cam.bayer); u.uFrameN.value = frame;
     // 7. FXAA on the finished picture (the composite then draws into an 8-bit target, without grain)
     const cw = R.domElement.width, ch = R.domElement.height;
-    if (Q.fxaa && !fxaaMat.userData.broken) {
+    if ((fxaaOn == null ? Q.fxaa : fxaaOn) && !fxaaMat.userData.broken) {
       if (!RT.ldr || RT.ldr.width !== cw || RT.ldr.height !== ch) { if (RT.ldr) RT.ldr.dispose(); RT.ldr = target(cw, ch, { type: THREE.UnsignedByteType }); }
       const grain = u.uGrain.value; u.uGrain.value = 0;
       pass(compMat, RT.ldr);
@@ -1484,17 +1491,31 @@
     } else pass(compMat, null);
   }
 
-  // compile the passes' shaders in the background before the first frame (see R3.precompile)
-  function precompile() {
-    if (!R || !R.compileAsync) return Promise.resolve();
-    const sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), g = new THREE.PlaneGeometry(2, 2);
-    for (const m of ALL) { const q = new THREE.Mesh(g, m); q.frustumCulled = false; sc.add(q); }
-    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), prev = R.getRenderTarget();
-    R.setRenderTarget(rt);
-    let p;
-    try { p = R.compileAsync(sc, cam); } catch (e) { p = Promise.resolve(); }
+  // Hands these passes to the browser to build, for the target they will draw into (null: the screen, whose colours are
+  // written another way, so it is another program), and returns their programs.
+  function compileFor(mats, target) {
+    const sc = new THREE.Scene(), g = new THREE.PlaneGeometry(2, 2), prev = R.getRenderTarget();
+    for (const m of mats) sc.add(new THREE.Mesh(g, m));
+    R.setRenderTarget(target);
+    try { R.compile(sc, quadCam); } catch (e) { /* built when first drawn */ }
     R.setRenderTarget(prev);
-    return p.catch(() => {}).then(() => { rt.dispose(); g.dispose(); });
+    g.dispose();
+    return mats.map(m => R.properties.get(m).currentProgram).filter(Boolean);
+  }
+  // Whether the picture is drawn with FXAA (null: the passes were not built ahead yet). A change in the settings waits here
+  // until its passes are built: the composite is another program then, on Direct3D the longest build of the whole game.
+  let fxaaOn = null;
+  // Compile the passes' shaders in the background before the first frame (see R3.precompile). The last one writes to the
+  // screen. Until 2026-12-26 it was built for a target like the others: a program nothing ever drew with, so the browser
+  // did not keep it and every start waited for it anew, and the one needed was built on the first frame.
+  async function precompile() {
+    if (!R || !R.compileAsync) return;
+    const fxaa = Q.fxaa && !fxaaMat.userData.broken, last = fxaa ? fxaaMat : compMat;
+    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+    const programs = compileFor(ALL.filter(m => m !== last && m !== fxaaMat), rt).concat(compileFor([last], null));
+    rt.dispose();
+    while (programs.some(p => !p.isReady())) await F1.U.wait(10);
+    if (fxaa === Q.fxaa) fxaaOn = fxaa;
   }
   // which passes this GPU could not compile (switched off), for the graphics report
   function status() { const b = ALL.filter(m => m.userData.broken).length; return { on: Q.on, ssao: Q.ssao && !ssaoMat.userData.broken, taa: Q.taa && !taaMat.userData.broken, fxaa: Q.fxaa && !fxaaMat.userData.broken, wet: WET.k, lensRain: +compMat.uniforms.uRain.value.toFixed(2), brokenPasses: b }; }
@@ -1554,9 +1575,14 @@
   // aims for (aeNightK: 1 a clear noon, 0.9 a low sun or rain, 0.8 floodlights, 0.6 just after sunset), averaged over
   // Varenna and Kestrel, 2026-12-22, at the panel's strength
   const AE_K = [[0.59, 0.98], [0.8, 1.35], [0.9, 1.2], [1, 2]];
+  const AE_CLOUD = 1.9, AE_LAMPS = 0.82, AE_DAY = 0.86;
   function gradeAe() {
     let m = AE_K[0][1];
     for (let i = 1; i < AE_K.length; i++) { const a = AE_K[i - 1], b = AE_K[i]; if (aeNightK > a[0]) m = a[1] + (b[1] - a[1]) * Math.min(1, (aeNightK - a[0]) / (b[0] - a[0])); }
+    // (under cloud the meter opens further than at a low sun with as much light on the road: no part of the picture stands in
+    // the sun. By floodlight, under AE_LAMPS, the cloud says nothing)
+    const day = Math.min(1, Math.max(0, (aeNightK - AE_LAMPS) / (AE_DAY - AE_LAMPS)));
+    m += (AE_CLOUD - m) * day * F1.R3S.U.uSkyGrey.value;
     return 1 + Math.min(1, Math.max(0, Q.autoExp)) * (m - 1);
   }
   let gradeIn = false;
