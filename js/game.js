@@ -1279,7 +1279,10 @@
     if (Game.world && Game.world.tr === tr && !again) return Promise.resolve();
     if (!R3ok || !R3.setTrackAsync) { buildWorld(tr); return Promise.resolve(); }
     return Promise.resolve(Render.buildG && R3.stepG ? R3.stepG(Render.buildG(tr, ctx)) : Render.build(tr, ctx))
-      .then(W2 => R3.setTrackAsync(tr, W2).then(() => { if (again || !(Game.world && Game.world.tr === tr)) Game.world = W2; }));
+      .then(W2 => R3.setTrackAsync(tr, W2).then(() => {
+        if (again || !(Game.world && Game.world.tr === tr)) Game.world = W2;
+        return F1.AudioSpace && R3.stepG(F1.AudioSpace.buildG(tr, Game.world)); // (how it echoes along the lap, js/audio.js)
+      }));
   }
 
   // Team and driver select: that team's car (that driver's) in the showroom, js/r3-showroom.js
