@@ -12751,6 +12751,12 @@ void main() {
   const fx = {};
   const PT_VS = [
     'attribute float size; attribute vec4 rgba; varying vec4 vC; uniform float scale; varying float vW; varying vec3 vRay;',
+    // (mov: a spark's way past the camera while the shutter is open, metres. vWay: half of that on the screen, in pixels, then
+    // the streak's width and the size of the square it is drawn in)
+    '#ifdef FX_STREAK',
+    '  attribute vec3 mov;',
+    '  varying vec4 vWay;',
+    '#endif',
     '#include <common>', '#include <logdepthbuf_pars_vertex>',
     'void main(){ vC = rgba; vec4 mv = modelViewMatrix * vec4(position, 1.0); vW = -mv.z;',
     '  vC.a *= smoothstep(size * 0.6, size * 0.6 + 6.0, -mv.z);', // fade puffs that would fill the lens
@@ -12759,13 +12765,33 @@ void main() {
     // proportion to the area it was enlarged by: drawn at full strength, the hundreds of sparks
     // from a car ahead scraping its floor piled onto the same few pixels, summed to some ten
     // thousand times white, and the motion blur and bloom turned them into a one-frame flash.
+    // (a streak is thin only across its way: it loses its light by the width alone)
+    '#ifdef FX_STREAK',
+    '  float ps = size * scale / -mv.z, pd = max(FX_THINNEST, ps); vC.a *= ps / pd;',
+    '#else',
     '  float ps = size * scale / -mv.z, pd = max(2.0, ps); vC.a *= min(1.0, ps * ps / (pd * pd));',
-    '  gl_PointSize = pd; gl_Position = projectionMatrix * mv; vRay = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;', '#include <logdepthbuf_vertex>', '}'].join('\n');
+    '#endif',
+    '  gl_PointSize = pd; gl_Position = projectionMatrix * mv; vRay = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;', '#include <logdepthbuf_vertex>',
+    // (a camera never sees a spark as a dot: it is drawn as the streak it leaves, its light spread over the length)
+    '#ifdef FX_STREAK',
+    '  vec4 e = projectionMatrix * modelViewMatrix * vec4(position - mov, 1.0);',
+    '  vec2 way = e.w > 0.05 ? gl_Position.xy / gl_Position.w - e.xy / e.w : vec2(0.0);',
+    '  vec2 px = way * scale / vec2(projectionMatrix[0][0], projectionMatrix[1][1]);',
+    '  float shown = min(1.0, FX_LONGEST / max(length(px), 1e-3));',
+    '  px *= shown;',
+    '  gl_Position.xy -= 0.5 * shown * way * gl_Position.w;',
+    '  gl_PointSize = pd + length(px);',
+    '  vC.a *= pd / gl_PointSize;',
+    '  vWay = vec4(0.5 * px, pd, gl_PointSize);',
+    '#endif', '}'].join('\n');
   const PT_FS = [
     'uniform sampler2D map; uniform float gain; varying vec4 vC; varying float vW; varying vec3 vRay; uniform vec3 uSunDir; uniform float uSunF;', '#include <common>', '#include <logdepthbuf_pars_fragment>',
     // (drawn in the post stack's smoke layer, js/r3-post.js FXU, with no depth buffer: hidden by the
     // scene's depth here, faded over the last metre so a puff meets the road softly)
     'uniform sampler2D tDepth; uniform float uLogFar; uniform vec2 uFxRes; uniform float uFxSoft;',
+    '#ifdef FX_STREAK',
+    '  varying vec4 vWay;',
+    '#endif',
     'float fxW(vec2 uv){ float d = texture2D(tDepth, uv).x; return uLogFar < 0.0 ? -uLogFar / max(d, 1e-7) : exp2(d * uLogFar) - 1.0; }',
     // (colour and alpha kept in range: a spark past its life once came in with a negative colour,
     // which pow() turned into NaN, and a negative alpha, and the additive draw wrote a pixel
@@ -12775,18 +12801,31 @@ void main() {
     // camera is dull. Half the sun's part through a Henyey-Greenstein lobe, g 0.6, half evenly, as a thin plume's single and
     // many scatterings share it; uSunF: the sun's share of the light on it. Seen against a 6 degree sun it was a grey blob)
     'void main(){', '#include <logdepthbuf_fragment>',
-    '  float cs = dot(normalize(vRay), uSunDir), hg = 0.64 / pow(1.36 - 1.2 * cs, 1.5), ph = 1.0 + uSunF * 0.5 * (hg - 1.0);', '  float a = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(pow(clamp(vC.rgb, 0.0, 4.0), vec3(2.2)) * gain * ph, clamp(vC.a * a * (uFxSoft > 0.5 ? clamp((fxW(gl_FragCoord.xy / uFxRes) - vW) * 0.8, 0.0, 1.0) : 1.0), 0.0, 1.0));',
+    '  float cs = dot(normalize(vRay), uSunDir), hg = 0.64 / pow(1.36 - 1.2 * cs, 1.5), ph = 1.0 + uSunF * 0.5 * (hg - 1.0);',
+    '#ifdef FX_STREAK',
+    '  vec2 at = vec2(gl_PointCoord.x - 0.5, 0.5 - gl_PointCoord.y) * vWay.w;',
+    '  float along = clamp(dot(at, vWay.xy) / max(dot(vWay.xy, vWay.xy), 1e-4), -1.0, 1.0);',
+    '  float a = 1.0 - smoothstep(0.25, 0.6, length(at - vWay.xy * along) / vWay.z);',
+    '  a *= mix(0.12, 1.0, pow(0.5 + 0.5 * along, 1.5));', // (bright at the head, gone at the tail)
+    '#else',
+    '  float a = texture2D(map, gl_PointCoord).a;',
+    '#endif',
+    '  gl_FragColor = vec4(pow(clamp(vC.rgb, 0.0, 4.0), vec3(2.2)) * gain * ph, clamp(vC.a * a * (uFxSoft > 0.5 ? clamp((fxW(gl_FragCoord.xy / uFxRes) - vW) * 0.8, 0.0, 1.0) : 1.0), 0.0, 1.0));',
     // (with post off the smoke, spray and sparks go to the screen as they are: exposed like the rest, or they hung dark in the rain and at night)
     '#include <tonemapping_fragment>', '#include <colorspace_fragment>', '}'].join('\n');
   const FXU0 = () => { const P = F1.R3Post && F1.R3Post.FXU; return { tDepth: P ? P.tDepth : { value: null }, uLogFar: P ? P.uLogFar : { value: 0 }, uFxRes: P ? P.uFxRes : { value: new THREE.Vector2(1, 1) } }; };
-  function pointsLayer(n, additive) {
+  const STREAK = { FX_STREAK: 1, FX_LONGEST: '240.0', FX_THINNEST: '1.5' }; // (pixels)
+  // One draw of many particles: puffs of smoke, or sparks, which are streaks of light
+  function pointsLayer(n, sparks) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('size', new THREE.BufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('rgba', new THREE.BufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage));
+    if (sparks) g.setAttribute('mov', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
     const m = new THREE.ShaderMaterial({
+      defines: sparks ? STREAK : {},
       uniforms: Object.assign({ map: { value: T.soft() }, scale: { value: 500 }, gain: { value: 1 }, uFxSoft: { value: 0 }, uSunDir: F1.R3S.U.uSunDir, uSunF: { value: 0 } }, FXU0()), vertexShader: PT_VS, fragmentShader: PT_FS,
-      transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      transparent: true, depthWrite: false, blending: sparks ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     const p = new THREE.Points(g, m);
     p.frustumCulled = false; p.renderOrder = 5;
@@ -12820,6 +12859,18 @@ void main() {
   function wipe() { if (!renderer || ctxLost) return; const t = renderer.getRenderTarget(); renderer.setRenderTarget(null); renderer.clear(); renderer.setRenderTarget(t); }
   function clearFx() { F1.R3Dirt.clear(); }
 
+  const SPARK_WIDTH = 0.02; // (metres, with the glow round it)
+  const SPARK_BRIGHT = 4; // (a glowing bit of titanium outshines sunlit asphalt, also as thin as this)
+  const SHUTTER_S = 0.01; // (seconds a broadcast camera's shutter is open: how long a spark draws its streak)
+  const CAM_FASTEST = 150; // (m/s: past this the camera did not drive there, it was cut)
+  const camMove = { at: new THREE.Vector3(), v: new THREE.Vector3() };
+  // The camera's own speed: a spark's streak is its way across the picture, not over the road
+  function trackCamera(dt) {
+    if (dt <= 0) return;
+    camMove.v.copy(camera.position).sub(camMove.at).divideScalar(dt);
+    if (camMove.v.length() > CAM_FASTEST) camMove.v.set(0, 0, 0);
+    camMove.at.copy(camera.position);
+  }
   let SPRAY_K = 1; const SMOKE_K = 0.76; // (a thick plume of drops or smoke sends back nearly all the light on it: at 0.64 spray stood dark against a rain sky)
   // The light that smoke and spray send on toward the camera. A drop throws most of its light onward, so a cloud under an
   // open sky, with sky behind it too, is as bright as that light allows; the floodlights hang overhead and little of
@@ -12834,6 +12885,7 @@ void main() {
     if (!F) return;
     if (F1.R3S && F1.R3S.U.uWetDark) F1.R3S.U.uWetDark.value.set(SV('wetDark', 2.2), SV('wetSkyBlur', 0.3), SV('wetSky', 0.4));
     SPRAY_K = SV('sprayLit', 1);
+    trackCamera(dt);
     // smoke / dust and sparks (the game owns the particles; we only draw them)
     const sm = fx.smoke.geometry.attributes, sp = fx.sparks.geometry.attributes;
     let ns = 0, nk = 0;
@@ -12853,14 +12905,16 @@ void main() {
         ns++;
       } else if (p.kind === 1 && nk < 600) {
         sp.position.setXYZ(nk, p.x, (p.z || 0) + 0.12 + f * 0.3, p.y);
-        sp.size.setX(nk, 0.05);
-        sp.rgba.setXYZW(nk, 3 - f, 1.6 - f, 0.6 - f * 0.5, 1 - f);
+        sp.size.setX(nk, SPARK_WIDTH);
+        sp.rgba.setXYZW(nk, 3 - f, 2.6 - 1.6 * f, 1.2 - 1.1 * f, 1 - f); // (white-yellow as it leaves the plank, orange as it cools)
+        const v = camMove.v;
+        sp.mov.setXYZ(nk, (p.vx - v.x) * SHUTTER_S, -v.y * SHUTTER_S, (p.vy - v.z) * SHUTTER_S);
         nk++;
       }
     }
     fx.smokeN = ns; fx.smoke.geometry.setDrawRange(0, ns); fx.sparks.geometry.setDrawRange(0, nk);
     if (ns) { sm.position.needsUpdate = sm.size.needsUpdate = sm.rgba.needsUpdate = true; }
-    if (nk) { sp.position.needsUpdate = sp.size.needsUpdate = sp.rgba.needsUpdate = true; }
+    if (nk) { sp.position.needsUpdate = sp.size.needsUpdate = sp.rgba.needsUpdate = sp.mov.needsUpdate = true; }
     const scale = (F1.R3Post.Q.on ? F1.R3Post.height : renderer.getDrawingBufferSize(_dbSize).y) * camera.projectionMatrix.elements[5] / 2;
     fx.smoke.material.uniforms.scale.value = scale * (fx.layer && fx.smoke.parent === fx.layer ? 0.5 : 1); fx.sparks.material.uniforms.scale.value = scale;
 
@@ -14414,7 +14468,7 @@ void main() {
       // particle's own colour, below 1, is its share of that: SMOKE_K. In a tunnel the light is the lamps')
       // (airE: smoke hangs in the air and takes a low sun full on, where the ground gets it at a slant; lit as the ground
       // is, a plume at 17:30 was a dark smudge on the sky)
-      fx.smoke.material.uniforms.gain.value = SMOKE_K * U.lerp(airLight(), 0.34 * tunDim(), Math.max(tunK, state.carRoofE || 0)) / Math.PI * (1 + (SV('nightSmoke', 1) - 1) * (state.nightK || 0)); fx.sparks.material.uniforms.gain.value = 1 / Math.pow(x, 0.8); fx.smoke.material.uniforms.uSunF.value = airSunF() * (1 - tunK); }
+      fx.smoke.material.uniforms.gain.value = SMOKE_K * U.lerp(airLight(), 0.34 * tunDim(), Math.max(tunK, state.carRoofE || 0)) / Math.PI * (1 + (SV('nightSmoke', 1) - 1) * (state.nightK || 0)); fx.sparks.material.uniforms.gain.value = SPARK_BRIGHT / Math.pow(x, 0.8); fx.smoke.material.uniforms.uSunF.value = airSunF() * (1 - tunK); }
     }
     F1.R3Shadow.U.r3SunA.value = F1.R3Post.Q.on ? 1 : 0;
     // (the smoke and spray in a layer of their own with the post stack on, js/r3-post.js render; in
