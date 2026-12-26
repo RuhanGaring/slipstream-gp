@@ -1189,7 +1189,7 @@
     // (with the sensor noise on, the grain is only the dither: the noise is the camera's own now)
     '  c += g * (uNz.x > 0.0 || uObLink > 0.5 ? 1.0 / 255.0 : (uLens > 0.5 ? 0.016 : 0.006)) * uGrain;',
     '  if (uDbg == 1) c = vec3(texture2D(tAO, vUv).r); else if (uDbg == 2) c = vec3(texture2D(tSun, vUv).a); else if (uDbg == 3) c = vec3(carSky(vUv, uSrcTexel, viewW(vUv))); else if (uDbg == 4) c = vec3(drop, abs(suv - vUv) * 20.0); else if (uDbg == 6) c = vec3(texture2D(tScene, suv).a * 10.0);', // debug views (window.__postDbg; 5: the haze darkened with the shade, as it was)
-    '  gl_FragColor = vec4(c, uObLink > 0.5 ? min(texture2D(tScene, suv).a * uObPace, 1.0) : 1.0);',
+    '  gl_FragColor = vec4(c, uObLink > 1.5 ? min(texture2D(tScene, suv).a * uObPace, 1.0) : 1.0);',
     '}'].join('\n'), {
     ...OC.uniforms, tFx: { value: null }, uFxOn: { value: 0 },
     tScene: { value: null }, tAO: { value: null }, tBloom: { value: null }, tShaft: { value: null }, tSun: { value: null }, uDbg: { value: 0 }, uAOSize: { value: new THREE.Vector2(1, 1) }, uSunK: { value: 1 }, uSharp: { value: 0 }, uSrcTexel: { value: new THREE.Vector2(1, 1) }, uRain: { value: 0 }, uRainV: { value: 0 },
@@ -1291,17 +1291,20 @@
   }
   const composite = to => asWritten(() => pass(compMat, to));
 
-  // The last pass for a camera of the broadcast on the car (js/r3-onboardcam.js), then its link. The link's own noise
-  // reduction leaves no noise and no jagged edge, so neither the sensor's noise nor FXAA is drawn
-  function onboardPicture(view, w, h, moves, sunOn) {
+  // Sets the composite to a camera of the broadcast on the car (js/r3-onboardcam.js). The noise reduction of its link leaves
+  // no noise, so the sensor's is not drawn
+  function onboardCamera(view, w, h, moves, sunOn, linked) {
     const u = compMat.uniforms;
-    OC.frame(view, w, h, moves, sunOn, Q.onboardK);
+    OC.frame(view, w, h, moves, sunOn, Q.onboardK, linked);
     u.uNz.value.x = 0;
     u.uRain.value *= OC.K.drops;
     // (its own ghosts and the film on its cover stand in for those of the lens the other cameras share)
     u.uGn.value = 0;
     u.uFlK.value.z = 0;
     if (Q.halation) u.uHalT.value.fromArray(OC.K.glow).multiplyScalar(Q.camHal);
+  }
+  // (the link leaves no jagged edge either: no FXAA)
+  function linkedPicture(w, h) {
     composite(ldrTarget(w, h));
     linkMat.uniforms.tSrc.value = ldr.texture;
     pass(linkMat, null);
@@ -1551,8 +1554,11 @@
     }
     u.uNz.value.set(Q.camNoiseShot * cam.iso / Math.min(CAM_OPEN, Math.max(1, view.exposure / NOON_EXP)), Q.camNoiseRead, Q.camNoiseWhite, cam.bayer); u.uFrameN.value = frame;
     const cw = R.domElement.width, ch = R.domElement.height;
-    if (film) {
-      onboardPicture(view, cw, ch, Q.motion && moving, sunOn);
+    // (the link wipes out what moves: without the motion pass, on Medium, there is nothing for it to go by)
+    const linked = film && Q.motion && !motionMat.userData.broken;
+    if (film) onboardCamera(view, cw, ch, linked && moving, sunOn, linked);
+    if (linked) {
+      linkedPicture(cw, ch);
       return;
     }
     // 7. FXAA on the finished picture (the composite then draws into an 8-bit target, without grain)

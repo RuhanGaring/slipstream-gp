@@ -54,7 +54,8 @@
     uObGhost: { value: new THREE.Vector3() },
     uObMist: { value: 0 },
     uObPace: { value: 0 },                    // 1 / FAST while the movement is known, 0 otherwise
-    uObLink: { value: 0 },                    // the link's pass follows: it wants the movement in the alpha
+    uObLink: { value: 0 },                    // 0: another camera; 1: this one; 2: and the link's pass follows, which wants
+                                              // the movement in the alpha
   };
   const GLSL = `
 uniform vec4 uObShake; uniform vec2 uObLines; uniform vec3 uObHaze; uniform vec3 uObGhost; uniform float uObMist;
@@ -157,12 +158,12 @@ void main() {
     uniforms.uObPace.value = uniforms.uObLink.value = 0;
   }
   // Before the last pass. view: js/r3-post.js render; width, height: the canvas; moves: the movement stands in the picture's alpha;
-  // sun: how far it stands in front of the camera, 0 to 1; k: how much of the model, 1 as measured
-  function frame(view, width, height, moves, sun, k) {
+  // sun: how far it stands in front of the camera, 0 to 1; k: how much of the model, 1 as measured; linked: LINK follows
+  function frame(view, width, height, moves, sun, k, linked) {
     const link = linkUniforms, rain = view.lensRain || 0;
     if (F1.Game && F1.Game.settings.shake === false) uniforms.uObShake.value.set(0, 0, 0, 0);
     else shake(view.car, view.dt || 0, k);
-    uniforms.uObLink.value = 1;
+    uniforms.uObLink.value = linked ? 2 : 1;
     uniforms.uObPace.value = moves ? 1 / FAST : 0;
     uniforms.uObHaze.value.set(0, 0, 0);
     if (sun > 0) sunOnCover(view.sunCol, k * sun);
