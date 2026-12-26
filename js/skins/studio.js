@@ -1103,7 +1103,7 @@
     const el = scr.el, N = $$('.pf-stats > div', el).map(e => [$('b', e).textContent, $('span', e).textContent]), tip = $('.db-tip', el), tr = c.opts.race.track;
     const card = h('div', 'sheet tt-n', `<canvas data-lap="${tr.id}" data-w=".9"></canvas><dl>${N.map(x => `<div><dt>${x[1]}</dt><dd>${/^-/.test(x[0]) ? 'No time' : x[0]}</dd></div>`).join('')}</dl>`);
     st.wall = c.opts.race.player.bestLap ? F1.U.fmtTime(c.opts.race.player.bestLap) : 'NO TIME';
-    lead(scr, 'Time trial', `${flagOf(tr.id)}${esc(short(tr.name))}`, card, tip ? told(esc(tip.textContent).replace(/(\d) s\b/g, '$1\u00a0s')) : null, cross(scr, answers(scr))); lapsIn(el); $('.page', el).classList.add('tt-p');
+    lead(scr, F1.Game.wrecked ? 'Retired' : 'Time trial', `${flagOf(tr.id)}${esc(short(tr.name))}`, card, tip ? told(esc(tip.textContent).replace(/(\d) s\b/g, '$1\u00a0s')) : null, cross(scr, answers(scr))); lapsIn(el); $('.page', el).classList.add('tt-p');
   };
   S.offers = (scr, c) => {
     const el = scr.el, G1 = F1.Game, ch = G1.champ, ks = G1.careerOffers(), TM = D().TEAMS, now = G1.flow.team, row = h('div', 'bids'), q = h('div', 'say sheet', '<blockquote></blockquote>'), bq = $('blockquote', q);
@@ -1122,7 +1122,7 @@
     top.appendChild(tabs); wrap.replaceWith(top);
     const R1 = $$('.sm-r', info).map(e => [$('span', e).textContent, words($('b', e).textContent)]), who = $('.sm-t', info).textContent, P = R1.find(r => r[0] === 'Position'), dash = v => (/^-/.test(v) ? 'No time' : v);
     const card = h('div', 'sheet p-card', `<div class="p-h"><h2>${esc(short(race.track.name))}</h2><p>${/^WATCHING/.test(who) ? 'Watching ' + esc(low(words(who).slice(9))) : 'Paused'}</p></div><canvas data-lap="${race.track.id}" data-w=".7"></canvas>${P ? `<div class="p-p"><b>${P[1]}</b><span>Position</span></div>` : ''}<dl>${R1.filter(r => r !== P).map(r => `<div><dt>${r[0]}</dt><dd>${esc(dash(r[1]).replace(/^([A-Z]+) /, (m, a) => low(a) + ', '))}${r[0] === 'Tyres' && r[1].endsWith('%') ? ' worn' : ''}</dd></div>`).join('')}</dl>`);
-    info.replaceWith(card); el.appendChild(prompts([['side', 'Select'], ['Enter', 'Confirm'], ['Esc', 'Resume']])); scr.nav = 'h'; lapsIn(el);
+    info.replaceWith(card); el.appendChild(prompts([['side', 'Select'], ['Enter', 'Confirm'], ['Esc', scr.backWord]])); scr.nav = 'h'; lapsIn(el);
   };
 
   const def = {

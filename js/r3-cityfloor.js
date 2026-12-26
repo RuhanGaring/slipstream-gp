@@ -824,7 +824,15 @@ float bmS(vec2 p){ return smoothstep(0.15, 0.85, bmN(p)) - 0.5; }
   // its cells thirty metres wide in the middle and wider and wider outwards.
   C.sea = (w, d, lite, z0 = 0) => {
     const n = lite ? 20 : 1, g = new THREE.PlaneGeometry(w, d, n, n); g.rotateX(-Math.PI / 2); if (!lite) return g; const p = g.attributes.position, k = (v, h, c) => { const t = v / h; return c + Math.sign(t) * Math.pow(Math.abs(t), 2.2) * (h - c * Math.sign(t)); };
-    for (let i = 0; i < p.count; i++) { p.setX(i, k(p.getX(i), w / 2, 0)); p.setZ(i, k(p.getZ(i), d / 2, z0)); } return g;
+    const uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) {
+      p.setX(i, k(p.getX(i), w / 2, 0));
+      p.setZ(i, k(p.getZ(i), d / 2, z0));
+      // (the waves' picture lies evenly on the sheet, whatever a cell's size: stretched with the cells, each tilted the water its own
+      // way, and the mirrored clouds broke off along straight lines at their borders)
+      uv.setXY(i, 0.5 + p.getX(i) / w, 0.5 - p.getZ(i) / d);
+    }
+    return g;
   };
   let shoreKit = null; const NOTHING = THREE ? new THREE.Color().setRGB(-1, -1, -1) : null;
   // (without the picture post, as on Low, a second view of the city would need every shader built twice: the shores are painted from

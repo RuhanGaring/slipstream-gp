@@ -3284,7 +3284,9 @@ void main() {
   }
   // A circuit stands as it was built for Low or for the presets above. Raced twice in a row with the graphics changed between, it was
   // taken as it stood until 2026-12-24: High without its crowds, rock and trees after a race on Low, Low with all of them after High
-  const trackStale = tr => { const b = state.cache.get(tr.id); return !!(b && b.tr === tr && b.lite !== !!GFX.lite); };
+  // (and an imported one for its own scenery or for the game's)
+  const madeFor = tr => (GFX.lite ? 'light' : 'full') + (tr.def.imported && F1.R3AC && F1.R3AC.wants(tr.id) ? ', original scenery' : '');
+  const trackStale = tr => { const b = state.cache.get(tr.id); return !!(b && b.tr === tr && b.madeFor !== madeFor(tr)); };
   function* setTrackG(tr, W2) {
     materials();
     T.photo('mtn', 1, false); // (the ranges' landform, read by the forests' mask (forestG): fetched early, so it is in by then)
@@ -3294,9 +3296,9 @@ void main() {
     let built = state.cache.get(tr.id);
     if (built && built.tr !== tr) { if (state.root === built.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
     // (built for the lite presets, lighter and without its crowds, or for the others: built again when the graphics have
-    // crossed that line since, not taken as it is)
-    if (built && built.lite !== !!GFX.lite) { if (state.root === built.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
-    if (!built) { const lite = !!GFX.lite; built = yield* buildTrackG(tr, W2); built.lite = lite; }
+    // crossed that line since, not taken as it is; and so when the scenery chosen for an imported one has changed)
+    if (built && built.madeFor !== madeFor(tr)) { if (state.root === built.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
+    if (!built) { const made = madeFor(tr); built = yield* buildTrackG(tr, W2); built.madeFor = made; }
     if (state.tr === tr) return; // (built whole meanwhile)
     leaveCircuit(); // (again: frames of the old circuit may have been drawn while this one was built)
     if (state.root) scene.remove(state.root);
@@ -5533,7 +5535,8 @@ void main() {
         const seatV = Math.floor(hash(s0, 3) * 4), edge = ads[Math.floor(hash(s0, 4) * ads.length)];
         const halfRoof = kind === 0 && hash(s0, 5) < 0.4; // (a roof over the back rows only)
         const endB = kind === 2 || kind === 1 ? endsPlain : hash(s0, 6) < 0.34 ? lattice : conc;
-        const kA = 'stand_' + (main ? 'main' : ['concrete', 'bleacher', 'canopy'][kind]) + '_r' + R, kb = KS && KS.has(kA + '_bay') ? { n: 0 } : null;
+        const kindK = main ? 'main' : ['concrete', 'bleacher', 'canopy'][kind], kA = 'stand_' + kindK + '_r' + R;
+        const kb = KS && KS.has(kA + '_bay') ? { n: 0 } : null;
         let along = 0, colAt = 0;
         for (let k = 0; k < U3.length; k++) {
           const u = U3[k], it = u.it, a = u.a, b = u.b, w = a + b, cx = (b - a) / 2;
@@ -5546,18 +5549,27 @@ void main() {
           if (kb) {
             // (a kit bay: its +X along the segment's -x, its track face 6.2 m in front of the segment's centre
             // as the drawn stand's parapet, stretched to the segment's width; the plinth below as drawn)
-            // (under all of the model: the stair towers at a stand's ends, 4.25 m wide, and the back rows, up to 22 m deep. The drawn
-            // stand was 12.9 m deep and ended with its bays: on sloping ground the feet past that hung up to 0.4 m in the air)
+            // (under all of the model: the back rows, up to 22 m deep, and at a stand's ends the stair towers, 4.25 m wide. In front of
+            // a tower the ground stays as it is. The drawn stand was 12.9 m deep and ended with its bays: on sloping ground the feet
+            // past that hung up to 0.4 m in the air)
             const pc = kA + (kb.n++ % 3 === 1 && KS.has(kA + '_bayv') ? '_bayv' : '_bay'), st = KS.idx.stands[pc];
             const pa = -a - (u.ja ? 0 : 4.25), pb = b + (u.jb ? 0 : 4.25), zb = Math.max(6.7, (st && st.d || 13) - 6.1);
-            let lo = u.lo;
-            for (const l of [pa, cx, pb]) for (const z of [-6.2, zb / 2, zb]) {
-              const p = V(l, 0, z).applyMatrix4(base);
-              lo = Math.min(lo, Tracks.groundAt(tr, p.x, p.z));
-            }
-            if (u.floor - lo > 0.1) {
+            // (a block of concrete from the floor down into the ground, x0 to x1 along the stand, z0 to z1 away from the track)
+            const layBase = (x0, x1, z0, z1, lowest) => {
+              let lo = lowest;
+              for (const l of [x0, (x0 + x1) / 2, x1]) for (const z of [z0, (z0 + z1) / 2, z1]) {
+                const p = V(l, 0, z).applyMatrix4(base);
+                lo = Math.min(lo, Tracks.groundAt(tr, p.x, p.z));
+              }
+              if (u.floor - lo <= 0.1) return false;
               const dep = u.floor - lo + 0.4;
-              conc.add(box, at(mat((pa + pb) / 2, -dep / 2 + 0.02, (zb - 6.2) / 2, 0, pb - pa, dep, zb + 6.2)));
+              conc.add(box, at(mat((x0 + x1) / 2, -dep / 2 + 0.02, (z0 + z1) / 2, 0, x1 - x0, dep, z1 - z0)));
+              return true;
+            };
+            const tower = STAND_TOWER[kindK], zt = tower ? KS.idx.stands[kA + '_endL'].d - 6.2 - tower : 0;
+            if (tower && !u.ja) layBase(pa, -a, zt, zb, u.floor);
+            if (tower && !u.jb) layBase(b, pb, zt, zb, u.floor);
+            if (layBase(-a, b, -6.2, zb, u.lo)) {
               for (let yb = -1.7; yb - 1.1 > u.loF - u.floor + 0.4; yb -= 3.6) fascia.add(box, at(mat(cx, yb, -6.24, 0, w + 0.02, 2.2, 0.1)), col('#28343e'));
             }
             const hK = u.ry + Math.PI, sx = w / 8, P0 = V(b, 0, -6.2).applyMatrix4(base);
@@ -5671,9 +5683,10 @@ void main() {
     // city blocks (street circuit): js/r3-city.js, modelled after Monaco's; the drawn boxes below where its texture
     // arrays cannot be had (no KTX2, a page opened from disk)
     yield 'b3275';
-    if (W2.town && tr.__standRect && tr.__standRect.length) {
+    clearGantry(tr, W2);
+    if (W2.town && tr.__standRect) {
       const H0 = W2.decor.filter(it => { if (it.house0) Object.assign(it, it.house0); return it.type === 'building' && it.base == null; }); // (a second build starts from the plan again)
-      const R0 = offStands(H0, tr.__standRect, 'y', 'h'); for (const it of R0.gone) it.type = 'gone';
+      const R0 = offStands(H0, tr.__standRect.concat([gantryFoot(tr)]), 'y', 'h'); for (const it of R0.gone) it.type = 'gone';
       tr.__offStands = [R0.cut.length, R0.gone.length, H0.length];
     }
     const bigC = !!(W2.town && W2.town.big && F1.BigCity && F1.BigCity.usable()), city3 = !bigC && !!(W2.town && F1.R3City && F1.R3City.usable());
@@ -9615,6 +9628,9 @@ void main() {
   // of Spa's, 0.88 of Baku's); a classic one hardly at all (Silverstone, Monza, Zandvoort, Sakhir: 0.00 to 0.07).
   // A little under half are branded, chosen per circuit.
   function brandedOf(tr) { return (circHash(tr) * 7919 + 17) % 100 < 45; }
+  // How deep the stair towers beside a modelled stand are, by its kind, metres from the end piece's back (the bleachers have none).
+  const STAND_TOWER = { concrete: 6.3, main: 6.3, canopy: 11.5 };
+
   // Where the debris fence stands along each side (on[side][k] = 1), and where it stands in front of a stand
   // (stand[side][k] = 1, built taller). The surveyed permanent circuits fence 0.47 to 0.67 of their barrier length
   // (median 0.54) in runs of about 310 m; ours fenced all of it. Always in front of the stands and where another
@@ -9730,7 +9746,7 @@ void main() {
   // Every house that reaches into a stand gives up that part of its ground (the largest rectangle left beside or behind the
   // stand, 0.6 m clear of it), and one with less than 8 by 6 m left goes. Drawn only: the plan and the circuit stay.
   // list: { x, z, a, w, d } (kz, kd: the names of z and d there), changed in place, what they were in house0;
-  // stands: tr.__standRect. Returns { keep, cut, gone }.
+  // stands: tr.__standRect, and the start gantry's foot. Returns { keep, cut, gone }.
   function offStands(list, stands, kz = 'z', kd = 'd') {
     const keep = [], cut = [], gone = [], CL = 0.6;
     for (const it of list) {
@@ -11496,13 +11512,55 @@ void main() {
     flushAds();
   }
 
+  // The start gantry's measures, metres: the kit's column stands 9.5 either side of the middle, its foot and its cabinet reach
+  // 0.99 in from there. The beam between is stretched to the circuit's width, up to 8.5; past that everything keeps its size.
+  const GANTRY = { column: 9.5, foot: 0.99, beam: 8.5 };
+  // How far behind the barrier's line a concrete wall and the fence on it reach (barriers: buildTrackG's walls, d and fenceLine).
+  const WALL_AND_FENCE = 1;
+
+  // How far the gantry's column stands behind the barrier's line. Beside the pit lane at the garages' edge; on the other side with
+  // its whole foot behind the wall and the fence, which run on unbroken in front of it, as at the real circuits.
+  function gantryColumn(tr, side, k) {
+    const pitSide = !tr.pit || tr.pit.side > 0 ? 1 : 0;
+    if (side === pitSide) return 1.2;
+    return (tr.s12 ? F1.R3Surround.backAt(tr, side, k) : WALL_AND_FENCE) + GANTRY.foot;
+  }
+
+  // The ground under that column's foot and the ladder behind it, as offStands takes it: the middle, the direction along the
+  // track, half the length along it, half the depth.
+  function gantryFoot(tr) {
+    const side = tr.pit && tr.pit.side > 0 ? 0 : 1, k = Math.floor(4 / tr.ds);
+    const off = (tr.barr[side][k] + gantryColumn(tr, side, k)) * (side ? 1 : -1);
+    const [x, z, h] = Tracks.pointAt(tr, 4, off);
+    return [x, z, Math.cos(h), Math.sin(h), 0.95, 1.2];
+  }
+
+  // No tree or palm whose crown would reach into that column.
+  function clearGantry(tr, W2) {
+    const [x, z] = gantryFoot(tr);
+    for (const it of W2.decor) {
+      const tree = it.type === 'tree' || it.type === 'palm';
+      if (tree && Math.hypot(it.x - x, it.y - z) < it.r + 1) it.type = 'gone';
+    }
+  }
+
+  // One part of the kit's gantry with its columns `half` metres from the middle: the beam stretched, the columns moved.
+  function spreadGantry(raw, half) {
+    const move = half - GANTRY.column, stretch = 1 + move / GANTRY.beam, pos = raw.pos.slice();
+    for (let i = 2; i < pos.length; i += 3) {
+      const z = pos[i];
+      pos[i] = Math.abs(z) < GANTRY.beam ? z * stretch : z + Math.sign(z) * move;
+    }
+    return Object.assign({}, raw, { pos });
+  }
+
   function buildGantry(root, tr) {
     const M = materials();
     const g = new THREE.Group();
     const [x, y, h] = Tracks.pointAt(tr, 4, 0);
     g.position.set(x, tr.z[2], y); g.rotation.y = -h;
     const k = Math.floor(4 / tr.ds);
-    const dl = -(tr.barr[0][k] + 1.2), dr = tr.barr[1][k] + 1.2;
+    const dl = -(tr.barr[0][k] + gantryColumn(tr, 0, k)), dr = tr.barr[1][k] + gantryColumn(tr, 1, k);
     // (its fifty-odd pieces joined into one mesh per material: a draw each, not one a piece; the
     // pods' lamps keep a material per pod, which the start sequence lights)
     const byMat = new Map(), put = (geo, m, mx, cast) => { const k = byMat.get(m) || byMat.set(m, { geos: [], cast }).get(m); k.geos.push(geo.clone().applyMatrix4(mx)); };
@@ -11520,21 +11578,26 @@ void main() {
       for (const sx of [-1, 1]) put(sp, adM, at(sx * 0.66, 7.85, (dl + dr) / 2, sx * Math.PI / 2, span, 1.2), false);
     }
     // The kit's modelled gantry (js/r3-kit.js, agent B's start_gantry) where it is loaded and the preset is not a low
-    // one: its two columns, the beam and the light cluster, stretched across to the drawn towers' places. Its twenty
+    // one: its two columns, the beam and the light cluster, spread to the drawn towers' places. Its twenty
     // lamps (five pods of four) are drawn with the start sequence's own five pod materials (returned as before), so
     // the sequence lights them as it lit the drawn pods.
     if (F1.Kit && F1.Kit.use(GFX, 'start_gantry', tr)) {
       const KG = F1.Kit, a = KG.assets.start_gantry;
-      // (a copy of the asset with only some of its parts, those renamed 'ad' to take a material of the caller's)
-      const sub = (name, keep, asAd) => KG.assets[name] || (KG.assets[name] = Object.assign({}, a, { name, variants: a.variants.map(va => Object.assign({}, va, {
-        geos: [], lods: va.lods.map(r => { const o = {}; for (const p in r) if (keep(p)) o[asAd ? 'ad' : p] = r[p]; return o; }) })) }));
+      const half = (dr - dl) / 2, zc = (dl + dr) / 2, ry = -h;
+      // (a copy of the asset at this circuit's width, in place of the last circuit's, with only some of its parts, those renamed
+      // 'ad' to take a material of the caller's)
+      const partsOf = (lod, keep, asAd) => {
+        const parts = {};
+        for (const p in lod) if (keep(p)) parts[asAd ? 'ad' : p] = spreadGantry(lod[p], half);
+        return parts;
+      };
+      const sub = (name, keep, asAd) => {
+        const variants = a.variants.map(va => Object.assign({}, va, { geos: [], lods: va.lods.map(lod => partsOf(lod, keep, asAd)) }));
+        KG.assets[name] = Object.assign({}, a, { name, variants });
+        return KG.assets[name];
+      };
       const lampP = p => /^start_lamp_\d$/.test(p);
-      // (its columns stand 9.5 m either side of its middle on feet that reach 0.94 m in from there, stretched with the span: with the
-      // column 1.2 m behind the wall
-      // the foot lay 0.7 m out in front of it, on the run-off. On the side without a pit lane it starts at the wall's back)
-      const ps = tr.pit ? tr.pit.side : 1, FI = 9.5 - 0.94, cP = ps > 0 ? dr : -dl, wN = tr.barr[ps > 0 ? 0 : 1][k] + 0.1,
-        sz = Math.max((dr - dl) / 19, (cP + wN) / (9.5 + FI)), zc = (cP - 9.5 * sz) * (ps > 0 ? 1 : -1), ry = -h;
-      const it = [{ x: x + Math.sin(ry) * zc, y: tr.z[2], z: y + Math.cos(ry) * zc, h: ry, s: [1, 1, sz] }], o = { far: 2400, lod: [120, 450] };
+      const it = [{ x: x + Math.sin(ry) * zc, y: tr.z[2], z: y + Math.cos(ry) * zc, h: ry }], o = { far: 2400, lod: [120, 450] };
       const adM = M.adwall0 || (M.adwall0 = F1.R3S.wear.barrier(std({ map: adTexture(0), roughness: 0.5, side: THREE.DoubleSide, normalMap: M.adwall.normalMap })));
       KG.instances(root, sub('start_gantry#shell', p => !lampP(p)).name, it, Object.assign({ adMat: adM }, o));
       const mats = [];

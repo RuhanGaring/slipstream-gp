@@ -4,7 +4,7 @@
 // print, and run to the same result.
 //   node tools/printtest.js [name ...]     (no name: all; LIST=1 lists them)
 const fs = require('fs'), path = require('path'), { F1, World, TRACK, table } = require('./nettest'), C = F1.Car, U = F1.U, src = f => fs.readFileSync(path.join(__dirname, '../js', f), 'utf8').replace(/\r/g, '');
-for (const f of ['netset.js', 'netprint.js', 'netsame.js']) require('vm').runInThisContext(src(f), { filename: f }); const P = F1.NetPrint, S = JSON.stringify;
+for (const f of ['netset.js', 'netrules.js', 'netprint.js', 'netsame.js']) require('vm').runInThisContext(src(f), { filename: f }); const P = F1.NetPrint, S = JSON.stringify;
 let failed = 0; const say = (ok, name, text) => { if (!ok) failed++; console.log((ok ? 'ok   ' : 'FAIL ') + name.padEnd(12) + text); };
 
 // ---------- a player's own settings, out of the game's own code ----------
