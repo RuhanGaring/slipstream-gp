@@ -12590,6 +12590,13 @@ void main() {
     return o;
   }
   let carsHeld = false; // (a paused frame: the wheels stand still with the cars, as their blur already did)
+  // The red light at a car's tail: it flashes at the pit limiter, and by the rules it is on as long as the car runs on rain
+  // tyres. In the spray it is what one sees of the car ahead. (as a share of the light table's unit, some 9000 cd per m2)
+  const REAR = { FLASH: 5, RAIN: 1, BLINK_MS: 120 };
+  function rearLight(car) {
+    if (car.limiter) return Math.floor(performance.now() / REAR.BLINK_MS) % 2 ? REAR.FLASH : 0;
+    return car.compound && car.compound.wet ? REAR.RAIN : 0;
+  }
   function updateCars(cars, dt, hideHelmet, buzzCar) {
     frameNo++;
     F1.R3S.U.uLodJit.value = (frameNo % 64) * 5.588238;
@@ -12672,7 +12679,7 @@ void main() {
       const xo = G.__flapOpen != null ? G.__flapOpen : c.xm || 0;
       ud.flap += ((bu.flapPivot.children.length && bu.lodGroups ? FLAP_OPEN : -0.85) * xo - ud.flap) * Math.min(1, dt * 12);
       bu.flapPivot.rotation.z = ud.flap;
-      bu.rainMat.emissiveIntensity = c.limiter ? (Math.floor(performance.now() / 120) % 2 ? 5 : 0) : 0;
+      bu.rainMat.emissiveIntensity = rearLight(c);
       if (c.compound) RC.setCompound(body, c.compound.id);
       if (c.dm && F1.R3D) F1.R3D.sync(scene, o, c, dt); // soft-body dents and parts breaking off
       // helmet hidden for the onboard camera
