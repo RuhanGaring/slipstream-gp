@@ -56,6 +56,11 @@ const CHECKS = {
   'every detail setting has a row with all its values'() {
     for (const key of Detail.KEYS) same(valuesOf[key], Detail.VALUES[key]);
   },
+  'the light materials have one slice of shadow at every shadow setting'() {
+    const slices = evaluate('r3-shadow.js', '  const ONE_SLICE = {', '  // depth bias', 'ONE_SLICE', { Q: { low: { n: 1 } } });
+    same(Object.keys(slices), valuesOf.shadows.filter(value => value !== 'off'));
+    for (const level of Object.values(slices)) same(level.n, 1);
+  },
   'no code asks for the level by its name'() {
     const asks = /\b(GFX|gfx|gx)\.(lite|potato|rock|boot|preset\s*===?)/;
     const files = fs.readdirSync(path.join(__dirname, '../js')).filter(name => name.endsWith('.js') && name !== 'gfx-detail.js');
