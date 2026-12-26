@@ -20,13 +20,13 @@ under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by
 Changes made for this game (`tools/car_prep26.mjs`, packed into script files by `tools/car_pack.py`): re-axed and placed so each car's steering wheel sits at
 the driver's hands, wheels and steering wheel split out so they turn, simplified into two levels of detail
 plus a far mesh with baked colours, the models' race numbers removed (the game draws its own), and textures
-resized and re-encoded as WebP. The models' own materials and textures are otherwise kept as made. One team
+resized and re-encoded as WebP. The teams' and sponsors' names and logos were replaced with the game's own
+(2026-12-19); the models' materials and textures are otherwise kept as made. One team
 (Tessera) runs the FW48 with its colours turned in the shader.
 
-The liveries carry the real teams' and sponsors' names and logos, which are trademarks of their owners; the
-game is not affiliated with or endorsed by any of them. The source files' texture names suggest parts of
-them came from earlier community mods, so check the provenance before any commercial use. The teams,
-drivers and circuits in the game are fictional.
+The cars are modelled on real 2026 cars. The game is not affiliated with or endorsed by any team, manufacturer or
+sponsor. The source files' texture names suggest parts of them came from earlier community mods, so check the
+provenance before any commercial use. The teams, drivers and circuits in the game are fictional.
 
 
 ## Safety car
