@@ -10814,10 +10814,15 @@ void main() {
     const stands = W2.decor.filter(it => it.type === 'stand' || it.type === 'garage' || it.type === 'building' || it.type === 'lot' || it.type === 'poly');
     const cams = (tr.__ml && tr.__ml.cams) || [];
     const RJ = { why: '' }, FD = tr.__fansDbg = []; // (why each corner's people were turned away: for the test tools)
+    // (the plain differences first: nearly everything is far off, and the exact distance is dear)
+    const within = (dx, dz, r) => Math.abs(dx) < r && Math.abs(dz) < r && Math.hypot(dx, dz) < r;
     const away = (x, z) => {
-      for (const it of stands) { const r = it.type === 'stand' ? 22 : it.type === 'poly' ? 60 : it.type === 'garage' ? 30 : Math.max(it.w || 20, it.h || 20) * 0.7; if (Math.hypot(it.x - x, it.y - z) < r) { RJ.why = 'dec_' + it.type; return false; } }
-      for (const f of venue || []) if (Math.hypot(f.x - x, f.y - z) < f.r + 3) { RJ.why = 'venue'; return false; }
-      for (const m of tr.__masts || []) if (Math.hypot(m[0] - x, m[1] - z) < 1.5) { RJ.why = 'mast'; return false; }
+      for (const it of stands) {
+        const r = it.type === 'stand' ? 22 : it.type === 'poly' ? 60 : it.type === 'garage' ? 30 : Math.max(it.w || 20, it.h || 20) * 0.7;
+        if (within(it.x - x, it.y - z, r)) { RJ.why = 'dec_' + it.type; return false; }
+      }
+      for (const f of venue || []) if (within(f.x - x, f.y - z, f.r + 3)) { RJ.why = 'venue'; return false; }
+      for (const m of tr.__masts || []) if (within(m[0] - x, m[1] - z, 1.5)) { RJ.why = 'mast'; return false; }
       // (and 3 m clear of a camera tower's 2.3 m square, built first: marshalLayout)
       for (const q of cams) if (Math.abs(q.x - x) < 8 && Math.abs(q.z - z) < 8 && Math.hypot(q.x - x, q.z - z) < q.r + 3.6) { RJ.why = 'cam'; return false; }
       // (never on the service road: the exact distance to its points nearby, not its coarse cells,
