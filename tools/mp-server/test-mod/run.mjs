@@ -40,7 +40,7 @@ try {
 
   part('reports'); const L = [a, b, c, d]; const HIT = { hits: [[30, 1, 0, 6, 1, 90], [60, 1, 2, 7, 2, 85]] };
   for (const p of L) await p.race(1); ck((await a.report(b, 1, 1, record(L, a, HIT))).ok === 1, 'a report is taken'); ck((await a.report(b, 2, 1)).no === 'again', 'one for a player and race'); ck((await a.report(a, 1)).no === 'self', 'none about oneself'); ck((await a.report('zzzzzzzz', 1)).s === 404 && (await e.hello()) && (await e.ask('report', { t: e.t, room: R1, tag: a.tag, about: b.tag, why: 1, rn: 1 })).s === 403, 'only by and about people of the room');
-  ck((await c.report(b, 9)).s === 400 && (await c.report(b, 1.5)).s === 400 && (await c.report(b, 1, 1, { who: 'x' })).s === 400 && (await c.report(b, 1, 1, { who: [], hits: [[1, 1, 1, 1, 1, 1]] })).s === 400 && (await c.report(b, 1, 1, { who: [], hits: Array(41).fill([1, 1, 2, 1, 1, 50]) })).s === 400 && (await c.ask('report', null, { raw: '{"t":"' + c.t + '","ev":"' + 'y'.repeat(12000) + '"}' })).s === 400, 'false and huge data is refused');
+  ck((await c.report(b, 9)).s === 400 && (await c.report(b, 1.5)).s === 400 && (await c.report(b, 1, 1, { who: 'x' })).s === 400 && (await c.report(b, 1, 1, { who: [], hits: [[1, 1, 1, 1, 1, 1]] })).s === 400 && (await c.report(b, 1, 1, { who: [], hits: Array(41).fill([1, 1, 2, 1, 1, 50]) })).s === 400 && (await c.ask('report', null, { raw: '{"t":"' + c.t + '","ev":"' + 'y'.repeat(16000) + '"}' })).s === 400, 'false and huge data is refused');
   ck((await b.race(1)).want === 1 && (await d.race(1)).want === 1, 'the others are asked for their records'); const told = await b.race(1); ck(!JSON.stringify(told).includes('report') && told.me.length === 0, 'and the reported player is not told why', told);
   await d.proof(1, record(L, d, HIT)); await b.proof(1, record(L, b, { hits: [] })); ck((await d.race(1)).want === 0, 'each record is wanted once'); let q = await A.get('reports'); ck(q.all === 1 && q.list[0].yes === 1 && q.list[0].apart === 1, 'the others bear it out', q.list); const no1 = q.list[0].no, s1 = q.list[0].score; await c.report(b, 1, 1, record(L, c, HIT)); q = await A.get('reports'); ck(q.all === 1 && q.list[0].apart === 2 && q.list[0].score > s1, 'a second reporter joins the case, which weighs more', q.list);
   const C1 = await A.get('case?no=' + no1), hit = C1.races[0].lines.filter(l => l.k === 'hit'); ck(C1.races[0].src.length === 4 && hit.length === 2 && hit.every(l => l.from.length === 3) && C1.races[0].src.some(s => s.kind === 'self') && C1.races[0].src.some(s => /host/.test(s.as)), 'the case shows each line with who has it', C1.races[0]);
@@ -49,6 +49,39 @@ try {
   const R2 = 'GHJKLM', l = new Player('Liar'), v = new Player('Victim'), w1 = new Player('Wit'), w2 = new Player('Wat'), LL = [l, v, w1, w2]; for (const [i, p] of LL.entries()) { await p.enter(R2, i === 2); await p.race(1); } const lie = record(LL, l, { hits: [[20, 1, 0, 9, 1, 99]] }); await l.report(v, 1, 1, lie); for (const p of [v, w1, w2]) await p.proof(1, record(LL, p, { hits: [] })); const cv = (await A.get('reports')).list.find(c => c.name === 'Victim'); ck(cv && cv.not === 1 && cv.score < 0.6, 'a liar\'s report is seen as such', cv); ck((await A.get('case?no=' + cv.no)).races[0].lines[0].from.length === 1, 'their record stands alone'); await A.post('act', { id: cv.id, no: cv.no, kind: 'dismiss' });
   for (let i = 2; i < 5; i++) { await l.report(v, 1, i); const c = (await A.get('reports')).list.find(c => c.name === 'Victim'); await A.post('act', { id: c.id, no: c.no, kind: 'dismiss' }); } await l.report(v, 1, 6); const weak = (await A.get('reports')).list.find(c => c.name === 'Victim'); ck(weak.weak && (await A.get('player?id=' + l.id)).bad === 4, 'who is mostly wrong weighs less and is flagged', weak); await A.post('act', { id: weak.id, no: weak.no, kind: 'dismiss', fair: true }); ck((await A.get('player?id=' + l.id)).bad === 4, 'cannot tell counts against nobody');
   let last = null; for (let i = 7; i < 20; i++) last = await l.report(v, 1, i); ck(last.no === 'many' && last.s === 429, 'ten reports a day at most', last); { const c = (await A.get('reports')).list.find(c => c.name === 'Victim'); await A.post('act', { id: c.id, no: c.no, kind: 'dismiss' }); }
+
+  part('chat');
+  {
+    const room = 'CHATRM', P = [new Player('Quiet'), new Player('Loud'), new Player('Third')], [quiet, loud, third] = P;
+    for (const [i, p] of P.entries()) {
+      await p.enter(room, i === 0);
+      await p.race(1);
+    }
+    const said = [[12, loud.tag, 'Out of my way'], [14.5, loud.tag, '<img src=x onerror=1>\u202e'], [20, quiet.tag, 'No need for that']];
+    const has = (p, chat) => Object.assign(record(P, p, {}), { chat });
+    ck((await quiet.hello()).flags.chat === true, 'the game is told that there is a chat');
+    for (const chat of [[[1, loud.tag, 5]], Array(21).fill(said[0])]) {
+      const r = await quiet.report(loud, 6, 1, has(quiet, chat));
+      ck(r.s === 400, 'false lines and too many are refused', r);
+    }
+    ck((await quiet.report(loud, 6, 1, has(quiet, said))).ok === 1, 'a report for the chat is taken');
+    await third.proof(1, has(third, said.slice(0, 1)));
+    const c = (await A.get('reports')).list.find(c => c.name === 'Loud');
+    const lines = (await A.get('case?no=' + c.no)).races[0].lines.filter(l => l.k === 'chat'), [one, two] = lines;
+    ck(c.why[6] === 1 && lines.length === 2 && one.text === 'Out of my way', 'the case has the lines of that player', lines);
+    ck(one.from.length === 2 && two.from.length === 1, 'and who has them', lines);
+    ck(!lines[1].text.includes('\u202e') && (await A.get('today')).why.length === 6, 'no direction marks; counted by its reason');
+    const most = Array.from({ length: 20 }, (_, i) => [i, loud.tag, '\u{1F44D}'.repeat(80)]), full = has(third, most);
+    full.hits = Array.from({ length: 40 }, (_, i) => [1234.5 + i, 1, 2, 12.3, 10, 100]);
+    full.says = Array.from({ length: 60 }, (_, i) => [1234.5 + i, loud.tag, 7]);
+    ck((await third.report(loud, 6, 1, full)).ok === 1, 'the fullest record there can be is taken');
+    await A.post('act', { id: loud.id, no: c.no, kind: 'warn', why: 6 });
+    await loud.hello();
+    ck(loud.me[0].why === 6, 'told with its reason', loud.me);
+    await A.post('set', { chat: false });
+    ck((await quiet.hello()).flags.chat === false, 'the switch');
+    await A.post('set', { chat: true });
+  }
 
   part('decisions'); const bid = b.id; const act = await A.post('act', { id: bid, no: no1, kind: 'ban', why: 1, len: 'day', say: '<b>Slow</b> down' }); ck(act.ok === 1 && act.undo > 0, 'a ban', act); await test('did'); const shut = await b.enter('NPQRST'); ck(shut.why === 'banned' && shut.no === no1 && shut.reason === 1 && shut.until > Date.now() + 23 * H, 'bans at the door, with number, reason and end', shut); await b.hello(); ck(b.me[0].kind === 'ban' && b.me[0].say === '<b>Slow</b> down' && b.me[0].appeal === 'may', 'and the player can read it', b.me); ck((await A.get('player?id=' + a.id)).good === 1, 'the reporters were right');
   ck((await A.post('act', { id: bid, no: no1, kind: 'warn', why: 1 })).no === 'closed', 'a case is decided once'); ck((await A.post('undo', { n: act.undo })).no0 === undefined && (await b.enter('NPQRST')).ok, 'undone, the player is back'); ck((await A.get('case?no=' + no1)).open === 1 && (await A.get('player?id=' + a.id)).good === 0, 'and the case is open as before'); ck((await A.post('undo', { n: act.undo })).s === 404, 'undone once');

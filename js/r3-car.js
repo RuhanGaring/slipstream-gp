@@ -801,6 +801,54 @@
     MD.midG = [[build(false, mid), MD.farG[0][1]], [build(true, mid), (MD.farG[1] || [])[1] || farMaterial(MD, true)]].filter(x => x[0]);
     return MD.farG;
   }
+  // The atlases' few materials, one for each kind of surface, kept for good: made for every surface of every car and thrown
+  // away, their shaders were built anew for each car. What differs between surfaces is set as each is drawn (atlasDraw).
+  const ATLAS_MATS = new Map();
+  function atlasMaterial(defines) {
+    const kind = Object.keys(defines).join();
+    if (!ATLAS_MATS.has(kind)) {
+      ATLAS_MATS.set(kind, new THREE.ShaderMaterial({
+        uniforms: { uMap: { value: null }, uCol: { value: new THREE.Vector4() }, uTurn: { value: new THREE.Vector2(1, 0) } },
+        defines,
+        vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        fragmentShader: [
+          'uniform sampler2D uMap; uniform vec4 uCol; uniform vec2 uTurn; varying vec2 vU;',
+          'void main() {',
+          '  vec4 c = uCol;',
+          '#ifdef HAS_MAP', '  c *= texture2D(uMap, vU);', '#endif',
+          '#ifdef SOLID', '  c.a = 1.0;', '#endif',
+          '#ifdef TYRE',
+          '  { float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));',
+          '    c.rgb = mix(c.rgb, vec3(0.031), (1.0 - smoothstep(0.1, 0.22, mx)) * (1.0 - smoothstep(0.05, 0.12, mx - mn))); }',
+          '#endif',
+          // (the 2026 tyre's texture is masks: rubber, and its markings in a neutral grey, since the
+          // atlas is shared by cars on different compounds)
+          '#ifdef TYMASK',
+          '  { vec4 m = texture2D(uMap, vU); c = vec4(mix(mix(vec3(0.034), vec3(0.4), m.r), vec3(0.7), m.g), 1.0); }',
+          '#endif',
+          '#ifdef HUE',
+          '  { const mat3 toY = mat3(0.299, 0.596, 0.211, 0.587, -0.274, -0.523, 0.114, -0.322, 0.312);',
+          '    const mat3 toR = mat3(1.0, 1.0, 1.0, 0.956, -0.272, -1.106, 0.621, -0.647, 1.703);',
+          '    vec3 yiq = toY * c.rgb; float cs = uTurn.x, sn = uTurn.y;',
+          '    yiq.yz = vec2(yiq.y * cs - yiq.z * sn, yiq.y * sn + yiq.z * cs);',
+          '    c.rgb = max(toR * yiq, 0.0); }',
+          '#endif',
+          '  gl_FragColor = c;',
+          '}'].join('\n'),
+        depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
+      }));
+    }
+    return ATLAS_MATS.get(kind);
+  }
+  function atlasDraw(map, col, turn) {
+    return (r, s, c, g, material) => {
+      const u = material.uniforms;
+      u.uMap.value = map;
+      u.uCol.value.copy(col);
+      u.uTurn.value.copy(turn);
+      material.uniformsNeedUpdate = true;
+    };
+  }
   // The atlas: each surface's texture drawn into its chart in the car's own colours, the rubber as
   // the tyre shader paints it and a team's hue turn applied. A chart's rim repeats the texture, so
   // lower mip levels do not bleed the neighbouring chart in.
@@ -813,43 +861,24 @@
       const A = FAR_ATLAS(), rt = new THREE.WebGLRenderTarget(A, A, { depthBuffer: false, stencilBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, type: THREE.UnsignedByteType, format: THREE.RGBAFormat, colorSpace: THREE.SRGBColorSpace });
       rt.texture.anisotropy = 8;
       const scene = new THREE.Scene(), cam = new THREE.Camera(), a = (MD.hue * Math.PI) / 180, disp = [];
+      const turn = new THREE.Vector2(+Math.cos(a).toFixed(5), +Math.sin(a).toFixed(5));
       for (const ch of MD.farCh) {
         const M = MD.mats[ch.m], o = MD.meta.mats[ch.m], pad = Math.max(1, ch.s >> 6), I = ch.s - pad * 2;
         const x0 = ch.x / A * 2 - 1, x1 = (ch.x + ch.s) / A * 2 - 1, y0 = ch.y / A * 2 - 1, y1 = (ch.y + ch.s) / A * 2 - 1, u0 = -pad / I, u1 = 1 + pad / I;
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y0, 0, x1, y1, 0, x0, y1, 0]), 3));
         g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([u0, u0, u1, u0, u1, u1, u0, u0, u1, u1, u0, u1]), 2));
-        const mat = new THREE.ShaderMaterial({
-          uniforms: { uMap: { value: M.map || null }, uCol: { value: new THREE.Vector4(o.c[0], o.c[1], o.c[2], o.a === 'O' ? 1 : o.c[3]) } },
-          defines: Object.assign({}, M.map ? { HAS_MAP: 1 } : {}, o.a === 'O' ? { SOLID: 1 } : {}, surface(M.name || '') === 'tyre' ? (M.userData.tyMask ? { TYMASK: 1 } : { TYRE: 1 }) : {}, MD.hue && M.map ? { HUE: 1 } : {}),
-          vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-          fragmentShader: [
-            'uniform sampler2D uMap; uniform vec4 uCol; varying vec2 vU;',
-            'void main() {',
-            '  vec4 c = uCol;',
-            '#ifdef HAS_MAP', '  c *= texture2D(uMap, vU);', '#endif',
-            '#ifdef SOLID', '  c.a = 1.0;', '#endif',
-            '#ifdef TYRE',
-            '  { float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));',
-            '    c.rgb = mix(c.rgb, vec3(0.031), (1.0 - smoothstep(0.1, 0.22, mx)) * (1.0 - smoothstep(0.05, 0.12, mx - mn))); }',
-            '#endif',
-            // (the 2026 tyre's texture is masks: rubber, and its markings in a neutral grey, since the
-            // atlas is shared by cars on different compounds)
-            '#ifdef TYMASK',
-            '  { vec4 m = texture2D(uMap, vU); c = vec4(mix(mix(vec3(0.034), vec3(0.4), m.r), vec3(0.7), m.g), 1.0); }',
-            '#endif',
-            '#ifdef HUE',
-            '  { const mat3 toY = mat3(0.299, 0.596, 0.211, 0.587, -0.274, -0.523, 0.114, -0.322, 0.312);',
-            '    const mat3 toR = mat3(1.0, 1.0, 1.0, 0.956, -0.272, -1.106, 0.621, -0.647, 1.703);',
-            `    vec3 yiq = toY * c.rgb; float cs = ${Math.cos(a).toFixed(5)}, sn = ${Math.sin(a).toFixed(5)};`,
-            '    yiq.yz = vec2(yiq.y * cs - yiq.z * sn, yiq.y * sn + yiq.z * cs);',
-            '    c.rgb = max(toR * yiq, 0.0); }',
-            '#endif',
-            '  gl_FragColor = c;',
-            '}'].join('\n'),
-          depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
-        });
-        const q = new THREE.Mesh(g, mat); q.frustumCulled = false; scene.add(q); disp.push(g, mat);
+        const defines = {};
+        if (M.map) defines.HAS_MAP = 1;
+        if (o.a === 'O') defines.SOLID = 1;
+        if (surface(M.name || '') === 'tyre') defines[M.userData.tyMask ? 'TYMASK' : 'TYRE'] = 1;
+        if (MD.hue && M.map) defines.HUE = 1;
+        const col = new THREE.Vector4(o.c[0], o.c[1], o.c[2], o.a === 'O' ? 1 : o.c[3]);
+        const q = new THREE.Mesh(g, atlasMaterial(defines));
+        q.frustumCulled = false;
+        q.onBeforeRender = atlasDraw(M.map || null, col, turn);
+        scene.add(q);
+        disp.push(g);
       }
       const was = R.getRenderTarget(), ac = R.autoClear, cc = new THREE.Color(), ca = R.getClearAlpha(), sm = R.shadowMap.autoUpdate;
       R.getClearColor(cc); R.autoClear = true; R.setClearColor(0x000000, 0); R.shadowMap.autoUpdate = false;

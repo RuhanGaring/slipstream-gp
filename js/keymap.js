@@ -19,7 +19,8 @@
     ['up', 'Shift up', 'KeyE'],
     ['down', 'Shift down', 'KeyQ'],
     ['ers', 'Energy mode', 'KeyX'],
-    ['msg', 'Quick message (multiplayer)', 'KeyB']
+    ['msg', 'Quick message (multiplayer)', 'KeyB'],
+    ['chat', 'Write a message (multiplayer)', 'Enter']
   ];
   const MESSAGE_KEYS = ['KeyB', 'KeyN', 'KeyV', 'KeyJ', 'KeyL'];
   const KEY_LABEL = {
@@ -41,20 +42,23 @@
     constructor(read, write) {
       this.write = write;
       this.binds = read(defaults());
-      this.placeMessageKey();
+      this.placeMessageKeys();
       this.build();
     }
 
-    // (the message key came later than the others: whoever has its default on something else gets the next free one)
-    placeMessageKey() {
-      const { binds } = this, taken = ACTIONS.filter(([id]) => id !== 'msg').map(([id]) => binds[id]);
-      if (taken.includes(binds.msg)) binds.msg = MESSAGE_KEYS.find(key => !taken.includes(key)) || binds.msg;
+    // (the two keys for messages came later than the others: whoever has their default on something else gets the next free one)
+    placeMessageKeys() {
+      const { binds } = this;
+      for (const own of ['msg', 'chat']) {
+        const taken = ACTIONS.filter(([id]) => id !== own).map(([id]) => binds[id]);
+        if (taken.includes(binds[own])) binds[own] = MESSAGE_KEYS.find(key => !taken.includes(key)) || binds[own];
+      }
     }
 
-    // from the key pressed to the default key it stands for
+    // from the key pressed to the default key it stands for (Enter without the chat on it still picks in the lists)
     build() {
       const moved = ACTIONS.filter(([id, , key]) => this.binds[id] !== key);
-      this.remap = new Map(moved.map(([, , key]) => [key, 'None']));
+      this.remap = new Map(moved.map(([, , key]) => [key, key === 'Enter' ? 'NumpadEnter' : 'None']));
       for (const [id, , key] of moved) this.remap.set(this.binds[id], key);
     }
 
