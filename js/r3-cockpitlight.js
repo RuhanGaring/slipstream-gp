@@ -268,7 +268,7 @@
     {
       // (an onboard camera shows such shade lighter than it is against the sunlit road: its picture is flatter in the dark
       // than the game's. The more shut in a place is, the more it gets, up to uCkShown; in the open nothing.
-      // It is daylight's shade that shows so: with the light outside it falls, to uCkNight under the floodlights)
+      // Under the floodlights it goes up to uCkNight, which keeps a night cockpit as light as it was)
       float ckMost = mix(uCkShown, uCkNight, uFloodOn);
       float ckLift = ckMost / (1.0 + (ckMost - 1.0) * vCk.a), ckSky = vCk.a * ckLift;
       reflectedLight.indirectDiffuse *= ckSky;
