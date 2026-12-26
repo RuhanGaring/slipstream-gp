@@ -17,6 +17,7 @@ const CHECKS = [
   ['hurt', 'a broken front wing costs an AI car what it should', 'hurttest.js', [], true],
   ['race', 'the same races come out the same twice', 'racehash.js', ['--twice'], true],
   ['physics', 'the car against real figures', 'physsuite.js', [], false, [/step cost/, 'a time, which says something on an idle computer only']],
+  ['pictures', 'every kind of picture in an imported track is unpacked right', 'picstest.js', []],
   ['ghost', 'the time trial ghost stays on its lap', 'ghosttest.js', []],
   ['tunnel', 'the tunnel takes good laps and refuses broken ones', 'tunneltest.js', []],
   ['shore', 'the harbour\'s water finds the land where it stands', 'shoretest.js', []],

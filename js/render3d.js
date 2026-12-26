@@ -14204,7 +14204,12 @@ void main() {
     if (state.wheel) spinWheel(state.wheel, clock);
     if (state.root && state.root.userData.farList) {
       const cp = camera.position, lift = 1 + Math.max(0, cp.y - (o.focus ? o.focus.z || 0 : 0)) / 40;
-      for (const m of state.root.userData.farList) { const b = m.geometry.boundingSphere, c = b.center, dx = c.x - cp.x, dz = c.z - cp.z, r = m.userData.far * lift + b.radius; m.visible = dx * dx + dz * dz < r * r; }
+      for (const m of state.root.userData.farList) {
+        const b = m.geometry.boundingSphere, turn = m.userData.turn; // (turn: one of several versions of a thing, js/r3-ac.js)
+        const dx = (turn ? turn.x : b.center.x) - cp.x, dz = (turn ? turn.z : b.center.z) - cp.z, d2 = dx * dx + dz * dz;
+        const r = turn ? turn.r : b.radius, most = m.userData.far * lift + r, least = turn && turn.from ? turn.from * lift + r : 0;
+        m.visible = d2 < most * most && d2 >= least * least;
+      }
       if (F1.Kit) F1.Kit.update(state.root, cp, lift); // (the kit's chunks: their level of detail by distance)
     }
     // tree draw distance (advanced graphics; 700 m in Rock): tiles whose nearest edge is further are skipped
