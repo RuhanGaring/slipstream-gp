@@ -434,6 +434,7 @@
 uniform highp sampler2DShadow r3ShMap;
 float r3LiteSun( vec3 at ) {
   #ifdef R3_SOFT_SUN
+    at.z -= r3Pcss.y / r3Pcss.x; // (one texel nearer the sun, or the hand's own steps in the coarse map cut its light)
     vec2 across = vec2( 0.01 / ( r3Pcss.y * float( textureSize( r3ShMap, 0 ).x ) ), 0.0 ), along = across.yx;
     return 0.25 * ( textureLod( r3ShMap, at + vec3( across + 0.4 * along, 0.0 ), 0.0 )
       + textureLod( r3ShMap, at - vec3( across + 0.4 * along, 0.0 ), 0.0 )

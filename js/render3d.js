@@ -13635,7 +13635,7 @@ void main() {
     // (what the draws built: the shadow maps' own programs among them)
     const tq = performance.now(), postP = F1.R3Post.Q.on ? F1.R3Post.precompile() : null;
     ylog('post', tq); ylog('sync part', tIn);
-    return Promise.all([drawn.then(allReady).catch(() => {}), postP]).then(() => {
+    return Promise.all([drawn.then(allReady).catch(() => {}), postP, F1.R3CockpitLight.settled()]).then(() => {
       rt.dispose();
       if (!over()) F1.R3Programs.tidy(renderer);
       U.measure('shaders: all', t0, performance.now());

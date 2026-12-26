@@ -234,7 +234,8 @@
     // the weave fades out as it gets finer than the screen can show, or it would shimmer
     float gvPixel = max(length(dFdx(gvAt)), length(dFdy(gvAt)));
     float gvNear = 1.0 - smoothstep(0.0003, 0.0009, gvPixel);
-    float gvStitches = 1.0 - smoothstep(0.0002, 0.0004, gvPixel); // (a stitch in relief takes two pixels at least)
+    // (in relief a stitch takes four pixels at least: with fewer its slopes are guesses, and dark dots stand on the lit cloth)
+    float gvStitches = 1.0 - smoothstep(0.00012, 0.00025, gvPixel);
     // (the thicker and thinner yarns of the suit's weave run through the knit too: seen from further off they are what
     // tells cloth from rubber)
     float gvYarn = (gvWeave.r - 0.42) * 1.3;

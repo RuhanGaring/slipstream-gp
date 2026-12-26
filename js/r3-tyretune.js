@@ -247,7 +247,7 @@
     { group: 'Shade and darks', key: 'ckShown', label: 'Cockpit: shade as an onboard camera shows it (x)',
       type: 'f', min: 1, max: 12, step: 0.1, def: 5, u: 'uCkShown' },
     { group: 'Shade and darks', key: 'ckVeil', label: 'Cockpit: haze of the camera\u2019s glass over the shade',
-      type: 'f', min: 0, max: 0.04, step: 0.001, def: 0.008, u: 'uCkVeil' },
+      type: 'f', min: 0, max: 0.04, step: 0.001, def: 0.005, u: 'uCkVeil' },
     { group: 'Shade and darks', key: 'ckBounce', label: 'Cockpit: light from sunlit suit, gloves and paint (x)',
       type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uCkBounce' },
     { group: 'Shade and darks', key: 'ssao', label: 'Screen-space occlusion (corners, crevices)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.6, post: 'ao' },

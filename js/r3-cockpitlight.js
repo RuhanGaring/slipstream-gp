@@ -110,17 +110,17 @@
 
   // ---------- a car's meshes ----------
   const _p = new THREE.Vector3(), _n = new THREE.Vector3(), _tip = new THREE.Vector3();
-  const _toCar = new THREE.Matrix4(), _inverse = new THREE.Matrix4(), _turn = new THREE.Matrix3();
+  const _inverse = new THREE.Matrix4();
   const NORMAL_STEP = 0.01; // metres
 
   // vertex i of a mesh in the car's frame, into _p; the arms as their bones hold them
-  function placeVertex(mesh, i) {
+  function placeVertex(mesh, i, toCar) {
     _p.fromBufferAttribute(mesh.geometry.attributes.position, i);
     if (mesh.isSkinnedMesh) mesh.applyBoneTransform(i, _p);
-    _p.applyMatrix4(_toCar);
+    _p.applyMatrix4(toCar);
   }
   // the way it faces there, into _n
-  function turnNormal(mesh, i) {
+  function turnNormal(mesh, i, toCar, turn) {
     const { position, normal } = mesh.geometry.attributes;
     _n.fromBufferAttribute(normal, i);
     if (mesh.isSkinnedMesh) {
@@ -129,9 +129,9 @@
       mesh.applyBoneTransform(i, _p);
       mesh.applyBoneTransform(i, _tip);
       _n.copy(_tip).sub(_p);
-      _p.applyMatrix4(_toCar);
+      _p.applyMatrix4(toCar);
     }
-    _n.applyMatrix3(_turn).normalize();
+    _n.applyMatrix3(turn).normalize();
   }
   // the wave at k and k + 1 of _sum, counted from another direction
   function turnWave(k, angle) {
@@ -139,28 +139,35 @@
     _sum[k] = cos * Math.cos(angle) + sin * Math.sin(angle);
     _sum[k + 1] = sin * Math.cos(angle) - cos * Math.sin(angle);
   }
-  // Every mesh whose shader reads aCk needs one: WebGL gives a missing attribute what the last draw left in its slot.
-  function lightMesh(mesh, table) {
-    const { position, normal } = mesh.geometry.attributes, count = position.count;
-    const light = new Uint8Array(count * 4), round = new Int8Array(count * 4);
-    _toCar.multiplyMatrices(_inverse, mesh.matrixWorld);
-    _turn.getNormalMatrix(_toCar);
-    const turn = Math.atan2(_toCar.elements[2], _toCar.elements[0]); // of the mesh's own x axis, from the car's
-    for (let i = 0; i < count; i++) {
-      placeVertex(mesh, i);
-      const inside = table && normal ? insideBox(table.box, _p) : 0;
-      light[i * 4 + 3] = BYTE; // (out in the open)
+  // Every mesh whose shader reads aCk needs one: WebGL gives a missing attribute what the last draw left in its slot. So it
+  // is there at once, as out in the open, and filled in afterwards.
+  function openAttributes(geometry) {
+    const count = geometry.attributes.position.count, light = new Uint8Array(count * 4), round = new Int8Array(count * 4);
+    for (let i = 3; i < light.length; i += 4) light[i] = BYTE;
+    geometry.setAttribute('aCk', new THREE.BufferAttribute(light, 4, true));
+    geometry.setAttribute('aCkRound', new THREE.BufferAttribute(round, 4, true));
+  }
+  // Fills in a mesh's light, a few hundred vertices a step. toCar: where the mesh was in the car when it was given.
+  const STEP_VERTICES = 256;
+  function* lightMesh(mesh, table, toCar) {
+    const { aCk, aCkRound } = mesh.geometry.attributes, light = aCk.array, round = aCkRound.array;
+    const turn = new THREE.Matrix3().getNormalMatrix(toCar);
+    const heading = Math.atan2(toCar.elements[2], toCar.elements[0]); // of the mesh's own x axis, from the car's
+    for (let i = 0; i < aCk.count; i++) {
+      if (i % STEP_VERTICES === STEP_VERTICES - 1) yield;
+      placeVertex(mesh, i, toCar);
+      const inside = insideBox(table.box, _p);
       if (inside <= 0) continue;
-      turnNormal(mesh, i);
+      turnNormal(mesh, i, toCar, turn);
       if (!gather(table, _p, _n)) continue;
       for (let c = 0; c < 3; c++) light[i * 4 + c] = Math.round(Math.sqrt(_sum[c]) * inside * BYTE);
       light[i * 4 + 3] = Math.round((1 + (_sum[3] - 1) * inside) * BYTE);
-      turnWave(4, turn);
-      turnWave(6, 2 * turn);
+      turnWave(4, heading);
+      turnWave(6, 2 * heading);
       for (let c = 0; c < 4; c++) round[i * 4 + c] = Math.round(THREE.MathUtils.clamp(_sum[4 + c], -1, 1) * SIGNED);
     }
-    mesh.geometry.setAttribute('aCk', new THREE.BufferAttribute(light, 4, true));
-    mesh.geometry.setAttribute('aCkRound', new THREE.BufferAttribute(round, 4, true));
+    aCk.needsUpdate = true;
+    aCkRound.needsUpdate = true;
   }
   // body: a car as js/r3-car.js builds it, at rest. Geometries are shared by the cars of a model: each is done once.
   function light(body) {
@@ -168,9 +175,32 @@
     body.updateMatrixWorld(true);
     _inverse.copy(body.matrixWorld).invert();
     body.traverse(mesh => {
-      if (!mesh.isMesh || Array.isArray(mesh.material) || !mesh.material.userData.cockpitLight) return;
-      if (!mesh.geometry.attributes.aCk) lightMesh(mesh, table);
+      if (!mesh.isMesh || Array.isArray(mesh.material) || !mesh.material.userData.cockpitLight || mesh.geometry.attributes.aCk) return;
+      openAttributes(mesh.geometry);
+      if (!table || !mesh.geometry.attributes.normal) return;
+      const steps = lightMesh(mesh, table, new THREE.Matrix4().multiplyMatrices(_inverse, mesh.matrixWorld));
+      if (mesh.isSkinnedMesh) while (!steps.next().done); // (the arms at once: they may have moved by the next step)
+      else waiting.push(steps);
     });
+    if (waiting.length && !working) working = work();
+  }
+
+  // ---------- the work in steps ----------
+  // Nine car models are most of two seconds of work: a slice at a time, so that no picture waits for it.
+  const SLICE = 6; // milliseconds
+  const waiting = [];
+  let working = null;
+  async function work() {
+    while (waiting.length) {
+      await F1.U.wait(0);
+      const until = performance.now() + SLICE;
+      while (waiting.length && performance.now() < until) if (waiting[0].next().done) waiting.shift();
+    }
+    working = null;
+  }
+  // resolves once every car given so far has its light: the loading waits for it
+  function settled() {
+    return working || Promise.resolve();
   }
 
   // ---------- the shader ----------
@@ -195,6 +225,7 @@
     varying float vCkRound;
     uniform float uCkBounce;
     uniform float uCkShown;
+    uniform float uCkNight;
     uniform float uCkVeil;
 
     // How much sun the cockpit as a whole is in, 0 behind a building or in a tunnel: the sun's shadow map is asked past
@@ -236,8 +267,10 @@
   const FRAGMENT_LIGHT = `
     {
       // (an onboard camera shows such shade lighter than it is against the sunlit road: its picture is flatter in the dark
-      // than the game's. The more shut in a place is, the more it gets, up to uCkShown; in the open nothing)
-      float ckLift = uCkShown / (1.0 + (uCkShown - 1.0) * vCk.a), ckSky = vCk.a * ckLift;
+      // than the game's. The more shut in a place is, the more it gets, up to uCkShown; in the open nothing.
+      // It is daylight's shade that shows so: with the light outside it falls, to uCkNight under the floodlights)
+      float ckMost = mix(uCkShown, uCkNight, uFloodOn);
+      float ckLift = ckMost / (1.0 + (ckMost - 1.0) * vCk.a), ckSky = vCk.a * ckLift;
       reflectedLight.indirectDiffuse *= ckSky;
       reflectedLight.indirectSpecular *= ckSky;
       #ifdef USE_CLEARCOAT
@@ -255,9 +288,9 @@
             normal, normalize(vViewPosition), material.specularColor, material.specularF90, material.roughness);
           reflectedLight.indirectDiffuse += ckBounce * ckInto * ckSun.color * BRDF_Lambert(diffuseColor.rgb + ckMirrored);
           // (the bright picture round the cockpit scatters in the camera's glass: in no real frame is a dark corner quite
-          // black. By night there is only dark round it)
-          vec3 ckRound = (irradiance + iblIrradiance) * (1.0 - vRoofK) + uTunIrr * vTunK + ckSun.color * ckLit;
-          reflectedLight.indirectSpecular += ckRound * RECIPROCAL_PI * uCkVeil * (1.0 - vCk.a) * (1.0 - uFloodOn);
+          // black. By night the floodlit road is a small part of it)
+          vec3 ckRound = (irradiance + iblIrradiance) * (1.0 - vRoofK) + uTunIrr * vTunK + ckSun.color * ckLit * (1.0 - uFloodOn);
+          reflectedLight.indirectSpecular += ckRound * RECIPROCAL_PI * uCkVeil * (1.0 - vCk.a);
         }
       #endif
     }
@@ -286,5 +319,5 @@
     return m;
   }
 
-  F1.R3CockpitLight = { light, receive };
+  F1.R3CockpitLight = { light, settled, receive };
 })(typeof window !== 'undefined' ? window : globalThis);
