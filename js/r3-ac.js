@@ -145,10 +145,11 @@
   }
 
   // is this circuit to be drawn with its own scenery on this computer?
-  function wants(id) { return !!(F1.ACImport && F1.ACImport.scenery(id)); }
+  function wants(id) { return !!F1.ACImport && F1.ACImport.look(id) === 'original'; }
   function preload(id) {
     if (!wants(id)) { drop(); return Promise.resolve(null); } // (what another circuit left in memory goes)
-    const g = F1.Game && F1.Game.settings && F1.Game.settings.gfx, cap = g && g.preset === 'medium' ? 512 : 2048;
+    const g = F1.Game && F1.Game.settings && F1.Game.settings.gfx;
+    const cap = g && (g.lite || g.preset === 'medium') ? 512 : 2048; // (the longest side of its textures)
     if (held && held.id === id && held.cap === cap) return Promise.resolve(held);
     if (loading && loading.id === id) return loading.p;
     held = null; // (the last one goes first: two at once would be half a gigabyte or more)
