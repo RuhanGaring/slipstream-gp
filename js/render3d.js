@@ -885,7 +885,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // The chosen weather's cloud (Race setup > Weather, cloudy or rain): a deck of cloud drawn over the
   // circuit's photographed sky, as much of it as the cover, grey-white where the light comes through
   // and darker at the base, darker still in rain, thinning into the haze at the horizon
+  // (grad: how far the deck takes the overcast sky's own gradient, js/r3-shaders.js ocSky)
   const DECK_FS = [
+    F1.R3S.OC_SKY, 'uniform float grad;',
     'uniform float cover; uniform float time; uniform float rain; uniform vec3 lit; uniform vec3 base; uniform vec3 haze; uniform vec3 sunDir;',
     'varying vec3 vDir;',
     'float dh(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }',
@@ -903,8 +905,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     '  float s = pow(max(dot(d, sunDir), 0.0), 8.0) * (1.0 - cover);',
     '  vec3 c = mix(lit * (1.0 + 0.5 * s), base, sh) * (1.0 - 0.4 * rain);',
     '  float h = smoothstep(0.0, 0.22, d.y);',
-    '  c = mix(haze, c, h);',
-    '  gl_FragColor = vec4(c, clamp(cl, 0.0, 1.0) * mix(0.55, 0.97, h) * min(1.0, cover * 4.0));',
+    '  c = mix(haze, c, h) * mix(1.0, ocSky(d.y), grad);',
+    '  gl_FragColor = vec4(c, clamp(cl, 0.0, 1.0) * mix(mix(0.55, 0.97, grad), 0.97, h) * min(1.0, cover * 4.0));',
     '  #include <tonemapping_fragment>',
     '  #include <colorspace_fragment>',
     '}'].join('\n');
@@ -1205,7 +1207,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (POT) skyMesh.scale.setScalar(FAR / 9000 * 0.75); // inside the shorter far plane (setView keeps it there)
     scene.add(skyMesh);
     deckMat = new THREE.ShaderMaterial({
-      uniforms: { cover: { value: 0 }, time: { value: 0 }, rain: { value: 0 }, lit: { value: col('#c8ccd2') }, base: { value: col('#8a9098') }, haze: { value: col('#b8c0c8') }, sunDir: { value: V(0, 1, 0) } },
+      uniforms: { cover: { value: 0 }, grad: { value: 0 }, time: { value: 0 }, rain: { value: 0 }, lit: { value: col('#c8ccd2') }, base: { value: col('#8a9098') }, haze: { value: col('#b8c0c8') }, sunDir: { value: V(0, 1, 0) } },
       blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
       vertexShader: SKY_VS, fragmentShader: DECK_FS, defines: { R3_SKY: 1 }, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
     });
@@ -1812,8 +1814,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const hz = state.fogMul && state.fogMul !== 1 ? 1 : SV('hazeLv', 2.6) * (1 + SV('hazeOc', 1.6) * oc);
     const rainExt = k > 0 ? 1.076 * Math.pow(12 * k * k, 0.67) / 4343 * SV('hazeRain', 0.6) / 0.6 : 0;
     S3.uFogDensity.value = B.fogD * hz + rainExt; { const hn = Math.max(0.001, SV('hazeNear', 1500)); S3.uFogNear.value.set((B.fogD + rainExt) / Math.max(1e-9, B.fogD * hz + rainExt) * hn, hn); } // (js/r3-shaders.js r3FogD)
-    // (the haze is the sky low down: on a clear day some 2.5 times the sky's mean, under cloud about the mean)
-    const hzL = S / Math.PI * (2.5 - 1.5 * oc) * (1 - 0.4 * k); // (rain clouds are thicker: the air under them darkens as the cloud does, DECK_FS; left as it was, Hakone's mountains glowed pale against the rain sky)
+    // (the haze is the sky low down: on a clear day some 2.5 times the sky's mean, under cloud 3/7 of it, js/r3-shaders.js OC_HORIZON)
+    const hzL = S / Math.PI * U.lerp(2.5, F1.R3S.OC_HORIZON, oc) * (1 - 0.4 * k); // (rain clouds are thicker: the air under them darkens as the cloud does, DECK_FS; left as it was, Hakone's mountains glowed pale against the rain sky)
     { const fc = S3.uFogCol.value.copy(B.fog).multiplyScalar(hzL), l = lumC(fc), ga = state.sunEl != null ? goldAt(state.sunEl, _gold).w * (1 - oc) : 0, c = U.clamp(SV('hazeCool', 0.5), 0, 1) * (1 - oc);
       // (golden hour: the haze was turned half gold all round, a uniform orange veil over the frame, judge round 5. The air is
       // gold toward the sun only: its forward-scattering lobe, already the low sun's colour, is made stronger instead)
@@ -1849,9 +1851,11 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (deckMesh) {
       deckMesh.visible = state.deckS > 0.02;
       if (deckMesh.visible) {
-        const du = deckMat.uniforms; du.cover.value = state.deckS; du.rain.value = k; if (state.sunDir) du.sunDir.value.copy(state.sunDir).normalize();
+        const du = deckMat.uniforms;
+        du.grad.value = oc;
+        du.cover.value = state.deckS; du.rain.value = k; if (state.sunDir) du.sunDir.value.copy(state.sunDir).normalize();
         // (the cloud's luminance is the sky's, E / pi: the thin parts a little over it, the thick ones well under, so the
-        // cover has its shapes and stays off the top of the tone curve; toward the horizon the mean)
+        // cover has its shapes and stays off the top of the tone curve; toward the horizon the haze's; the shader then lays the overcast sky's gradient over all of it)
         du.haze.value.copy(dc).multiplyScalar(dl * (1 - 0.4 * k)); du.lit.value.copy(dc).multiplyScalar(1.15 * dl); du.base.value.copy(dc).multiplyScalar(0.6 * dl);
       }
     }
