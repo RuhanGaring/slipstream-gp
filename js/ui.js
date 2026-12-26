@@ -1931,6 +1931,9 @@
     ['wheelBlur', 'Spinning wheel blur', 'The wheels blur round as they turn. Needs motion blur', [true, false], onOffF],
     ['shutter', 'Motion blur amount', 'Shutter angle. 360 blurs the most', [90, 180, 270, 360], v => v + ' DEG'],
     ['lens', 'Lens effects', 'Vignette, chromatic aberration', [true, false], onOffF],
+    ['onboardCam', 'Onboard camera look',
+      'Broadcast: the T-cam, nose and side cameras look like Formula 1\'s own, with their shake, slow exposure and video link. '
+      + 'Clean: a perfect picture. Needs post-processing', ['broadcast', 'clean'], capsF],
     ['lensRain', 'Rain on the lens', 'Drops on onboard and chase cameras in the wet. Needs post-processing', [true, false], onOffF],
     ['lensDist', 'Lens distortion', 'Each camera looks through a real measured lens: its distortion, colour fringing and vignetting. The TV cameras are long lenses and keep lines straight', [true, false], onOffF],
     ['flare', 'Glare and lens flare', 'Star spikes and ghosts from the sun, and a veil of stray light. Needs bloom', [true, false], onOffF],
