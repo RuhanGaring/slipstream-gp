@@ -884,8 +884,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   const SKY_VS = 'varying vec3 vDir;\nvoid main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
   // The chosen weather's cloud (Race setup > Weather, cloudy or rain): a deck of cloud drawn over the
   // circuit's photographed sky, as much of it as the cover, grey-white where the light comes through
-  // and darker at the base, darker still in rain, thinning into the haze at the horizon
+  // and darker at the base, thinning into the haze at the horizon
+  // (grad: how far the deck takes the overcast sky's own gradient, js/r3-shaders.js ocSky)
   const DECK_FS = [
+    F1.R3S.OC_SKY, 'uniform float grad;',
     'uniform float cover; uniform float time; uniform float rain; uniform vec3 lit; uniform vec3 base; uniform vec3 haze; uniform vec3 sunDir;',
     'varying vec3 vDir;',
     'float dh(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }',
@@ -901,10 +903,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     '  float cl = max(smoothstep(e0, e0 + 0.28 + 0.2 * (1.0 - cv), n * 0.75 + n2 * 0.25 + 0.12 * cv), smoothstep(0.1, 0.4, rain));',
     '  float sh = smoothstep(0.35, 0.85, n2) * (0.5 + 0.5 * cover);', // (the thicker parts darker beneath)
     '  float s = pow(max(dot(d, sunDir), 0.0), 8.0) * (1.0 - cover);',
-    '  vec3 c = mix(lit * (1.0 + 0.5 * s), base, sh) * (1.0 - 0.4 * rain);',
+    '  vec3 c = mix(lit * (1.0 + 0.5 * s), base, sh);',
     '  float h = smoothstep(0.0, 0.22, d.y);',
-    '  c = mix(haze, c, h);',
-    '  gl_FragColor = vec4(c, clamp(cl, 0.0, 1.0) * mix(0.55, 0.97, h) * min(1.0, cover * 4.0));',
+    '  c = mix(haze, c, h) * mix(1.0, ocSky(d.y), grad);',
+    '  gl_FragColor = vec4(c, clamp(cl, 0.0, 1.0) * mix(mix(0.55, 0.97, grad), 0.97, h) * min(1.0, cover * 4.0));',
     '  #include <tonemapping_fragment>',
     '  #include <colorspace_fragment>',
     '}'].join('\n');
@@ -1205,7 +1207,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (POT) skyMesh.scale.setScalar(FAR / 9000 * 0.75); // inside the shorter far plane (setView keeps it there)
     scene.add(skyMesh);
     deckMat = new THREE.ShaderMaterial({
-      uniforms: { cover: { value: 0 }, time: { value: 0 }, rain: { value: 0 }, lit: { value: col('#c8ccd2') }, base: { value: col('#8a9098') }, haze: { value: col('#b8c0c8') }, sunDir: { value: V(0, 1, 0) } },
+      uniforms: { cover: { value: 0 }, grad: { value: 0 }, time: { value: 0 }, rain: { value: 0 }, lit: { value: col('#c8ccd2') }, base: { value: col('#8a9098') }, haze: { value: col('#b8c0c8') }, sunDir: { value: V(0, 1, 0) } },
       blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
       vertexShader: SKY_VS, fragmentShader: DECK_FS, defines: { R3_SKY: 1 }, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
     });
@@ -1812,8 +1814,10 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const hz = state.fogMul && state.fogMul !== 1 ? 1 : SV('hazeLv', 2.6) * (1 + SV('hazeOc', 1.6) * oc);
     const rainExt = k > 0 ? 1.076 * Math.pow(12 * k * k, 0.67) / 4343 * SV('hazeRain', 0.6) / 0.6 : 0;
     S3.uFogDensity.value = B.fogD * hz + rainExt; { const hn = Math.max(0.001, SV('hazeNear', 1500)); S3.uFogNear.value.set((B.fogD + rainExt) / Math.max(1e-9, B.fogD * hz + rainExt) * hn, hn); } // (js/r3-shaders.js r3FogD)
-    // (the haze is the sky low down: on a clear day some 2.5 times the sky's mean, under cloud about the mean)
-    const hzL = S / Math.PI * (2.5 - 1.5 * oc) * (1 - 0.4 * k); // (rain clouds are thicker: the air under them darkens as the cloud does, DECK_FS; left as it was, Hakone's mountains glowed pale against the rain sky)
+    // (the haze is the sky low down: on a clear day some 2.5 times the sky's mean, under cloud 3/7 of it, js/r3-shaders.js OC_HORIZON)
+    const hzL = S / Math.PI * U.lerp(2.5, F1.R3S.OC_HORIZON, oc);
+    // (S, the table's sky, has the rain's thicker cloud in it already, RAIN_K: the cloud and the haze are drawn at that level. Taken
+    // down by another 40 per cent, as they were, the rain sky was darker than the light it gave the road)
     { const fc = S3.uFogCol.value.copy(B.fog).multiplyScalar(hzL), l = lumC(fc), ga = state.sunEl != null ? goldAt(state.sunEl, _gold).w * (1 - oc) : 0, c = U.clamp(SV('hazeCool', 0.5), 0, 1) * (1 - oc);
       // (golden hour: the haze was turned half gold all round, a uniform orange veil over the frame, judge round 5. The air is
       // gold toward the sun only: its forward-scattering lobe, already the low sun's colour, is made stronger instead)
@@ -1849,10 +1853,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (deckMesh) {
       deckMesh.visible = state.deckS > 0.02;
       if (deckMesh.visible) {
-        const du = deckMat.uniforms; du.cover.value = state.deckS; du.rain.value = k; if (state.sunDir) du.sunDir.value.copy(state.sunDir).normalize();
+        const du = deckMat.uniforms;
+        du.grad.value = oc;
+        du.cover.value = state.deckS; du.rain.value = k; if (state.sunDir) du.sunDir.value.copy(state.sunDir).normalize();
         // (the cloud's luminance is the sky's, E / pi: the thin parts a little over it, the thick ones well under, so the
-        // cover has its shapes and stays off the top of the tone curve; toward the horizon the mean)
-        du.haze.value.copy(dc).multiplyScalar(dl * (1 - 0.4 * k)); du.lit.value.copy(dc).multiplyScalar(1.15 * dl); du.base.value.copy(dc).multiplyScalar(0.6 * dl);
+        // cover has its shapes and stays off the top of the tone curve; toward the horizon the haze's; the shader then lays the overcast sky's gradient over all of it)
+        du.haze.value.copy(dc).multiplyScalar(dl); du.lit.value.copy(dc).multiplyScalar(1.15 * dl); du.base.value.copy(dc).multiplyScalar(0.6 * dl);
       }
     }
     S3.uWet.value = state.wetS;
@@ -2502,7 +2508,6 @@ void main() {
     Object.assign(state.base, T0.base, { fog: T0.base.fog.clone() });
     sun.color.copy(T0.sunCol); state.sunDir.copy(T0.sd0); S3.uSunDir.value.copy(state.sunDir);
     state.nightK = 0; todBoards(0); S3.uFloodCar.value = 1; S3.uCarNight.value = 1; F1.R3Post.setShadeK(1); state.todSat = 1; state.todNightEnv = false;
-    if (T0.ckAO != null) { S3.uCkAO.value = T0.ckAO; S3.uCkAlb.value = T0.ckAlb; T0.ckAO = null; }
     S3.uFloodOn.value = 0; S3.uFloodAmb.value.setRGB(0, 0, 0); if (F1.Kit && F1.Kit.standU) F1.Kit.standU.uStandE.value.setRGB(0, 0, 0); S3.uLiftK.value = 1; S3.uLiftF.value = 0; S3.uDispK.value = 1; S3.uFloodEnv.value = 0; S3.uGNight.value.set(1, 0); S3.uTNight.value.set(1, 0); if (MATS.gravel && MATS.gravel.userData.col0) MATS.gravel.color.copy(MATS.gravel.userData.col0); if (fx.assist) fx.assist.material.color.setScalar(1); if (fx.smoke) { fx.smoke.material.uniforms.gain.value = 1; fx.sparks.material.uniforms.gain.value = 1; } delete state.base.floodKey;
     if (!leaving) { if (envRT) envRT.dispose(); envRT = null; buildProbe(state.hdr); scene.environment = envRT.texture; }
     state.floodE = 0; state.floodAmb = 0; state.base.fogAdd = null;
@@ -2644,8 +2649,6 @@ void main() {
     if (state.roadGlare0 != null) S3.uRoadGlare.value = Math.exp(Math.log(rg0) + (Math.log(100) - Math.log(rg0)) * U.clamp(Math.max(nk, fl), 0, 1));
     // (with live reflections the cars mirror the real towers: probeStep)
     state.todNightEnv = nk > 0.5 && !(GFX.liveRefl | 0) && !mirrorsOn();
-    // the cockpit: its well less dark and its tub a little lighter under the floodlights (it was a flat 20)
-    if (S3.uCkAO) { if (T0.ckAO == null) { T0.ckAO = S3.uCkAO.value; T0.ckAlb = S3.uCkAlb.value; } const ck = SV('nightCockpit', 1); S3.uCkAO.value = T0.ckAO * (1 - Math.min(1, 0.75 * ck) * nk); S3.uCkAlb.value = T0.ckAlb * (1 + 1.6 * ck * nk); }
     state.todSat = 1 + SV('nightSat', 0.2) * fl * (1 - U.smooth(e / 8));
     todBoards(fl * (1 - U.smooth(e / 8)) * 0.45 * SV('nightBoards', 1) / CAM.exp); // (over the camera's exposure by uSelfK, as everything self-lit)
     state.todSoft = (I > 0 ? keyI / I : 0) * 1.6 * SV('nightSoft', 1); // (many towers: soft, overlapping shadows)
@@ -3438,7 +3441,10 @@ void main() {
     yield 'imported scenery';
     for (const m of list) root.add(m);
     yield 'crew';
-    if (F1.R3Crew) F1.R3Crew.build(tr, W2, root, { std, col });
+    if (F1.R3Crew) {
+      F1.R3Crew.build(tr, W2, root, { std, col });
+      yield* F1.R3Crew.restG();
+    }
     const gantry = buildGantry(root, tr), tvCams = buildTvCams(tr);
     tr.__spans = [(tr.L - 205 + tr.L) % tr.L, 4];
     root.updateMatrixWorld(true);
@@ -5366,7 +5372,10 @@ void main() {
 
     // the teams' pit crews, at their boxes (js/r3-pitcrew.js)
     yield 'crew';
-    if (F1.R3Crew) F1.R3Crew.build(tr, W2, root, { std, col });
+    if (F1.R3Crew) {
+      F1.R3Crew.build(tr, W2, root, { std, col });
+      yield* F1.R3Crew.restG();
+    }
 
     // Every part of the venue is tagged with a category (userData.cat) so the scenery setting
     // can thin or hide it as a whole: road and ground stay; stands, buildings, trees, boards...
@@ -12416,6 +12425,7 @@ void main() {
     body.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
     applyAniso(body);
     F1.R3S.patchTree(body);
+    F1.R3CockpitLight.light(body);
     F1.R3S.splitTwoSided(body);
     rigScenery(body); // (the cars' sky reflection under the rig's fill too, not 9% over the scenery's)
     if (F1.R3CarShade && GFX.carSelfShade !== false && body.userData.carId) F1.R3CarShade.bakeSelf(body.userData.carId, body);
@@ -12584,6 +12594,13 @@ void main() {
     return o;
   }
   let carsHeld = false; // (a paused frame: the wheels stand still with the cars, as their blur already did)
+  // The red light at a car's tail: it flashes at the pit limiter, and by the rules it is on as long as the car runs on rain
+  // tyres. In the spray it is what one sees of the car ahead. (as a share of the light table's unit, some 9000 cd per m2)
+  const REAR = { FLASH: 5, RAIN: 1, BLINK_MS: 120 };
+  function rearLight(car) {
+    if (car.limiter) return Math.floor(performance.now() / REAR.BLINK_MS) % 2 ? REAR.FLASH : 0;
+    return car.compound && car.compound.wet ? REAR.RAIN : 0;
+  }
   function updateCars(cars, dt, hideHelmet, buzzCar) {
     frameNo++;
     F1.R3S.U.uLodJit.value = (frameNo % 64) * 5.588238;
@@ -12666,7 +12683,7 @@ void main() {
       const xo = G.__flapOpen != null ? G.__flapOpen : c.xm || 0;
       ud.flap += ((bu.flapPivot.children.length && bu.lodGroups ? FLAP_OPEN : -0.85) * xo - ud.flap) * Math.min(1, dt * 12);
       bu.flapPivot.rotation.z = ud.flap;
-      bu.rainMat.emissiveIntensity = c.limiter ? (Math.floor(performance.now() / 120) % 2 ? 5 : 0) : 0;
+      bu.rainMat.emissiveIntensity = rearLight(c);
       if (c.compound) RC.setCompound(body, c.compound.id);
       if (c.dm && F1.R3D) F1.R3D.sync(scene, o, c, dt); // soft-body dents and parts breaking off
       // helmet hidden for the onboard camera
@@ -12755,6 +12772,15 @@ void main() {
   const fx = {};
   const PT_VS = [
     'attribute float size; attribute vec4 rgba; varying vec4 vC; uniform float scale; varying float vW; varying vec3 vRay;',
+    // (mov: a spark's way past the camera while the shutter is open, metres. vWay: half of that on the screen, in pixels, then
+    // the streak's width and the size of the square it is drawn in)
+    '#ifdef FX_STREAK',
+    '  attribute vec3 mov;',
+    '  varying vec4 vWay;',
+    '#else',
+    '  attribute float seed;', // (a puff's own number, 0 to 1)
+    '  varying vec3 vOwn;', // (its turn, as cosine and sine, and that number)
+    '#endif',
     '#include <common>', '#include <logdepthbuf_pars_vertex>',
     'void main(){ vC = rgba; vec4 mv = modelViewMatrix * vec4(position, 1.0); vW = -mv.z;',
     '  vC.a *= smoothstep(size * 0.6, size * 0.6 + 6.0, -mv.z);', // fade puffs that would fill the lens
@@ -12763,13 +12789,38 @@ void main() {
     // proportion to the area it was enlarged by: drawn at full strength, the hundreds of sparks
     // from a car ahead scraping its floor piled onto the same few pixels, summed to some ten
     // thousand times white, and the motion blur and bloom turned them into a one-frame flash.
+    // (a streak is thin only across its way: it loses its light by the width alone)
+    '#ifdef FX_STREAK',
+    '  float ps = size * scale / -mv.z, pd = max(FX_THINNEST, ps); vC.a *= ps / pd;',
+    '#else',
     '  float ps = size * scale / -mv.z, pd = max(2.0, ps); vC.a *= min(1.0, ps * ps / (pd * pd));',
-    '  gl_PointSize = pd; gl_Position = projectionMatrix * mv; vRay = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;', '#include <logdepthbuf_vertex>', '}'].join('\n');
+    '#endif',
+    '  gl_PointSize = pd; gl_Position = projectionMatrix * mv; vRay = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;', '#include <logdepthbuf_vertex>',
+    // (a camera never sees a spark as a dot: it is drawn as the streak it leaves, its light spread over the length)
+    '#ifdef FX_STREAK',
+    '  vec4 e = projectionMatrix * modelViewMatrix * vec4(position - mov, 1.0);',
+    '  vec2 way = e.w > 0.05 ? gl_Position.xy / gl_Position.w - e.xy / e.w : vec2(0.0);',
+    '  vec2 px = way * scale / vec2(projectionMatrix[0][0], projectionMatrix[1][1]);',
+    '  float shown = min(1.0, FX_LONGEST / max(length(px), 1e-3));',
+    '  px *= shown;',
+    '  gl_Position.xy -= 0.5 * shown * way * gl_Position.w;',
+    '  gl_PointSize = pd + length(px);',
+    '  vC.a *= pd / gl_PointSize;',
+    '  vWay = vec4(0.5 * px, pd, gl_PointSize);',
+    '#else',
+    '  vOwn = vec3(cos(seed * 6.2832), sin(seed * 6.2832), seed);',
+    '#endif', '}'].join('\n');
   const PT_FS = [
-    'uniform sampler2D map; uniform float gain; varying vec4 vC; varying float vW; varying vec3 vRay; uniform vec3 uSunDir; uniform float uSunF;', '#include <common>', '#include <logdepthbuf_pars_fragment>',
+    'uniform float gain; varying vec4 vC; varying float vW; varying vec3 vRay; uniform vec3 uSunDir; uniform float uSunF;', '#include <common>', '#include <logdepthbuf_pars_fragment>',
     // (drawn in the post stack's smoke layer, js/r3-post.js FXU, with no depth buffer: hidden by the
     // scene's depth here, faded over the last metre so a puff meets the road softly)
     'uniform sampler2D tDepth; uniform float uLogFar; uniform vec2 uFxRes; uniform float uFxSoft;',
+    '#ifdef FX_STREAK',
+    '  varying vec4 vWay;',
+    '#else',
+    '  uniform sampler2D uTfTex;',
+    '  varying vec3 vOwn;',
+    '#endif',
     'float fxW(vec2 uv){ float d = texture2D(tDepth, uv).x; return uLogFar < 0.0 ? -uLogFar / max(d, 1e-7) : exp2(d * uLogFar) - 1.0; }',
     // (colour and alpha kept in range: a spark past its life once came in with a negative colour,
     // which pow() turned into NaN, and a negative alpha, and the additive draw wrote a pixel
@@ -12779,18 +12830,41 @@ void main() {
     // camera is dull. Half the sun's part through a Henyey-Greenstein lobe, g 0.6, half evenly, as a thin plume's single and
     // many scatterings share it; uSunF: the sun's share of the light on it. Seen against a 6 degree sun it was a grey blob)
     'void main(){', '#include <logdepthbuf_fragment>',
-    '  float cs = dot(normalize(vRay), uSunDir), hg = 0.64 / pow(1.36 - 1.2 * cs, 1.5), ph = 1.0 + uSunF * 0.5 * (hg - 1.0);', '  float a = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(pow(clamp(vC.rgb, 0.0, 4.0), vec3(2.2)) * gain * ph, clamp(vC.a * a * (uFxSoft > 0.5 ? clamp((fxW(gl_FragCoord.xy / uFxRes) - vW) * 0.8, 0.0, 1.0) : 1.0), 0.0, 1.0));',
+    '  float cs = dot(normalize(vRay), uSunDir), hg = 0.64 / pow(1.36 - 1.2 * cs, 1.5), ph = 1.0 + uSunF * 0.5 * (hg - 1.0);',
+    '  float li = 1.0;',
+    '#ifdef FX_STREAK',
+    '  vec2 at = vec2(gl_PointCoord.x - 0.5, 0.5 - gl_PointCoord.y) * vWay.w;',
+    '  float along = clamp(dot(at, vWay.xy) / max(dot(vWay.xy, vWay.xy), 1e-4), -1.0, 1.0);',
+    '  float a = 1.0 - smoothstep(0.25, 0.6, length(at - vWay.xy * along) / vWay.z);',
+    '  a *= mix(0.12, 1.0, pow(0.5 + 0.5 * along, 1.5));', // (bright at the head, gone at the tail)
+    '#else',
+    // (a puff is a billow, not a disc: turned its own way, its rim eaten by two sizes of noise, lit from above, darker beneath)
+    '  vec2 q = gl_PointCoord - 0.5;',
+    '  vec2 u = mat2(vOwn.x, vOwn.y, -vOwn.y, vOwn.x) * q;',
+    '  float big = texture2D(uTfTex, u * 0.018 + vOwn.z * 7.31).r;',
+    '  float small = texture2D(uTfTex, u * 0.047 + vOwn.z * 3.17).g;',
+    '  float n = big * 0.62 + small * 0.38;',
+    '  float rim = length(q) * 2.0;',
+    '  float a = smoothstep(1.0, 0.1, rim + (n - 0.5) * 1.1) * smoothstep(1.0, 0.8, rim) * (0.55 + 0.9 * n);',
+    '  li = 1.0 - 0.36 * q.y + 0.3 * (n - 0.5);',
+    '#endif',
+    '  gl_FragColor = vec4(pow(clamp(vC.rgb, 0.0, 4.0), vec3(2.2)) * gain * ph * li, clamp(vC.a * a * (uFxSoft > 0.5 ? clamp((fxW(gl_FragCoord.xy / uFxRes) - vW) * 0.8, 0.0, 1.0) : 1.0), 0.0, 1.0));',
     // (with post off the smoke, spray and sparks go to the screen as they are: exposed like the rest, or they hung dark in the rain and at night)
     '#include <tonemapping_fragment>', '#include <colorspace_fragment>', '}'].join('\n');
   const FXU0 = () => { const P = F1.R3Post && F1.R3Post.FXU; return { tDepth: P ? P.tDepth : { value: null }, uLogFar: P ? P.uLogFar : { value: 0 }, uFxRes: P ? P.uFxRes : { value: new THREE.Vector2(1, 1) } }; };
-  function pointsLayer(n, additive) {
+  const STREAK = { FX_STREAK: 1, FX_LONGEST: '240.0', FX_THINNEST: '1.5' }; // (pixels)
+  // One draw of many particles: puffs of smoke, or sparks, which are streaks of light
+  function pointsLayer(n, sparks) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('size', new THREE.BufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('rgba', new THREE.BufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage));
+    if (sparks) g.setAttribute('mov', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    else g.setAttribute('seed', new THREE.BufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage));
     const m = new THREE.ShaderMaterial({
-      uniforms: Object.assign({ map: { value: T.soft() }, scale: { value: 500 }, gain: { value: 1 }, uFxSoft: { value: 0 }, uSunDir: F1.R3S.U.uSunDir, uSunF: { value: 0 } }, FXU0()), vertexShader: PT_VS, fragmentShader: PT_FS,
-      transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      defines: sparks ? STREAK : {},
+      uniforms: Object.assign({ uTfTex: F1.R3S.U.uTfTex, scale: { value: 500 }, gain: { value: 1 }, uFxSoft: { value: 0 }, uSunDir: F1.R3S.U.uSunDir, uSunF: { value: 0 } }, FXU0()), vertexShader: PT_VS, fragmentShader: PT_FS,
+      transparent: true, depthWrite: false, blending: sparks ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     const p = new THREE.Points(g, m);
     p.frustumCulled = false; p.renderOrder = 5;
@@ -12824,6 +12898,25 @@ void main() {
   function wipe() { if (!renderer || ctxLost) return; const t = renderer.getRenderTarget(); renderer.setRenderTarget(null); renderer.clear(); renderer.setRenderTarget(t); }
   function clearFx() { F1.R3Dirt.clear(); }
 
+  const SPARK_WIDTH = 0.02; // (metres, with the glow round it)
+  const SPARK_BRIGHT = 4; // (a glowing bit of titanium outshines sunlit asphalt, also as thin as this)
+  const SHUTTER_S = 0.01; // (seconds a broadcast camera's shutter is open: how long a spark draws its streak)
+  const CAM_FASTEST = 150; // (m/s: past this the camera did not drive there, it was cut)
+  const camMove = { at: new THREE.Vector3(), v: new THREE.Vector3() };
+  // The camera's own speed: a spark's streak is its way across the picture, not over the road
+  function trackCamera(dt) {
+    if (dt <= 0) return;
+    camMove.v.copy(camera.position).sub(camMove.at).divideScalar(dt);
+    if (camMove.v.length() > CAM_FASTEST) camMove.v.set(0, 0, 0);
+    camMove.at.copy(camera.position);
+  }
+  const GOLDEN = 0.618034; // (its steps round the unit fall far from each other, so puffs that follow one another never look alike)
+  let puffs = 0; // (puffs numbered so far)
+  // A puff keeps one number for its life: the noise it is cut from and the way it is turned
+  function puffSeed(p) {
+    if (p.seed == null) p.seed = (++puffs * GOLDEN) % 1;
+    return p.seed;
+  }
   let SPRAY_K = 1; const SMOKE_K = 0.76; // (a thick plume of drops or smoke sends back nearly all the light on it: at 0.64 spray stood dark against a rain sky)
   // The light that smoke and spray send on toward the camera. A drop throws most of its light onward, so a cloud under an
   // open sky, with sky behind it too, is as bright as that light allows; the floodlights hang overhead and little of
@@ -12837,7 +12930,8 @@ void main() {
   function updateFx(F, dt) {
     if (!F) return;
     if (F1.R3S && F1.R3S.U.uWetDark) F1.R3S.U.uWetDark.value.set(SV('wetDark', 2.2), SV('wetSkyBlur', 0.3), SV('wetSky', 0.4));
-    SPRAY_K = SV('sprayLit', 1);
+    SPRAY_K = SV('sprayLit', 0.7); // (at all the light on it spray outshone the sky behind it; real spray has the sky's own grey)
+    trackCamera(dt);
     // smoke / dust and sparks (the game owns the particles; we only draw them)
     const sm = fx.smoke.geometry.attributes, sp = fx.sparks.geometry.attributes;
     let ns = 0, nk = 0;
@@ -12854,17 +12948,20 @@ void main() {
         sm.size.setX(ns, r * (dirt ? 1.2 : 1.5));
         const rgb = p.rgb || (p.rgb = p.col.split(',').map(Number)), lv = wet ? Math.min(1.1, SPRAY_K) : 0.8; // (spray scatters more of its light than smoke and dust; never more than all of it)
         sm.rgba.setXYZW(ns, rgb[0] / 255 * lv, rgb[1] / 255 * lv, rgb[2] / 255 * lv, p.a * (1 - f) * (dirt ? 0.5 * U.smooth(Math.min(1, p.t / 0.16)) : wet ? 0.8 : 0.55)); // (dust thickens as it is left behind: thick from the first it veiled the tyre's foot, which is darkest, and paled it)
+        sm.seed.setX(ns, puffSeed(p));
         ns++;
       } else if (p.kind === 1 && nk < 600) {
         sp.position.setXYZ(nk, p.x, (p.z || 0) + 0.12 + f * 0.3, p.y);
-        sp.size.setX(nk, 0.05);
-        sp.rgba.setXYZW(nk, 3 - f, 1.6 - f, 0.6 - f * 0.5, 1 - f);
+        sp.size.setX(nk, SPARK_WIDTH);
+        sp.rgba.setXYZW(nk, 3 - f, 2.6 - 1.6 * f, 1.2 - 1.1 * f, 1 - f); // (white-yellow as it leaves the plank, orange as it cools)
+        const v = camMove.v;
+        sp.mov.setXYZ(nk, (p.vx - v.x) * SHUTTER_S, -v.y * SHUTTER_S, (p.vy - v.z) * SHUTTER_S);
         nk++;
       }
     }
     fx.smokeN = ns; fx.smoke.geometry.setDrawRange(0, ns); fx.sparks.geometry.setDrawRange(0, nk);
-    if (ns) { sm.position.needsUpdate = sm.size.needsUpdate = sm.rgba.needsUpdate = true; }
-    if (nk) { sp.position.needsUpdate = sp.size.needsUpdate = sp.rgba.needsUpdate = true; }
+    if (ns) { sm.position.needsUpdate = sm.size.needsUpdate = sm.rgba.needsUpdate = sm.seed.needsUpdate = true; }
+    if (nk) { sp.position.needsUpdate = sp.size.needsUpdate = sp.rgba.needsUpdate = sp.mov.needsUpdate = true; }
     const scale = (F1.R3Post.Q.on ? F1.R3Post.height : renderer.getDrawingBufferSize(_dbSize).y) * camera.projectionMatrix.elements[5] / 2;
     fx.smoke.material.uniforms.scale.value = scale * (fx.layer && fx.smoke.parent === fx.layer ? 0.5 : 1); fx.sparks.material.uniforms.scale.value = scale;
 
@@ -13642,7 +13739,7 @@ void main() {
     // (what the draws built: the shadow maps' own programs among them)
     const tq = performance.now(), postP = F1.R3Post.Q.on ? F1.R3Post.precompile() : null;
     ylog('post', tq); ylog('sync part', tIn);
-    return Promise.all([drawn.then(allReady).catch(() => {}), postP]).then(() => {
+    return Promise.all([drawn.then(allReady).catch(() => {}), postP, F1.R3CockpitLight.settled()]).then(() => {
       rt.dispose();
       if (!over()) F1.R3Programs.tidy(renderer);
       U.measure('shaders: all', t0, performance.now());
@@ -14201,27 +14298,30 @@ void main() {
   }
   let heli = null;
   function buildHeli() {
-    const g = new THREE.Group(), b = new Batch(true), box = new THREE.BoxGeometry(1, 1, 1), M = materials();
+    const g = new THREE.Group(), b = new Batch(true), thin = new Batch(true), box = new THREE.BoxGeometry(1, 1, 1), M = materials();
+    // (only the cabin throws a shadow. The sun is a disc: from 70 m up it blurs every edge over about a metre, and the boom, the
+    // skids and the turning blades, all far narrower, leave nothing on the road. They lay there sharp, like an aeroplane's)
     const cab = new THREE.SphereGeometry(1, 10, 8);
     // (the model's x is its nose: the cabin, a white body with a blue band, a tail boom and fin, skids)
     b.add(cab, mat(0.6, 0, 0, 0, 2.1, 1.35, 1.2), col('#f2f2ee'));
     b.add(cab, mat(1.55, 0.25, 0, 0, 0.95, 0.8, 0.95), col('#1e2a36'));                // the glazing
     b.add(box, mat(-0.5, -0.15, 0, 0, 2.2, 1.6, 2.0), col('#f2f2ee'));
     b.add(box, mat(-0.2, -0.3, 0, 0, 3.4, 0.3, 2.05), col('#1f4e9e'));                // band
-    b.add(box, mat(-4.2, 0.35, 0, 0, 5.5, 0.38, 0.34), col('#f2f2ee'));               // boom
-    b.add(box, mat(-6.8, 1.0, 0, 0, 0.9, 1.6, 0.12, 0, 0.35), col('#1f4e9e'));        // fin
-    b.add(box, mat(-6.3, 0.4, 0, 0, 0.7, 0.08, 1.6), col('#f2f2ee'));                 // stabiliser
+    thin.add(box, mat(-4.2, 0.35, 0, 0, 5.5, 0.38, 0.34), col('#f2f2ee'));               // boom
+    thin.add(box, mat(-6.8, 1.0, 0, 0, 0.9, 1.6, 0.12, 0, 0.35), col('#1f4e9e'));        // fin
+    thin.add(box, mat(-6.3, 0.4, 0, 0, 0.7, 0.08, 1.6), col('#f2f2ee'));                 // stabiliser
     b.add(box, mat(0.1, 1.15, 0, 0, 1.4, 0.5, 0.9), col('#d9dad6'));                  // engine fairing
-    b.add(box, mat(0.1, 1.55, 0, 0, 0.2, 0.4, 0.2), col('#3a3f45'));                  // mast
-    for (const z of [-0.95, 0.95]) { b.add(box, mat(0.2, -1.45, z, 0, 3.4, 0.08, 0.1), col('#3a3f45')); for (const x of [-0.6, 1.0]) b.add(box, mat(x, -1.15, z * 0.85, 0, 0.08, 0.6, 0.08, z * 0.3), col('#3a3f45')); }
-    b.add(cab, mat(1.95, -0.65, 0, 0, 0.32, 0.32, 0.32), col('#22262b'));            // the camera ball under the nose
-    const body = new THREE.Mesh(b.geo(), M.vcol); g.add(body);
+    thin.add(box, mat(0.1, 1.55, 0, 0, 0.2, 0.4, 0.2), col('#3a3f45'));                  // mast
+    for (const z of [-0.95, 0.95]) { thin.add(box, mat(0.2, -1.45, z, 0, 3.4, 0.08, 0.1), col('#3a3f45')); for (const x of [-0.6, 1.0]) thin.add(box, mat(x, -1.15, z * 0.85, 0, 0.08, 0.6, 0.08, z * 0.3), col('#3a3f45')); }
+    thin.add(cab, mat(1.95, -0.65, 0, 0, 0.32, 0.32, 0.32), col('#22262b'));            // the camera ball under the nose
+    const cabin = new THREE.Mesh(b.geo(), M.vcol);
+    cabin.castShadow = true;
+    g.add(cabin, new THREE.Mesh(thin.geo(), M.vcol));
     const rb = new Batch(true);
     for (const a of [0, Math.PI * 2 / 3, Math.PI * 4 / 3]) rb.add(box, mat(Math.cos(a) * 2.6, 0, -Math.sin(a) * 2.6, a, 5.2, 0.05, 0.28), col('#2b2f34'));
     const rotor = new THREE.Mesh(rb.geo(), M.vcol); rotor.position.set(0.1, 1.78, 0); g.add(rotor);
     const tb = new Batch(true); tb.add(box, mat(0, 0, 0, 0, 0.12, 1.3, 0.04), col('#2b2f34')); tb.add(box, mat(0, 0, 0, 0, 1.3, 0.12, 0.04), col('#2b2f34'));
     const tail = new THREE.Mesh(tb.geo(), M.vcol); tail.position.set(-6.8, 1.0, 0.22); g.add(tail);
-    g.traverse(m => { if (m.isMesh) m.castShadow = true; });
     g.userData = { rotor, tail, v: new THREE.Vector3(), bank: 0, pitch: 0, yaw: 0, on: false };
     return g;
   }
@@ -14419,13 +14519,15 @@ void main() {
       // range closes in, by the floodlights' share of the light)
       const nk = state.nightK || 0, nl = nk * U.clamp((state.floodE || 0) / Math.max(1e-9, state.lightE || 1), 0, 1) ** 2;
       // (a sunset is exposed for its sky: held as bright as a noon sky its gold washes out to cream)
-      if (F1.R3Post.setSkyHold) F1.R3Post.setSkyHold(1 - 0.45 * (state.sunEl != null ? goldAt(state.sunEl, _gold).w : 0) * (1 - (state.ambOc || 0)));
+      // (under full cloud the sky may stand a third brighter before the meter holds the exposure back: it has no blue to save, and
+      // cameras let it go pale for the road's sake. Silverstone 2025 under cloud: sky 0.50 to 0.85, asphalt 0.11 to 0.18)
+      if (F1.R3Post.setSkyHold) F1.R3Post.setSkyHold(1 + 0.3 * (state.ambOc || 0) * (1 - tunK) - 0.45 * (state.sunEl != null ? goldAt(state.sunEl, _gold).w : 0) * (1 - (state.ambOc || 0)));
       if (F1.R3Post.setAeNight) F1.R3Post.setAeNight(aimK((state.lightE || 1) * LUX) * (1 - nl * (1 - SV('nightLv', 1))), 1 + nk * (SV('nightAeMax', 1.35) / Math.max(1, F1.R3Post.Q.aeMax) - 1), nl, SV('nightAeMin', 1.3));
       if (fx.smoke) { // (a cloud of drops or smoke with the light E on it is at most as bright as the sky that lights it, E / pi; the
       // particle's own colour, below 1, is its share of that: SMOKE_K. In a tunnel the light is the lamps')
       // (airE: smoke hangs in the air and takes a low sun full on, where the ground gets it at a slant; lit as the ground
       // is, a plume at 17:30 was a dark smudge on the sky)
-      fx.smoke.material.uniforms.gain.value = SMOKE_K * U.lerp(airLight(), 0.34 * tunDim(), Math.max(tunK, state.carRoofE || 0)) / Math.PI * (1 + (SV('nightSmoke', 1) - 1) * (state.nightK || 0)); fx.sparks.material.uniforms.gain.value = 1 / Math.pow(x, 0.8); fx.smoke.material.uniforms.uSunF.value = airSunF() * (1 - tunK); }
+      fx.smoke.material.uniforms.gain.value = SMOKE_K * U.lerp(airLight(), 0.34 * tunDim(), Math.max(tunK, state.carRoofE || 0)) / Math.PI * (1 + (SV('nightSmoke', 1) - 1) * (state.nightK || 0)); fx.sparks.material.uniforms.gain.value = SPARK_BRIGHT / Math.pow(x, 0.8); fx.smoke.material.uniforms.uSunF.value = airSunF() * (1 - tunK); }
     }
     F1.R3Shadow.U.r3SunA.value = F1.R3Post.Q.on ? 1 : 0;
     // (the smoke and spray in a layer of their own with the post stack on, js/r3-post.js render; in

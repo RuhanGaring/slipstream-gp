@@ -70,7 +70,11 @@
     uSunCol: { value: new THREE.Color(1, 1, 1) },
     uSunOnly: { value: new THREE.Color(1, 1, 1) }, // (the sun's own light, without the night's floodlights: for what lies beyond their reach, the hills and the scenery copy)
     uCarSelfK: { value: 0.7 }, uCarAOK: { value: 0.7 }, uCarAmb: { value: new THREE.Vector2(0.15, 2.5) }, uCarDeep: { value: 0.9 }, uCarDeepR: { value: new THREE.Vector4(0.35, 0.75, 0.55, 0.95) }, // (the car's shade light: x how much of the sky's colour it keeps, y its strength) // (how much of a car's own shade and of the road's occlusion on it shows)
-    uCkAlb: { value: 0.014 }, uCkAO: { value: 0.72 }, // (the cockpit well's paint brightness and how much of its light the well takes away, js/r3-car.js)
+    uCkAlb: { value: 0.05 }, // the bare carbon inside the cockpit: satin, a twentieth of the light comes back (js/r3-car.js)
+    uCkShown: { value: 5 }, // how much lighter the camera shows the cockpit's deepest shade than it is (js/r3-cockpitlight.js)
+    uCkNight: { value: 6 }, // the same by night
+    uCkVeil: { value: 0.005 }, // and what the camera's glass scatters over that shade, a share of the light outside
+    uCkBounce: { value: 1 }, // the light sunlit suit, gloves and paint throw into the cockpit (js/r3-cockpitlight.js)
     // (the sky in a wet road, wxSky below: uSkyAll the whole sky over the probe's share of it, the rest being the hemisphere's
     // even light, which has no reflection; uSkyEven the cloud drawn over the photographed sky, its level against the probe's
     // and, in w, how much of the photo it covers: a road under full cloud does not mirror the photo's low sun)
@@ -502,7 +506,9 @@
       // noise in world space), so the sky and the lights reflect in it
       const WF = [
         'uniform float uWet; uniform vec2 uWetK; uniform vec3 uWetDark; uniform float uSkyAll; uniform vec4 uSkyEven; uniform float uWetPost; uniform sampler2D uWaterTex; uniform vec4 uWaterP;',
-        'vec3 wxSky(vec3 p, float k, float u, float post){ return mix(p, mix(p * uSkyAll, uSkyEven.rgb, uSkyEven.w) * (mix(uWetDark.z * ' + WET_SKY.toFixed(2) + ', 1.0, u) * (1.0 - post)), k); }',
+        OC_SKY,
+        // (up: how high the mirrored sky stands, the height of the eye over the film)
+        'vec3 wxSky(vec3 p, float k, float u, float post, float up){ return mix(p, mix(p * uSkyAll, uSkyEven.rgb * ocSky(up), uSkyEven.w) * (mix(uWetDark.z * ' + WET_SKY.toFixed(2) + ', 1.0, u) * (1.0 - post)), k); }',
         'float wxH(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
         'float wxN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wxH(i), wxH(i + vec2(1.0, 0.0)), f.x), mix(wxH(i + vec2(0.0, 1.0)), wxH(i + vec2(1.0, 1.0)), f.x), f.y); }', WX_FIELD,
       ].join('\n');
@@ -950,6 +956,12 @@
   // cars brake and turn (with short skid marks there), while the edges stay dusty.
   // (the film's sky against the probe's, at the F7 row's 0.4: the material and js/r3-post.js wetPass use the same)
   const WET_SKY = 2.5;
+  // An overcast sky is not even: the CIE standard one rises from 3/7 of its mean at the horizon to 9/7 overhead (the mean
+  // being what it puts on level ground over pi). ocSky: its level by d.y, the height looked at. The deck and the haze under it
+  // (js/render3d.js) and the wet road's mirror (wxSky here, js/r3-post.js wBase) all take it from here. Drawn even, the bright
+  // band over the horizon closed the camera down, and the road under cloud with it.
+  const OC_HORIZON = 3 / 7;
+  const OC_SKY = 'float ocSky(float y){ return (3.0 + 6.0 * max(y, 0.0)) / 7.0; }';
   // How the water lies on the road: its depth here as a share of the lane's mean (0.1 to 2.3, about 1 on the whole). w the place,
   // d metres across from the centre line, dl metres from the racing line. A road is laid in passes some 3.6 m wide, each at
   // a level of its own, rolled in bands along the lap: so water lies in sheets and ribbons that run with the road, breaks
@@ -1126,9 +1138,9 @@
         // blurred, the sun's sheen on the line keeps the road's roughness; wet, less blurred, but still no
         // mirror: a wet road's sky is a soft sheen in photos of wet races, and at the dry road's 0.9 the
         // glassy film took an even blur of the whole bright sky at full strength and the track went white)
-        .replace(LITE.on ? '~' : '#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'wxSky( getIBLRadiance( geometryViewDir, geometryNormal, max( material.roughness, mix( mix( 0.9, max( uWetDark.y, 0.36 ), wxK ), 0.12, wxP ) ) ), wxK, wxP, wxPost )'))
+        .replace(LITE.on ? '~' : '#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'wxSky( getIBLRadiance( geometryViewDir, geometryNormal, max( material.roughness, mix( mix( 0.9, max( uWetDark.y, 0.36 ), wxK ), 0.12, wxP ) ) ), wxK, wxP, wxPost, inverseTransformDirection( geometryViewDir, viewMatrix ).y )'))
         .replace('if (material.roughness > 0.62) radiance += iblIrradiance * RECIPROCAL_PI; else radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );',
-          'if (uWet <= 0.0) radiance += iblIrradiance * RECIPROCAL_PI; else radiance += wxSky( getIBLRadiance( geometryViewDir, geometryNormal, max( material.roughness, mix( mix( 0.9, max( uWetDark.y, 0.36 ), wxK ), 0.12, wxP ) ) ), wxK, wxP, wxPost );')
+          'if (uWet <= 0.0) radiance += iblIrradiance * RECIPROCAL_PI; else radiance += wxSky( getIBLRadiance( geometryViewDir, geometryNormal, max( material.roughness, mix( mix( 0.9, max( uWetDark.y, 0.36 ), wxK ), 0.12, wxP ) ) ), wxK, wxP, wxPost, inverseTransformDirection( geometryViewDir, viewMatrix ).y );')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor * (1.0 + 0.25 * aMkD) * (1.0 - (0.28 - 0.18 * aCirc) * aBand * uRubK * uRdRub) * (1.0 - 0.12 * pIn * uRdPatch + 0.1 * pSeal * uRdSeal) * uRdRough, 0.02, 1.0);');
     });
   }
@@ -1765,5 +1777,5 @@
         '#endif'].join('\n'));
     });
   }
-  F1.R3S = { FOG_GOLD, WX_FIELD, unlit, WET_SKY, WET_ALB, setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, setCityL, setLite, lite: LITE, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_ROUGH, wear: { verge: vergeWear, asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
+  F1.R3S = { FOG_GOLD, WX_FIELD, unlit, WET_SKY, OC_HORIZON, OC_SKY, WET_ALB, setFlood, flood: FLOOD, setTowerFill, tower: TOWER, setTun, tun: TUN, setCityL, setLite, lite: LITE, U, SOFT_W, SOFT_H, patch, patchTree, splitTwoSided, noTile, hdrTexture, LAWN, LAWN_ROUGH, wear: { verge: vergeWear, asphalt: asphaltWear, kerb: kerbWear, paint: paintWear, runPaint: runPaintWear, astro: astroWear, zinc: zincTone, barrier: barrierWear, ground: groundRunWear } };
 })(typeof window !== 'undefined' ? window : globalThis);
