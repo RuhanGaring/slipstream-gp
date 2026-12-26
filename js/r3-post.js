@@ -1556,9 +1556,14 @@
   // aims for (aeNightK: 1 a clear noon, 0.9 a low sun or rain, 0.8 floodlights, 0.6 just after sunset), averaged over
   // Varenna and Kestrel, 2026-12-22, at the panel's strength
   const AE_K = [[0.59, 0.98], [0.8, 1.35], [0.9, 1.2], [1, 2]];
+  const AE_CLOUD = 1.9, AE_LAMPS = 0.82, AE_DAY = 0.86;
   function gradeAe() {
     let m = AE_K[0][1];
     for (let i = 1; i < AE_K.length; i++) { const a = AE_K[i - 1], b = AE_K[i]; if (aeNightK > a[0]) m = a[1] + (b[1] - a[1]) * Math.min(1, (aeNightK - a[0]) / (b[0] - a[0])); }
+    // (under cloud the meter opens further than at a low sun with as much light on the road: no part of the picture stands in
+    // the sun. By floodlight, under AE_LAMPS, the cloud says nothing)
+    const day = Math.min(1, Math.max(0, (aeNightK - AE_LAMPS) / (AE_DAY - AE_LAMPS)));
+    m += (AE_CLOUD - m) * day * F1.R3S.U.uSkyGrey.value;
     return 1 + Math.min(1, Math.max(0, Q.autoExp)) * (m - 1);
   }
   let gradeIn = false;

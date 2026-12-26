@@ -14406,7 +14406,9 @@ void main() {
       // range closes in, by the floodlights' share of the light)
       const nk = state.nightK || 0, nl = nk * U.clamp((state.floodE || 0) / Math.max(1e-9, state.lightE || 1), 0, 1) ** 2;
       // (a sunset is exposed for its sky: held as bright as a noon sky its gold washes out to cream)
-      if (F1.R3Post.setSkyHold) F1.R3Post.setSkyHold(1 - 0.45 * (state.sunEl != null ? goldAt(state.sunEl, _gold).w : 0) * (1 - (state.ambOc || 0)));
+      // (under full cloud the sky may stand a third brighter before the meter holds the exposure back: it has no blue to save, and
+      // cameras let it go pale for the road's sake. Silverstone 2025 under cloud: sky 0.50 to 0.85, asphalt 0.11 to 0.18)
+      if (F1.R3Post.setSkyHold) F1.R3Post.setSkyHold(1 + 0.3 * (state.ambOc || 0) * (1 - tunK) - 0.45 * (state.sunEl != null ? goldAt(state.sunEl, _gold).w : 0) * (1 - (state.ambOc || 0)));
       if (F1.R3Post.setAeNight) F1.R3Post.setAeNight(aimK((state.lightE || 1) * LUX) * (1 - nl * (1 - SV('nightLv', 1))), 1 + nk * (SV('nightAeMax', 1.35) / Math.max(1, F1.R3Post.Q.aeMax) - 1), nl, SV('nightAeMin', 1.3));
       if (fx.smoke) { // (a cloud of drops or smoke with the light E on it is at most as bright as the sky that lights it, E / pi; the
       // particle's own colour, below 1, is its share of that: SMOKE_K. In a tunnel the light is the lamps')
