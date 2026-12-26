@@ -39,7 +39,8 @@
     raceDefaults: kept('slip_race', { laps: 3, difficulty: 2, grid: 10, field: 20, compound: 'M', abs: true, tc: 1, autoGear: true, steerAssist: true, damage: 'full', damageArcade: 'off', crash: 'std', lineSim: 'brake', lineArcade: 'full' }, {
       laps: num(1, 200), difficulty: v => !!F1.Data.DIFFICULTY[v] && typeof v === 'number', field: num(2, 20), grid: v => oneOf('pole', 'back', 'random')(v) || num(1, 20)(v), abs: v => /boolean|number/.test(typeof v), tc: v => /boolean|number/.test(typeof v), absL: num(0, 10), tcL: num(0, 10), steerAssist: v => /boolean|number/.test(typeof v), compound: v => v === 'auto' || !!F1.Car.COMPOUNDS[v],
       damage: oneOf(true, false, 'full', 'limited', 'off'), damageArcade: oneOf('full', 'off'), lineSim: oneOf('full', 'brake', 'off'), lineArcade: oneOf('full', 'brake', 'off'), wkFmt: oneOf('full', 'quali'), chFmt: oneOf('race', 'quali', 'full'), flashbacks: v => v === 'inf' || num(0, 99)(v), ttStart: oneOf('flying', 'standing'), cloudLv: num(0, 1), rainLv: num(0, 1), tod: v => v === 'track' || num(0, 24)(v) }),
-    champ: null, paused: false, hudOn: true,
+    champ: null, paused: false, hudOn: true, muted: false,
+    inputSrc: 'keys', wheelDev: null, padBack: false, // (the devices: js/pads.js, js/controls.js)
   };
   // The only place where the state changes (docs/architecture.md): a breakpoint here shows who left the game in the wrong one.
   const setState = s => { Game.state = s; };
@@ -174,9 +175,6 @@
   resize();
 
   // ---------- input ----------
-  const keys = new Set();
-  const inp = { steer: 0, thr: 0, brk: 0 };
-  // the brake key's pedal: full, or with ABS off (and the setting on) let off as the car slows (js/car.js keyBrake)
   // The racing-line guide's speed plan (the red bar, the braking colour). In sim handling it brakes as the car
   // really stops in a braking zone (js/ggv.js brkZone) on the full grip the line corners on, not on the AI's
   // table read before the downforce loads the tyres and its 15 per cent braking margin: the bar stood 20 to 30
@@ -186,159 +184,6 @@
     if (sim) { o.gripB = o.grip; o.zone = true; }
     return F1.Raceline.onePress(race.track, F1.Raceline.speedProfile(race.track, race.track.line, p.spec, o));
   };
-  const keyBrakeAt = p => (Game.settings.keyBrake !== 'full' && p.assist && !(p.assist.absL > 0) && F1.Car.keyBrake ? F1.Car.keyBrake(p.speed) : 1);
-  // Keyboard mapping (Controls > Keyboard). Every action keeps a default key that the game's own
-  // code reads; a key the player has moved is translated to that default as it arrives, during
-  // a race only (menus always use the keys they show). The arrow keys stay as extra driving keys.
-  const ACTIONS = Game.ACTIONS = [['thr', 'Accelerate', 'KeyW'], ['brk', 'Brake and reverse', 'KeyS'], ['left', 'Steer left', 'KeyA'], ['right', 'Steer right', 'KeyD'],
-    ['drs', 'Overtake mode', 'Space'], ['pit', 'Pit strategy', 'KeyP'], ['flash', 'Flashback', 'Backspace'], ['reset', 'Reset car', 'KeyR'], ['cam', 'Camera', 'KeyC'],
-    ['up', 'Shift up', 'KeyE'], ['down', 'Shift down', 'KeyQ'], ['ers', 'Energy mode', 'KeyX'], ['msg', 'Quick message (multiplayer)', 'KeyB']];
-  const binds = Game.binds = kept('slip_keys', Object.assign({}, ...ACTIONS.map(a => ({ [a[0]]: a[2] }))));
-  // (the message key came later than the others: whoever has its default on something else gets the next free one)
-  { const o = ACTIONS.filter(a => a[0] !== 'msg').map(a => binds[a[0]]); if (o.includes(binds.msg)) binds.msg = ['KeyB', 'KeyN', 'KeyV', 'KeyJ', 'KeyL'].find(k => !o.includes(k)) || binds.msg; }
-  let remap = {};
-  function buildRemap() {
-    remap = {};
-    for (const [id, , def] of ACTIONS) if (binds[id] !== def) { if (!Object.prototype.hasOwnProperty.call(remap, def)) remap[def] = 'None'; }
-    for (const [id, , def] of ACTIONS) if (binds[id] !== def) remap[binds[id]] = def;
-  }
-  buildRemap();
-  const keyLabel = c => ({ Space: 'SPACE', Backspace: 'BACKSPACE', ArrowUp: '&#8593;', ArrowDown: '&#8595;', ArrowLeft: '&#8592;', ArrowRight: '&#8594;', ShiftLeft: 'L SHIFT', ShiftRight: 'R SHIFT', ControlLeft: 'L CTRL', ControlRight: 'R CTRL', Enter: 'ENTER', Tab: 'TAB' })[c]
-    || c.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'NUM ').toUpperCase();
-  Game.keyName = id => keyLabel(binds[id] || '');
-  Game.keyLabel = keyLabel;
-  // what a prompt in the race should name: the buttons of the device in use
-  const PAD_LABEL = { thr: 'RT', brk: 'LT', left: 'LS', right: 'LS', drs: 'A', pit: 'Y', flash: 'VIEW', reset: 'X', cam: 'B', up: 'RB', down: 'LB', ers: 'D-UP', msg: 'D-LEFT' };
-  Game.hintKey = id => (Game.usingPad ? PAD_LABEL[id] : Game.keyName(id));
-  // moving an action onto a key another action holds swaps the two
-  Game.bindKey = (id, code) => {
-    const other = ACTIONS.find(a => a[0] !== id && binds[a[0]] === code);
-    if (other) binds[other[0]] = binds[id];
-    binds[id] = code; store.set('slip_keys', binds); buildRemap();
-  };
-  Game.bindsReset = () => { for (const a of ACTIONS) binds[a[0]] = a[2]; store.set('slip_keys', binds); buildRemap(); };
-  Game.capture = null; // the mapping screen, waiting for the next key
-
-  // ---------- touch (mobile mode) ----------
-  // Mobile mode (Settings: AUTO follows a touch screen) puts driving controls over the race:
-  // the left half of the screen is a steering pad (put a thumb down anywhere and slide it
-  // sideways, the further the harder), the right holds brake and throttle pedals, and small
-  // buttons along the top pause, change camera and open DRS. Menus already work by tapping.
-  // Several fingers at once are tracked by pointer id.
-  const touch = { steer: 0, thr: false, brk: false, drs: false, sid: null, x0: 0, pads: new Map() };
-  Game.mobile = () => Game.settings.mobile === 'on' || (Game.settings.mobile !== 'off' && COARSE);
-  const tl = document.createElement('div');
-  tl.id = 'touch';
-  tl.innerHTML = '<div class="t-steer"><div class="t-knob"></div></div>' +
-    '<div class="t-btn t-pause" data-k="Escape">II</div><div class="t-btn t-cam" data-k="KeyC">CAM</div><div class="t-btn t-drs" data-hold="drs">OVT</div>' +
-    '<div class="t-btn t-back" data-k="Backspace">&#8634;</div><div class="t-btn t-pit" data-k="KeyP">PIT</div><div class="t-btn t-gup" data-k="KeyE">+</div><div class="t-btn t-gdn" data-k="KeyQ">&minus;</div>' +
-    '<div class="t-pedal t-brk" data-hold="brk">BRAKE</div><div class="t-pedal t-thr" data-hold="thr">GAS</div>';
-  document.body.appendChild(tl);
-  const knob = tl.querySelector('.t-knob'), steerZone = tl.querySelector('.t-steer');
-  const setKnob = () => { knob.style.transform = 'translateX(' + (touch.steer * 70) + 'px)'; };
-  tl.addEventListener('pointerdown', e => {
-    e.preventDefault(); Audio.init(); if (useTilt()) askTilt();
-    const el = e.target.closest('[data-k],[data-hold],.t-steer');
-    if (!el) return;
-    if (el.dataset.k) { onKey(el.dataset.k, false); el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 150); return; }
-    if (el.setPointerCapture) el.setPointerCapture(e.pointerId);
-    if (el.dataset.hold) { touch[el.dataset.hold] = true; touch.pads.set(e.pointerId, el); el.classList.add('on'); return; }
-    if (useTilt()) { askTilt(); Game.tiltZero(); return; }
-    touch.sid = e.pointerId; touch.x0 = e.clientX; touch.steer = 0; setKnob();
-    knob.style.left = (e.clientX - steerZone.getBoundingClientRect().left - 34) + 'px'; knob.classList.add('on');
-  });
-  tl.addEventListener('pointermove', e => {
-    if (e.pointerId !== touch.sid) return;
-    touch.steer = U.clamp((e.clientX - touch.x0) / Math.max(40, innerWidth * 0.11 / (Game.settings.tSens || 1)), -1, 1); setKnob();
-  });
-  const lift = e => {
-    if (e.pointerId === touch.sid) { touch.sid = null; touch.steer = 0; setKnob(); knob.classList.remove('on'); }
-    const el = touch.pads.get(e.pointerId);
-    if (el) { touch[el.dataset.hold] = false; el.classList.remove('on'); touch.pads.delete(e.pointerId); }
-  };
-  tl.addEventListener('pointerup', lift); tl.addEventListener('pointercancel', lift);
-  function showTouch() {
-    const on = Game.mobile() && Game.state === 'race' && !Game.paused && !Game.spectate;
-    tl.classList.toggle('show', on);
-    tl.classList.toggle('tilt', useTilt());
-    // sim races: the pit-strategy button, and shift buttons when the gears are manual
-    const R = Game.race, sim = !!(on && R && R.sim);
-    tl.classList.toggle('sim', sim);
-    document.body.classList.toggle('simrace', sim);
-    tl.classList.toggle('manual', sim && R.player && R.player.assist && R.player.assist.autoGear === false);
-    document.body.classList.toggle('mobile', Game.mobile());
-    if (!on) { touch.thr = touch.brk = touch.drs = false; touch.sid = null; touch.steer = 0; touch.pads.clear(); tilt.zero = null; } // tilt re-centres when the race resumes
-  }
-  Game.showTouch = showTouch;
-
-  // Tilt steering: hold the phone like a wheel and turn it. Gravity is read in the screen's
-  // own plane (devicemotion, rotated by the screen orientation), so the steering angle is the
-  // phone's roll whatever way up it is held; the centre is wherever the phone was at the
-  // start of the race (or when it is recalibrated by tapping the steering half). Full lock at
-  // 35 degrees of roll divided by the sensitivity. iOS asks permission on the first tap.
-  const tilt = { a: 0, zero: null, ok: false, asked: false };
-  function askTilt() {
-    if (tilt.asked) return;
-    tilt.asked = true;
-    const D = window.DeviceMotionEvent;
-    if (D && typeof D.requestPermission === 'function') D.requestPermission().then(r => { tilt.ok = r === 'granted'; }).catch(() => {});
-    else tilt.ok = true;
-  }
-  window.addEventListener('devicemotion', e => {
-    const g = e.accelerationIncludingGravity;
-    if (!g || g.x == null) return;
-    tilt.ok = true;
-    const ang = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * Math.PI / 180;
-    // device axes to screen axes
-    const sx = g.x * Math.cos(ang) + g.y * Math.sin(ang), sy = -g.x * Math.sin(ang) + g.y * Math.cos(ang);
-    tilt.a = Math.atan2(sx, -sy) * 180 / Math.PI;
-    if (tilt.zero === null) tilt.zero = tilt.a;
-  });
-  Game.tiltSteer = () => {
-    if (!tilt.ok || tilt.zero === null) return null;
-    let d = tilt.a - tilt.zero; d = ((d + 540) % 360) - 180;
-    return U.clamp(d / (35 / (Game.settings.tiltSens || 1)), -1, 1);
-  };
-  Game.tiltZero = () => { tilt.zero = null; };
-  const useTilt = () => Game.settings.touchSteer === 'tilt';
-  // A key held since the drive says nothing to a menu that opens over it: it would move off the item in focus.
-  const heldFromDrive = new Set();
-  function stillHeld(e) {
-    if (Game.state === 'race' && !Game.paused) heldFromDrive.add(e.code);
-    else if (!e.repeat) heldFromDrive.delete(e.code);
-    else return heldFromDrive.has(e.code);
-    return false;
-  }
-  window.addEventListener('keydown', e => {
-    if (e.target && e.target.tagName === 'INPUT' && e.target.type !== 'range') return; // typing a name or a seed
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'Backspace'].includes(e.code)) e.preventDefault();
-    if (Game.capture) { e.preventDefault(); if (!e.repeat) { const f = Game.capture; Game.capture = null; f(e.code); } return; }
-    // (Enter belongs to the item in focus, not also to a button the mouse pressed last)
-    if (/^(Enter|NumpadEnter)$/.test(e.code) && e.target && e.target.tagName === 'BUTTON' && UIm.UI.cur && e.target.closest('#screens')) e.preventDefault();
-    device(false);
-    if (stillHeld(e)) return;
-    if (e.repeat && !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD'].includes(e.code)) return;
-    // (the mapping applies while driving: not in menus, replays or the flashback's own keys)
-    const code = (Game.state === 'race' && !Game.paused && !Game.spectate) || (Game.state === 'rewind' && e.code === binds.flash) ? (Object.prototype.hasOwnProperty.call(remap, e.code) ? remap[e.code] : e.code) : e.code;
-    keys.add(code);
-    if (F1.Viewer) F1.Viewer.keyDown(code);
-    Audio.init();
-    onKey(code, e.repeat);
-  });
-  window.addEventListener('keyup', e => { keys.delete(e.code); if (Object.prototype.hasOwnProperty.call(remap, e.code)) keys.delete(remap[e.code]); if (F1.Viewer) F1.Viewer.keyUp(e.code); if (camSaved && CAM_KEYS.has(e.code)) { camSaved = false; Game.saveSettings(); } });
-  // the player's own angle for each camera, held keys for a smooth move, kept between races
-  const CAM_KEYS = new Set(['Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'BracketLeft', 'BracketRight']);
-  let camSaved = false, camNow = 'chase';
-  function camKeys(m, dt) {
-    camNow = m;
-    if (Game.state !== 'race' || Game.paused) return;
-    const tilt = (keys.has('Equal') || keys.has('NumpadAdd') ? 1 : 0) - (keys.has('Minus') || keys.has('NumpadSubtract') ? 1 : 0), turn = (keys.has('BracketRight') ? 1 : 0) - (keys.has('BracketLeft') ? 1 : 0);
-    if (!tilt && !turn) return;
-    const all = Game.settings.camAdj || (Game.settings.camAdj = {}), a = all[m] || (all[m] = { p: 0, y: 0 });
-    a.p = Math.max(-0.7, Math.min(0.7, a.p + tilt * 0.35 * dt)); a.y = Math.max(-1.2, Math.min(1.2, a.y + turn * 0.5 * dt));
-    camSaved = true;
-  }
-  window.addEventListener('blur', () => { keys.clear(); if (Game.state === 'race' && !Game.paused) { if (Game.net) Game.net.away(true); else pause(); } });
   // (a phone counts the end of a tap as the gesture that may start sound, not the start)
   window.addEventListener('pointerup', () => Audio.init());
   window.addEventListener('touchend', () => Audio.init());
@@ -347,68 +192,45 @@
     if (e.button === 0 && UIm.UI.cur && UIm.UI.cur.id === 'title') UIm.key('Enter');
   });
 
-  // ---------- mouse steering ----------
-  // Right click in a race toggles it. With pointer lock the mouse turns a virtual
-  // wheel (relative movement); without it the cursor's distance from the screen
-  // centre is the steering position. Deadzone, curve, smoothing, self-centring and
-  // sensitivity come from Settings.
-  const mouse = { on: false, v: 0, raw: 0, out: 0, x: null, locked: false, quiet: false };
-  const CURVES = { linear: 1, progressive: 1.6, aggressive: 2.3 };
-  window.addEventListener('contextmenu', e => e.preventDefault());
-  window.addEventListener('mousedown', e => {
-    if (e.button !== 2 || Game.state !== 'race' || Game.paused) return;
-    setMouseSteer(!mouse.on);
+  // The devices: the keyboard, touch, the mouse, pads and wheels, and what they ask of the car. Each has a file of its own.
+  const keymap = new F1.KeyMap(d => kept('slip_keys', d), binds => store.set('slip_keys', binds));
+  const fb = Game.fb = new F1.Rewind(Game, {
+    setState, wreckEnd, wound,
+    held: () => keyboard.keys.has('Backspace') || Game.padBack,
+    hurt: c => { if (R3ok) R3.dropCar(c); },
+    draw(dt) {
+      const { race } = Game;
+      updateCamera(dt, race.player, Game.settings.camera);
+      Audio.updateRace(race, race.player, cam, true);
+    },
   });
-  window.addEventListener('mousemove', e => {
-    if (!mouse.on) return;
-    const st = Game.settings, inv = st.mInvert ? -1 : 1;
-    if (mouse.locked) mouse.v = U.clamp(mouse.v + e.movementX * 0.0025 * st.mSens * inv, -1, 1);
-    else mouse.x = e.clientX;
+  const keyboard = new F1.Keyboard(Game, keymap, fb, {
+    device, pause, exitReplay, nextCamera, nextZoom, pitStrategy, pitKey, report: graphicsReport,
+    simAct: (...command) => simAct(...command),
   });
-  document.addEventListener('pointerlockchange', () => {
-    mouse.locked = document.pointerLockElement === cv;
-    if (!mouse.locked && mouse.on && !mouse.quiet && Game.state === 'race' && !Game.paused) pause();
-    mouse.quiet = false;
-  });
-  function lockMouse() {
-    try {
-      const r = cv.requestPointerLock();
-      if (r && r.catch) r.catch(() => { mouse.locked = false; });
-    } catch (err) { mouse.locked = false; }
+  const touch = new F1.Touch(Game, code => keyboard.press(code));
+  const mouse = Game.mouse = new F1.MouseSteer(Game, cv, pause);
+  const pads = new F1.Pads(Game, keyboard, { pause, device, shake: () => cam.shake });
+  const controls = new F1.Controls(Game, { keyboard, mouse, touch });
+
+  Game.ACTIONS = F1.KeyMap.ACTIONS;
+  Game.binds = keymap.binds;
+  Game.keyName = id => keymap.name(id);
+  Game.bindKey = (id, code) => keymap.bind(id, code);
+  Game.bindsReset = () => keymap.reset();
+  // what a prompt in the race should name: the buttons of the device in use
+  Game.hintKey = id => (Game.usingPad ? F1.KeyMap.PAD_LABEL[id] : Game.keyName(id));
+  Game.capture = null; // the mapping screen, waiting for the next key
+  Game.mobile = () => Game.settings.mobile === 'on' || (Game.settings.mobile !== 'off' && COARSE);
+  Game.showTouch = () => touch.show();
+
+  // which device the prompts are for; those on the screen change with it
+  function device(pad) {
+    if (Game.usingPad === pad) return;
+    Game.usingPad = pad;
+    if (F1.Viewer) F1.Viewer.V.pad = pad;
+    if (UIm.prompts) UIm.prompts();
   }
-  function unlockMouse() {
-    if (document.pointerLockElement) { mouse.quiet = true; document.exitPointerLock(); }
-  }
-  function setMouseSteer(on, silent) {
-    mouse.on = on; mouse.v = 0; mouse.out = 0; mouse.raw = 0; mouse.x = null;
-    if (on) lockMouse(); else unlockMouse();
-    HUD.mouse(on ? mouseBar() : null);
-    if (!silent) {
-      HUD.message(on ? 'MOUSE STEERING ON' : 'MOUSE STEERING OFF', on ? 'blue' : '', on ? 'RIGHT CLICK TO TURN OFF' : '', 1.6);
-      Audio.ui.tick();
-    }
-  }
-  Game.mouse = mouse;
-  function mouseSteer(dt) {
-    const st = Game.settings;
-    let raw;
-    if (mouse.locked) {
-      // self-centring pulls the virtual wheel back when the mouse is still
-      if (st.mCentre > 0) mouse.v *= Math.exp(-st.mCentre * dt);
-      raw = mouse.v;
-    } else {
-      if (mouse.x == null) return 0;
-      raw = U.clamp((mouse.x - W / 2) / (W * 0.4) * st.mSens * (st.mInvert ? -1 : 1), -1, 1);
-    }
-    mouse.raw = raw;
-    const a = Math.abs(raw);
-    let o = a <= st.mDead ? 0 : (a - st.mDead) / (1 - st.mDead);
-    o = Math.pow(o, CURVES[st.mCurve] || 1) * Math.sign(raw);
-    mouse.out = st.mSmooth > 0 ? U.expDamp(mouse.out, o, 1 / st.mSmooth, dt) : o;
-    return mouse.out;
-  }
-  const msBar = { locked: false, raw: 0, out: 0, dead: 0 };
-  function mouseBar() { msBar.locked = mouse.locked; msBar.raw = mouse.raw; msBar.out = mouse.out; msBar.dead = Game.settings.mDead; return msBar; }
 
   // F9: the graphics report (render3d diagnose), on screen and in the console
   function graphicsReport() {
@@ -421,312 +243,6 @@
     el.textContent = 'GRAPHICS REPORT (F9 to close; F8 shows where each frame\'s time goes)\n' + Object.entries(d).map(([k, v]) => k + ': ' + v).join('\n');
     document.body.appendChild(el);
   }
-  function onKey(code, repeat) {
-    if (Game.lost) { if (code === 'Enter' || code === 'Space') Game.lost(); return; } // (the notice that the graphics card reset)
-    if (code === 'F9') { graphicsReport(); return; }
-    if (code === 'Backslash' && Game.state === 'race' && Game.settings.camAdj) { delete Game.settings.camAdj[camNow]; Game.saveSettings(); return; }
-    if (code === 'KeyM') { Game.muted = !Game.muted; Audio.setVolumes({ master: Game.muted ? 0 : Game.settings.master }); return; }
-    // watching a replay: Esc goes back, everything else is the viewer's
-    if (Game.state === 'replay') {
-      if (code === 'Escape' || code === 'Backspace') { exitReplay(); return; }
-      F1.Viewer.key(code);
-      return;
-    }
-    // (a multiplayer race's own keys first: js/netplay.js)
-    if (Game.net && Game.net.key && Game.state === 'race' && !Game.paused && Game.net.key(code)) return;
-    // spectating: the viewer has the keys; Esc pauses as in a race
-    if (Game.state === 'race' && !Game.paused && Game.spectate) {
-      if (code === 'Escape') { pause(); return; }
-      F1.Viewer.key(code);
-      return;
-    }
-    if (Game.state === 'race' && !Game.paused) {
-      const race = Game.race, p = race.player;
-      if (code === 'Escape' || code === 'KeyP' && !race.sim) { pause(); return; }
-      if (code === 'KeyT' && !Game.paused) HUD.toggleTower();
-      if (code === 'Backspace') { fbStart(); return; }
-      if (code === 'KeyC') {
-        const list = R3ok ? CAMS : ['chase', 'fixed'];
-        Game.settings.camera = list[(list.indexOf(Game.settings.camera) + 1) % list.length];
-        saveSettings();
-        if (R3ok) HUD.message('CAMERA  ' + CAM_NAMES[Game.settings.camera], '', '', 1.2);
-        return;
-      }
-      if (code === 'KeyZ') {
-        // three zoom steps: near, standard, far
-        Game.settings.zoomStep = ((Game.settings.zoomStep == null ? 1 : Game.settings.zoomStep) + 1) % ZOOM_STEPS.length;
-        saveSettings();
-        HUD.message('CAMERA  ' + ZOOM_STEPS[Game.settings.zoomStep].name, '', '', 1.2);
-        return;
-      }
-      if (code === 'KeyH') { Game.hudOn = !Game.hudOn; document.getElementById('hud').classList.toggle('off', !Game.hudOn); return; }
-      // (a simulation race gives the reset to a car that is stuck; the time it cost is the penalty)
-      if (code === 'KeyR' && (race.mode !== 'sim' || (p.stuckT || 0) > 1.5) && race.green && !p.finished && !p.inPit && !p.retired) { if (!simAct('recover', p)) race.recover(p); p.stuckT = 0; return; }
-      if (race.sim && !p.assist.autoGear && race.green) {
-        if (code === 'KeyE' || code === 'ShiftLeft') { if (!simAct('shift', p, 1)) Car.shift(p, 1); }
-        if (code === 'KeyQ' || code === 'ControlLeft') { if (!simAct('shift', p, -1)) Car.shift(p, -1); }
-      }
-      // energy mode: balanced, hotlap (spend it all), charge (harvest for later)
-      if (race.sim && code === 'KeyX' && !p.finished && !p.retired) {
-        const M = Car.ERS_MODES, m = ((p.ersMode || 0) + 1) % M.length;
-        p.ersMode = m; simAct('set', p, ['ersMode'], m);
-        HUD.message('ENERGY  ' + M[m].name, '', '', 1.2);
-        return;
-      }
-      if (race.sim && race.mode !== 'tt' && code === 'KeyP') {
-        if (Game.pitMenu || p.brain.pit) { Game.pitMenu = false; if (p.brain.pit && p.brain.pit.phase === 'approach') { p.brain.pit = null; simAct('set', p, ['brain', 'pit'], null); HUD.message('PIT STOP CANCELLED', 'yellow'); } }
-        else if (!p.inPit && !p.finished) {
-          Game.pitMenu = true;
-          const adv = race.advice;
-          pitText.advice = adv ? 'ENGINEER: <b>' + planText(adv) + '</b>' + (race.mandatory && new Set(p.tyreHist).size < 2 ? '  /  mandatory stop still to serve' : '') : '';
-          // (the engineer's call is already chosen; the wet tyres when it rains)
-          const call = race.wet > 0.05 ? Race.tyreFor(race, p) : p.plan && p.plan.seq && p.plan.seq[1];
-          pitSel = Math.max(0, PIT_TYRES.indexOf(call || (p.compound.id === 'M' ? 'H' : 'M')));
-          pitText.hint = Game.mobile() ? 'Tap a tyre. PIT again to cancel.' : Game.usingPad ? 'D-pad left and right, A to pick. Y to cancel.' : `Keys 1 to 5, or arrows and Enter. ${Game.keyName('pit')} to cancel.`;
-        }
-        pitShow();
-        return;
-      }
-      if (Game.pitMenu && ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Numpad1', 'Numpad2', 'Numpad3', 'Numpad4', 'Numpad5'].includes(code)) pickTyre(PIT_TYRES[+code.slice(-1) - 1]);
-      if (Game.pitMenu && (code === 'ArrowLeft' || code === 'ArrowRight')) pitMove(code === 'ArrowLeft' ? -1 : 1);
-      if (Game.pitMenu && (code === 'Enter' || code === 'NumpadEnter')) pickTyre(PIT_TYRES[pitSel]);
-      return;
-    }
-    if (Game.state === 'loading') {
-      return;
-    }
-    if (Game.state === 'rewind') {
-      if (code === 'Escape') fbEnd(false);
-      else if (code === 'Enter' || code === 'NumpadEnter' || code === 'Backspace' || code === 'Space') fbEnd(true);
-      return;
-    }
-    if (UIm.UI.cur) UIm.key(code);
-  }
-
-  // gamepad (a racing wheel is read separately, in pollWheel)
-  let padPrev = [], padAt = null, padWas = false;
-  const stick = { dir: null, t: 0 };
-  // the arrow key a gamepad's left stick stands for
-  const STICK_FAR = 0.6;
-  function stickDir(gp) {
-    const x = gp.axes[0] || 0, y = gp.axes[1] || 0;
-    if (Math.abs(y) > STICK_FAR) return y < 0 ? 'ArrowUp' : 'ArrowDown';
-    if (Math.abs(x) > STICK_FAR) return x < 0 ? 'ArrowLeft' : 'ArrowRight';
-    return null;
-  }
-  // which device the prompts are for; those on the screen change with it
-  function device(pad) { if (Game.usingPad === pad) return; Game.usingPad = pad; if (F1.Viewer) F1.Viewer.V.pad = pad; if (UIm.prompts) UIm.prompts(); }
-  // the pad or wheel being driven with is unplugged: the race waits (a multiplayer race cannot), and the prompts are the keyboard's
-  window.addEventListener('gamepaddisconnected', e => {
-    const i = e.gamepad ? e.gamepad.index : -1, wheel = Game.inputSrc === 'wheel' && Game.wheelDev && Game.wheelDev.gp && Game.wheelDev.gp.index === i, pad = Game.usingPad && padAt === i;
-    if (padAt === i) { padAt = null; padPrev = []; stick.dir = null; }
-    if (pad) device(false);
-    if ((pad || wheel) && Game.state === 'race' && !Game.paused && !Game.spectate && !Game.net) pause();
-  });
-  function pollPad() {
-    const pads = F1.Wheel ? F1.Wheel.pads() : Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean);
-    const wheel = F1.Wheel ? F1.Wheel.find(pads) : null;
-    Game.wheelDev = wheel;
-    // with a wheel connected, only a real gamepad counts as one (not separate pedals, a shifter or
-    // a second interface of the wheel base)
-    const all = wheel ? pads.filter(x => x !== wheel.gp && x.mapping === 'standard' && !F1.Wheel.isWheel(x, F1.Wheel.cfgOf())) : pads;
-    // (of several, the one in use: the one whose button went down last. Some headsets and drivers show up as a pad too)
-    const down = x => x.buttons.some(q => q.value > 0.5), was = all.find(x => x.index === padAt), gp = (was && (down(was) || !all.some(down)) ? was : all.find(down)) || was || all.find(x => x.mapping === 'standard') || all[0];
-    if (!gp) { padAt = null; padPrev = []; stick.dir = null; return null; }
-    if (gp.index !== padAt) {
-      // (one plugged in again wakes with a press that is meant for nothing else)
-      padPrev = padWas && padAt == null ? gp.buttons.map(x => x.value) : [];
-      padAt = gp.index; padWas = true;
-    }
-    const b = i => (gp.buttons[i] ? gp.buttons[i].value : 0);
-    const pressed = i => b(i) > 0.5 && !(padPrev[i] > 0.5);
-    // Settings > Gamepad: deadzone, curve (above 1 is gentler round the centre) and sensitivity
-    const S0 = Game.settings, ax = gp.axes[0] || 0, dz = S0.padDead == null ? 0.08 : S0.padDead, mag = Math.abs(ax) > dz ? (Math.abs(ax) - dz) / (1 - dz) : 0;
-    const out = { steer: Math.sign(ax) * Math.min(1, Math.pow(mag, S0.padCurve || 1) * (S0.padSens || 1)), thr: b(7), brk: b(6), active: false };
-    out.active = Math.abs(out.steer) > 0 || out.thr > 0.05 || out.brk > 0.05;
-    // (in the menus a stick that does not quite come to rest is no sign of use)
-    if (Game.state === 'race' && !Game.paused ? out.active || down(gp) : down(gp) || Math.max(Math.abs(ax), Math.abs(gp.axes[1] || 0)) > 0.6) device(true);
-    Game.padBack = b(8) > 0.5;
-    const viewing = Game.state === 'replay' || (Game.state === 'race' && !Game.paused && Game.spectate);
-    const asks = document.getElementById('ttlock'); // (the F7 panel's password form, js/r3-tyretune.js: a pad cannot type, B or Start closes it and nothing reaches what is behind)
-    // (one still held to steer when a menu opens over the drive does not: it has to move first)
-    if (Game.state === 'race' && !Game.paused) {
-      stick.dir = stickDir(gp);
-      stick.t = Infinity;
-    }
-    // the left stick moves through menus too, with the usual repeat
-    if (!asks && !Game.capture && Game.state !== 'rewind' && (Game.state !== 'race' || Game.paused)) {
-      const dir = stickDir(gp), now = performance.now();
-      if (dir !== stick.dir) { stick.dir = dir; stick.t = now + 340; if (dir && !viewing) onKey(dir); }
-      else if (dir && now > stick.t && !viewing) { stick.t = now + 120; onKey(dir); }
-    }
-    if (asks) {
-      if (pressed(1) || pressed(9)) asks.querySelector('button[type=button]').click();
-    } else if (Game.net && Game.net.pad && Game.state === 'race' && !Game.paused && Game.net.pad(pressed, viewing)) { /* js/netplay.js has used it */ } else if (viewing) {
-      // replays and spectating: play or pause, change car, skip, leave
-      if (pressed(0)) onKey('Space'); if (pressed(1)) onKey('Escape');
-      if (pressed(14)) onKey('ArrowLeft'); if (pressed(15)) onKey('ArrowRight');
-      if (pressed(12)) onKey('ArrowUp'); if (pressed(13)) onKey('ArrowDown');
-      if (pressed(4)) onKey('KeyJ'); if (pressed(5)) onKey('KeyL'); if (pressed(3)) onKey('KeyC');
-      if (pressed(9)) onKey('Escape');
-    } else if (Game.state === 'race' && !Game.paused) {
-      if (pressed(9)) pause();
-      if (pressed(5)) onKey('KeyE');
-      if (pressed(4)) onKey('KeyQ');
-      if (pressed(3)) onKey('KeyP');
-      if (pressed(12)) onKey('KeyX'); // d-pad up: energy mode
-      if (pressed(8)) onKey('Backspace');
-      if (pressed(2)) onKey('KeyR');
-      if (pressed(1)) onKey('KeyC');
-      if (Game.pitMenu) { if (pressed(14)) onKey('ArrowLeft'); if (pressed(15)) onKey('ArrowRight'); if (pressed(0)) onKey('Enter'); }
-      out.drs = b(0) > 0.5;
-      rumble(gp);
-    } else if (Game.state === 'rewind') {
-      if (pressed(0) || pressed(8)) onKey('Enter');
-      if (pressed(1)) onKey('Escape');
-    } else if (Game.capture) {
-      // (Controls > Keyboard waits for a key: a pad has none to give, B or Start calls it off)
-      if (pressed(1) || pressed(9)) { const f = Game.capture; Game.capture = null; f('Escape'); }
-    } else {
-      if (pressed(12)) onKey('ArrowUp'); if (pressed(13)) onKey('ArrowDown');
-      if (pressed(14)) onKey('ArrowLeft'); if (pressed(15)) onKey('ArrowRight');
-      if (pressed(0)) onKey('Enter'); if (pressed(1) || pressed(9) && Game.paused) onKey('Escape');
-      if (pressed(4)) onKey('KeyQ'); if (pressed(5)) onKey('KeyE'); // bumpers: menu tabs
-      // the rest are what the screen says they are (js/ui.js, a screen's pad)
-      if (pressed(2)) onKey('PadX'); if (pressed(3)) onKey('PadY'); if (pressed(8)) onKey('PadView'); if (pressed(9) && !Game.paused) onKey('PadStart');
-    }
-    padPrev = gp.buttons.map(x => x.value);
-    return out;
-  }
-
-  // Controller feedback from the physics: the low-frequency motor carries kerb strikes,
-  // the plank bottoming out and impacts; the high-frequency motor carries tyres locking or
-  // spinning past their peak, which is how a pad tells you the grip has gone.
-  let rumbleT = 0;
-  function rumble(gp) {
-    const act = gp.vibrationActuator;
-    const p = Game.race && Game.race.player;
-    if (!act || !act.playEffect || !p) return;
-    const now = performance.now();
-    if (now - rumbleT < 60) return;
-    rumbleT = now;
-    const W = p.wheels, v = Math.min(1, p.speed / 60);
-    const kerb = p.onKerb ? 0.25 + 0.35 * v : 0;
-    const strong = Math.min(1, Math.max(kerb, (p.bottoming || 0) * 0.8, cam.shake * 0.8, p.surfMask & 0b11000 ? 0.3 * v : 0));
-    const slip = Math.max(...W.map(w => Math.max(w.lock, w.spin)), Math.max(...W.map(w => w.slide)) * 0.6);
-    const weak = Math.min(1, slip * 0.8 + (p.shiftT > 0 ? 0.25 : 0));
-    if (strong < 0.02 && weak < 0.02) return;
-    act.playEffect('dual-rumble', { duration: 90, strongMagnitude: strong, weakMagnitude: weak }).catch(() => {});
-  }
-
-  // Racing wheel: the steering is the wheel's real angle (through the soft lock and the F1-style
-  // settings in js/wheel.js) and goes to the car as a direct front-wheel angle, so the car turns
-  // exactly as far as the wheel does, with no speed-dependent limit. The pedals only count once
-  // calibrated. Mapped buttons drive the race and the menus.
-  let wheelHint = 0, wheelLast = null;
-  Game.inputSrc = 'keys';
-  function pollWheel(dt) {
-    const dev = Game.wheelDev;
-    if (!dev) { if (F1.Wheel) F1.Wheel.ffbStop(); return null; }
-    const Wh = F1.Wheel, r = Wh.read(dev);
-    // the wheel's own calibration screens read it themselves
-    const cur = UIm.UI.cur;
-    if (cur && cur.wheelOwn) return r;
-    if (Game.state === 'race' && !Game.paused) {
-      if (Wh.pressed(dev, 'pause')) pause();
-      if (Wh.pressed(dev, 'gearUp')) onKey('KeyE');
-      if (Wh.pressed(dev, 'gearDown')) onKey('KeyQ');
-      if (Wh.pressed(dev, 'pit')) onKey('KeyP');
-      if (Wh.pressed(dev, 'ersMode')) onKey('KeyX');
-      if (Wh.pressed(dev, 'message')) onKey('KeyB');
-      if (Game.pitMenu || Game.net && (Game.spectate || Game.net.list && Game.net.list())) { if (Wh.pressed(dev, 'menuLeft')) onKey('ArrowLeft'); if (Wh.pressed(dev, 'menuRight')) onKey('ArrowRight'); if (Wh.pressed(dev, 'menuOk')) onKey('Enter'); }
-      if (Wh.pressed(dev, 'camera')) onKey('KeyC');
-      if (Wh.pressed(dev, 'reset')) onKey('KeyR');
-      r.drs = Wh.held(dev, 'overtake');
-      Wh.ffbUpdate(dev, Game.race && !Game.spectate ? Game.race.player : null, dt, r);
-      if (!r.pedals && Game.race && Game.race.time > 1 && performance.now() - wheelHint > 20000) {
-        wheelHint = performance.now();
-        HUD.message('WHEEL DETECTED', 'blue', 'CALIBRATE IT IN SETTINGS > WHEEL TO USE THE PEDALS', 4);
-      }
-    } else {
-      Wh.ffbStop();
-      const asks = document.getElementById('ttlock'); // (the F7 panel's password form, as for a pad: back or pause closes it and nothing reaches what is behind)
-      if (asks) { if (Wh.pressed(dev, 'menuBack') || Wh.pressed(dev, 'pause')) asks.querySelector('button[type=button]').click(); return r; }
-      for (const [a, k] of [['menuUp', 'ArrowUp'], ['menuDown', 'ArrowDown'], ['menuLeft', 'ArrowLeft'], ['menuRight', 'ArrowRight'], ['menuOk', 'Enter'], ['menuBack', 'Escape']]) if (Wh.pressed(dev, a)) onKey(k);
-      if (Wh.pressed(dev, 'pause') && Game.paused) onKey('Escape');
-    }
-    return r;
-  }
-
-  const keySt = { lin: 0, out: 0, src: '' };
-  function applyInput(p, dt, pad, wh) {
-    const arcade = Game.race.mode === 'arcade';
-    // A wheel steers the car directly while it is the device in use. The last device touched
-    // drives, as in the F1 games: turning the wheel (a couple of degrees) or pressing a pedal
-    // hands control to the wheel; a steering, throttle or brake key, a gamepad stick or mouse
-    // steering hands it back to the keyboard. Unplugging the wheel lets go of it too.
-    if (wh) {
-      const keyUse = ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'].some(k => keys.has(k)) || (pad && pad.active) || mouse.on;
-      const moved = wheelLast != null && Math.abs(wh.deg - wheelLast) > 2.5;
-      if (wheelLast == null || keyUse) wheelLast = wh.deg;
-      if (keyUse && Game.inputSrc !== 'keys') { Game.inputSrc = 'keys'; HUD.message('KEYBOARD CONTROL', '', '', 1.2); }
-      else if (!keyUse && (moved || (wh.pedals && (wh.thr > 0.08 || wh.brk > 0.08))) && Game.inputSrc !== 'wheel') { Game.inputSrc = 'wheel'; HUD.message('WHEEL CONTROL', 'blue', '', 1.2); }
-      if (Game.inputSrc === 'wheel') wheelLast = wh.deg;
-      if (Game.inputSrc !== 'wheel') wh = null;
-    } else wheelLast = null;
-    if (wh) {
-      p.ctl.steerDirect = p.ctl.wheelSteer = wh.steer * p.spec.lockF; p.ctl.wheelDeg = wh.deg; p.ctl.wheelLock = wh.lock;
-      p.ctl.byWheel = true;
-      const thrK = keys.has('KeyW') || keys.has('ArrowUp'), brkK = keys.has('KeyS') || keys.has('ArrowDown');
-      inp.steer = wh.steer;
-      inp.thr = Math.max(wh.pedals ? wh.thr : 0, thrK ? 1 : 0, pad && pad.active ? pad.thr : 0);
-      inp.brk = Math.max(wh.pedals ? wh.brk : 0, brkK ? keyBrakeAt(p) : 0, pad && pad.active ? pad.brk : 0);
-      p.ctl.steer = inp.steer; p.ctl.throttle = inp.thr; p.ctl.brake = inp.brk;
-      p.ctl.drs = keys.has('Space') || wh.drs || (pad && pad.drs) || false;
-      p.ctl.clutch = wh.clu || 0;
-      return;
-    }
-    if (p.ctl.byWheel) { p.ctl.steerDirect = p.ctl.wheelSteer = p.ctl.wheelDeg = null; p.ctl.byWheel = false; }
-    let st = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
-    const thrK = keys.has('KeyW') || keys.has('ArrowUp'), brkK = keys.has('KeyS') || keys.has('ArrowDown');
-    const ms = mouse.on ? mouseSteer(dt) : null;
-    // (which device steered last step: the key filter starts from wherever another device left the steering)
-    const src = pad && pad.active ? 'pad' : 'other';
-    if (pad && pad.active) {
-      // the stick through a short smoother (js/car.js padSteer; Settings > Gamepad > Stick smoothing)
-      inp.steer = F1.Car.padSteer(inp.steer, pad.steer, dt, Game.settings.padSmooth == null ? 1 : Game.settings.padSmooth);
-      inp.thr = pad.thr; inp.brk = pad.brk;
-    } else if (Game.mobile() && useTilt() && Game.tiltSteer() !== null) {
-      inp.steer = U.approach(inp.steer, Game.tiltSteer(), 12 * dt);
-      inp.thr = U.approach(inp.thr, touch.thr ? 1 : 0, (touch.thr ? 6 : 12) * dt);
-      inp.brk = U.approach(inp.brk, touch.brk ? 1 : 0, (touch.brk ? 7 : 14) * dt);
-    } else if (Game.mobile() && (touch.sid != null || touch.thr || touch.brk || Math.abs(inp.steer) > 0.001 && st === 0 && !mouse.on)) {
-      // the steering pad is analogue: follow it quickly, ease back to centre when let go
-      inp.steer = U.approach(inp.steer, touch.steer, (touch.sid == null ? 7 : 10) * dt);
-      inp.thr = U.approach(inp.thr, touch.thr ? 1 : 0, (touch.thr ? 6 : 12) * dt);
-      inp.brk = U.approach(inp.brk, touch.brk ? 1 : 0, (touch.brk ? 7 : 14) * dt);
-    } else {
-      // keys through the S-curve ramp, quicker in slow corners (js/car.js keySteer; Settings > Controls >
-      // Key steering speed); it carries on from wherever the mouse, a stick or touch left the steering
-      if (keySt.src !== 'keys' || Math.abs(keySt.out - inp.steer) > 1e-9) { keySt.lin = keySt.out = inp.steer; }
-      inp.steer = F1.Car.keySteer(keySt, st, p.speed, dt, (Game.settings.keySpeed || 1) * (arcade ? 1.1 : 1));
-      keySt.src = 'keys';
-      inp.thr = U.approach(inp.thr, thrK ? 1 : 0, (thrK ? 6 : 12) * dt);
-      // (with ABS off the held key lets the pedal off as the car slows, as a driver does: js/car.js keyBrake;
-      // Settings > Controls > Brake key)
-      const kb = brkK ? keyBrakeAt(p) : 0;
-      inp.brk = U.approach(inp.brk, kb, (kb >= inp.brk ? 7 : 14) * dt);
-      // the mouse steers unless A / D are held
-      if (ms != null && st === 0) { inp.steer = ms; keySt.src = 'mouse'; }
-    }
-    if (src === 'pad') keySt.src = 'pad';
-    p.ctl.steer = inp.steer; p.ctl.throttle = inp.thr; p.ctl.brake = inp.brk;
-    p.ctl.drs = keys.has('Space') || (pad && pad.drs) || touch.drs || false;
-    p.ctl.clutch = 0;
-    // analogue steering (mouse, stick, touch, tilt): the driver can hold the front at its limit,
-    // so the steering assist lets the tyres reach their peak (see steerLimit in js/car.js)
-    p.ctl.analog = !!((pad && pad.active) || (ms != null && st === 0) || (Game.mobile() && st === 0));
-  }
 
   // ---------- camera ----------
   const CAMS = ['chase', 'far', 'tcam', 'cockpit', 'helmet', 'tv'];
@@ -735,6 +251,19 @@
   if (Game.raceDefaults.damage === true) Game.raceDefaults.damage = 'full'; // the old ON becomes the full model
   if (!CAMS.includes(Game.settings.camera)) Game.settings.camera = 'chase';
   const ZOOM_STEPS = [{ name: 'NEAR', k: 1.35 }, { name: 'STANDARD', k: 1 }, { name: 'FAR', k: 0.66 }];
+  function nextCamera() {
+    const list = R3ok ? CAMS : ['chase', 'fixed'], { settings } = Game;
+    settings.camera = list[(list.indexOf(settings.camera) + 1) % list.length];
+    saveSettings();
+    if (R3ok) HUD.message('CAMERA  ' + CAM_NAMES[settings.camera], '', '', 1.2);
+  }
+  // three zoom steps: near, standard, far
+  function nextZoom() {
+    const { settings } = Game, step = settings.zoomStep == null ? 1 : settings.zoomStep;
+    settings.zoomStep = (step + 1) % ZOOM_STEPS.length;
+    saveSettings();
+    HUD.message('CAMERA  ' + ZOOM_STEPS[settings.zoomStep].name, '', '', 1.2);
+  }
   const cam = { x: 0, y: 0, angle: -Math.PI / 2, zoom: 8, shake: 0, mode: 'chase' };
   function updateCamera(dt, target, mode) {
     const sp = target.speed;
@@ -987,7 +516,7 @@
     const RP = Game.state === 'replay' && Game.replay;
     if (vw && RP) vw.focus = RP.view(vw.focus);
     const camMode = vw ? vw.mode : Game.settings.camera;
-    camKeys(camMode, dt);
+    keyboard.moveCamera(camMode, dt);
     const focus = vw ? vw.focus : p;
     const step = ZOOM_STEPS[Game.settings.zoomStep == null ? 1 : Game.settings.zoomStep] || ZOOM_STEPS[1];
     // (crashes kept and played back in a flashback, js/r3-damage.js: the race clock while racing,
@@ -1627,7 +1156,7 @@
   function endQuali() {
     const race = Game.race, W = Game.weekend;
     if (!race || !sessionOf(race) || Game.state !== 'race') return;
-    if (mouse.on) setMouseSteer(false, true);
+    mouse.off();
     if (F1.Viewer) F1.Viewer.stop();
     setState('results'); Game.paused = false;
     Audio.stopRace();
@@ -1776,7 +1305,7 @@
     // every session is recorded for its replay
     race.rec = F1.Replay ? new F1.Replay.Recorder(race) : null;
     Game.spectate = !!o.spectate;
-    fbSetup(race);
+    fb.setup(race);
     HUD.setup(race, Game.settings);
     if (F1.Hints) F1.Hints.start(race);
     race.stats = { walls: 0, hits: 0, wallT: -9, hitT: -9 };
@@ -1788,7 +1317,7 @@
     document.getElementById('hud').classList.toggle('off', !Game.hudOn || Game.spectate);
     const p = race.player;
     cam.mode = Game.settings.camera; cam.x = p.x; cam.y = p.y; cam.angle = p.h + Math.PI / 2; cam.zoom = H / 1080 * 10; cam.shake = 0;
-    inp.steer = inp.thr = inp.brk = 0;
+    controls.rest();
     Audio.musicStop();
     Audio.startRace();
     if (Game.flow.career && Game.champ && Game.champ.career && race.quali == null && !race.practice) HUD.message('TEAM TARGET  P' + Game.careerTarget(Game.flow.team), 'blue', 'SEASON ' + Game.champ.career.season + '  /  ROUND ' + (Game.champ.round + 1), 4);
@@ -2047,7 +1576,7 @@
 
   // (the race after a multiplayer qualifying comes straight from the session before it, as a restart does)
   Game.eyes = on => { Game.spectate = on; }; // (a player of a room who has finished watches the others, js/netplay.js)
-  Game.launchNet = o => { if (Game.state === 'race' || Game.state === 'results') { setBlur(false); if (F1.Viewer) F1.Viewer.stop(); if (mouse.on) setMouseSteer(false, true); Audio.stopRace(); } launch(o); };
+  Game.launchNet = o => { if (Game.state === 'race' || Game.state === 'results') { setBlur(false); if (F1.Viewer) F1.Viewer.stop(); mouse.off(); Audio.stopRace(); } launch(o); };
   // (a multiplayer race that is given up while it loads: its thread goes, and what waited for it goes on)
   Game.launchStop = () => { launching = false; load.on = false; if (netLearn) { netLearn = false; F1.LearnJob.cancel(); } if (simLink && simLink.race === Game.pendingRace && simLink.race !== Game.race) { simLink.close(); simLink = null; } if (F1.Offline) F1.Offline.hold(false); };
   // What was driven in a race that is left before its end counts in the profile too.
@@ -2062,7 +1591,7 @@
     countDriven();
     setBlur(false);
     if (F1.Viewer) F1.Viewer.stop();
-    if (mouse.on) setMouseSteer(false, true);
+    mouse.off();
     Audio.stopRace();
     if (Game.flow.kind === 'champ' && Game.champ && !(Game.lastLaunch && Game.lastLaunch.weekend)) launchRound();
     else if (!restartHere(Game.lastLaunch)) launch(Game.lastLaunch);
@@ -2074,7 +1603,7 @@
     if (!net) countDriven();
     if (F1.Viewer) F1.Viewer.stop();
     Game.spectate = false; Game.replay = null;
-    if (mouse.on) setMouseSteer(false, true);
+    mouse.off();
     Audio.stopRace();
     const fade = document.getElementById('fade');
     fade.classList.add('on');
@@ -2117,7 +1646,7 @@
     Game.pitMenu = false;
     HUD.pit(null);
     document.getElementById('shade').className = 'pause';
-    unlockMouse();
+    mouse.unlock();
     if (Game.net) Game.net.menu(true); else setBlur(true);
     if (F1.Viewer) F1.Viewer.hide(true);
   }
@@ -2136,7 +1665,7 @@
     if (Game.net) Game.net.menu(false);
     if (F1.Viewer) F1.Viewer.hide(false);
     Game.paused = false;
-    if (mouse.on) { mouse.v = 0; lockMouse(); }
+    mouse.resume();
     UIm.hide();
     document.getElementById('shade').className = '';
   }
@@ -2161,111 +1690,25 @@
     UIm.go('ttend', { race: Game.race });
   }
 
-  // ---------- flashback ----------
-  // Hold the key: the race runs backwards (the replay recording, shown on the live cars) as far as
-  // the snapshots go; let go and the race restarts from there, in slow motion for a moment so the
-  // driver can get hold of it. A tap keeps it rewinding until the key is pressed again. In a time
-  // trial there is no limit, but it costs the lap (js/race.js trialBack). Qualifying and practice have
-  // none: there the lap is the point. js/flashback.js has the state.
-  const fb = { ring: null, P: null, left: 0, used: 0, slowT: 0, t0: 0, held: false };
-  const FB_RATE = 2.2, FB_SLOW = 1.6, FB_HOLD = 280, FB_LEAST_S = 0.8;
-  Game.fb = fb;
-  const fbEl = () => document.getElementById('fb');
-  function fbSetup(race) {
-    const set = Game.raceDefaults.flashbacks == null ? 5 : Game.raceDefaults.flashbacks, v = race.mode === 'tt' ? 'inf' : set;
-    const can = F1.Flashback && !race.net && !Game.spectate && !race.practice && race.quali == null && v !== 0;
-    // (alone on the road nobody asks who passed a place first: a list that grows for as long as a time trial lasts, up to
-    // an hour and more, and made every snapshot bigger)
-    fb.ring = can ? new F1.Flashback.Ring(race, { step: 0.25, span: 30, leave: race.mode === 'tt' ? 'firstPass' : null }) : null;
-    fb.left = v === 'inf' ? Infinity : +v; fb.used = 0; fb.slowT = 0; fb.P = null;
-  }
-  Game.fbCan = () => !!(fb.ring && fb.left > 0);
-  // whether enough was driven to go back to
-  function fbReaches() {
-    const race = Game.race;
-    return race.green && !race.player.finished && race.time - fb.ring.oldest() >= FB_LEAST_S && Game.canReplay();
-  }
+  // ---------- flashback (js/rewind.js) ----------
+  Game.fbCan = () => fb.can;
   // out of a wreck: from its screen into the rewind, which ends on the road or, called off, on that screen again
-  Game.canUnwreck = () => Game.fbCan() && fbReaches();
+  Game.canUnwreck = () => fb.can && fb.reaches();
   Game.unwreck = () => {
     letGo();
-    fbStart();
+    fb.start();
   };
-  const fbHeld = () => keys.has('Backspace') || Game.padBack;
-  function fbHint() {
-    const pad = Game.usingPad, go = `<em>${pad ? 'A' : 'ENTER'}</em> to drive from here.`, cancel = `<em>${pad ? 'B' : 'ESC'}</em> cancels`;
-    const text = Game.mobile() ? 'Tap to drive from here' : `${fb.held ? 'Let go to drive from here.' : go} ${cancel}`;
-    fbEl().querySelector('small').innerHTML = text;
-  }
-  function fbStart() {
-    const race = Game.race, r = fb.ring;
-    if (!r || Game.state !== 'race' || Game.paused) return;
-    if (fb.left <= 0) { HUD.message('NO FLASHBACKS LEFT', 'yellow', '', 1.6); Audio.chime(false); return; }
-    if (!fbReaches()) return;
-    Game.pitMenu = false;
-    HUD.pit(null);
-    const P = fb.P = new F1.Replay.Player(race.rec);
-    P.T = P.T1; P.locate(); P.rate = -FB_RATE; P.playing = true;
-    P.minT = Math.max(r.oldest(), P.T0);
-    fb.t0 = performance.now();
-    fb.held = !Game.mobile() && fbHeld();
-    fbHint();
-    setState('rewind');
-    document.body.classList.add('rewinding');
-    fbEl().classList.add('on');
-    Audio.chime(true);
-  }
-  function fbTick(dt) {
-    const P = fb.P, race = Game.race;
-    P.advance(dt);
-    if (P.T <= P.minT) { P.T = P.minT; P.locate(); P.playing = false; }
-    P.apply();
-    const now = P.T1 - P.T, span = Math.max(0.01, P.T1 - P.minT), e = fbEl();
-    e.querySelector('i').style.transform = `scaleX(${U.clamp(now / span, 0, 1).toFixed(3)})`;
-    e.querySelector('b').textContent = '-' + now.toFixed(1) + ' S';
-    updateCamera(dt, race.player, Game.settings.camera);
-    Audio.updateRace(race, race.player, cam, true);
-    if (fb.held && !fbHeld()) {
-      if (performance.now() - fb.t0 > FB_HOLD) fbEnd(true);
-      else {
-        fb.held = false;
-        fbHint();
-      }
-    }
-  }
-  // on a phone a tap anywhere ends the rewind (not the tap that began it)
-  window.addEventListener('pointerdown', () => { if (Game.state === 'rewind' && Game.mobile() && performance.now() - fb.t0 > 300) fbEnd(true); });
-  // what the 3D model shows of a car's damage, to tell if it went back to before a hit
-  const hurtSig = c => (c.dm ? c.dm.hits.length + '/' + (c.dm.soft ? c.dm.soft.ver : 0) + '/' + Object.keys(c.dm.off).length : (c.wingDmg || 0));
-  function fbEnd(go) {
-    const P = fb.P, race = Game.race, r = fb.ring;
-    P.restore();
-    fb.P = null;
-    setState('race');
-    document.body.classList.remove('rewinding');
-    fbEl().classList.remove('on');
-    if (!go) {
-      if (Game.wrecked) wreckEnd();
-      return;
-    }
-    const was = race.cars.map(hurtSig), lapWas = race.player.lap;
-    const trial = race.mode === 'tt', back = () => r.rollback(P.T), s = trial ? Race.trialBack(race, back) : back();
-    if (!s) return;
-    Game.wrecked = false;
-    race.rec.rewind(s.t);
-    race.cars.forEach((c, k) => { if (hurtSig(c) !== was[k] && R3ok) R3.dropCar(c); });
-    if (R3ok) R3.trimDebris(s.t); // (what broke after the moment it went back to is gone; earlier pieces go on from where they were)
-    const p = race.player;
-    if (lapWas !== p.lap) trace.cur = []; else trace.cur.length = Math.min(trace.cur.length, Math.floor((Math.max(0, p.dist) % race.track.L) / 10) + 1);
-    if (finishT > s.t) finishT = 0;
-    if (retireT > s.t) retireT = 0;
-    evIdx = 0; acc = 0;
+  // The race went back to the moment t: what the page keeps beside it goes back too
+  function wound(race, t, lapChanged) {
+    if (R3ok) R3.trimDebris(t); // (what broke after the moment it went back to is gone; earlier pieces go on from where they were)
+    const kept = Math.floor((Math.max(0, race.player.dist) % race.track.L) / 10) + 1;
+    if (lapChanged) trace.cur = [];
+    else trace.cur.length = Math.min(trace.cur.length, kept);
+    if (finishT > t) finishT = 0;
+    if (retireT > t) retireT = 0;
+    evIdx = 0;
+    acc = 0;
     snapPoses(race);
-    fb.left--; fb.used++;
-    fb.slowT = FB_SLOW;
-    if (trial && p.dist > 0) HUD.message('FLASHBACK', 'yellow', 'LAP INVALIDATED', 2.2);
-    else HUD.message('FLASHBACK', 'blue', fb.left === Infinity ? '' : fb.left === 0 ? 'THAT WAS THE LAST ONE' : fb.left + ' LEFT', 1.6);
-    if (F1.Hints) F1.Hints.note('flashback');
   }
 
   // ---------- replay ----------
@@ -2274,7 +1717,7 @@
   Game.watchReplay = back => {
     const race = Game.race;
     if (!Game.canReplay()) return;
-    if (mouse.on) setMouseSteer(false, true);
+    mouse.off();
     Game.replayBack = back;
     Game.replayFrom = Game.state;
     Game.replay = new F1.Replay.Player(race.rec);
@@ -2305,7 +1748,7 @@
 
   function showResults() {
     const race = Game.race;
-    if (mouse.on) setMouseSteer(false, true);
+    mouse.off();
     if (F1.Viewer) F1.Viewer.stop();
     setState('results');
     Audio.stopRace();
@@ -2444,6 +1887,39 @@
     Audio.chime(true);
   }
   HUD.onPick = pickTyre;
+  // the pit key: the panel, or a stop already called is called off
+  function pitStrategy() {
+    const race = Game.race, p = race.player;
+    if (Game.pitMenu || p.brain.pit) callOffStop(p);
+    else if (!p.inPit && !p.finished) openPitMenu(race, p);
+    pitShow();
+  }
+  function callOffStop(p) {
+    Game.pitMenu = false;
+    if (!p.brain.pit || p.brain.pit.phase !== 'approach') return;
+    p.brain.pit = null;
+    simAct('set', p, ['brain', 'pit'], null);
+    HUD.message('PIT STOP CANCELLED', 'yellow');
+  }
+  function openPitMenu(race, p) {
+    Game.pitMenu = true;
+    const toServe = race.mandatory && new Set(p.tyreHist).size < 2 ? '  /  mandatory stop still to serve' : '';
+    pitText.advice = race.advice ? `ENGINEER: <b>${planText(race.advice)}</b>${toServe}` : '';
+    // (the engineer's call is already chosen; the wet tyres when it rains)
+    const call = race.wet > 0.05 ? Race.tyreFor(race, p) : p.plan && p.plan.seq && p.plan.seq[1];
+    pitSel = Math.max(0, PIT_TYRES.indexOf(call || (p.compound.id === 'M' ? 'H' : 'M')));
+    if (Game.mobile()) pitText.hint = 'Tap a tyre. PIT again to cancel.';
+    else if (Game.usingPad) pitText.hint = 'D-pad left and right, A to pick. Y to cancel.';
+    else pitText.hint = `Keys 1 to 5, or arrows and Enter. ${Game.keyName('pit')} to cancel.`;
+  }
+  // a key while the panel is open
+  function pitKey(code) {
+    const number = /^(?:Digit|Numpad)([1-5])$/.exec(code);
+    if (number) pickTyre(PIT_TYRES[number[1] - 1]);
+    else if (code === 'ArrowLeft') pitMove(-1);
+    else if (code === 'ArrowRight') pitMove(1);
+    else if (code === 'Enter' || code === 'NumpadEnter') pickTyre(PIT_TYRES[pitSel]);
+  }
 
   function planText(p) {
     if (!p) return '';
@@ -2474,7 +1950,7 @@
   function askSteps(W, race, n, pad, wh) {
     const ctls = [];
     for (let s = 0; s < n; s++) {
-      if (!Game.spectate) applyInput(race.player, DT, pad, wh);
+      if (!Game.spectate) controls.apply(race.player, DT, pad, wh);
       ctls.push(F1.SimWorker.input(race.player));
     }
     const sent = Math.max(0, W.frame(n, ctls).sent);
@@ -2555,13 +2031,13 @@
   function savePose(q, c) { q.x = c.x; q.y = c.y; q.h = c.h; q.zh = c.zh; q.pitch = c.pitch; q.roll = c.roll; }
 
   function tick(dt) {
-    showTouch();
+    touch.show();
     const PF = F1.Perf, part = PF ? PF.part : () => {};
     let tp = PF ? PF.t0() : 0;
     perf.frames++; perf.t += dt;
     if (perf.t > 1) { perf.fps = perf.frames / perf.t; perf.frames = 0; perf.t = 0; }
-    const pad = pollPad();
-    const wh = pollWheel(dt);
+    const pad = pads.poll();
+    const wh = pads.pollWheel(dt);
     lastPad = pad; lastWheel = wh;
     tp = part('input', tp);
     // (N: a multiplayer race, js/net.js. It keeps its own time and never stands still, a menu over it or not)
@@ -2574,8 +2050,7 @@
     if (F1.MenuBg) F1.MenuBg.set(Game.state === 'loading' ? 'load' : Game.state === 'menu' && !showroom ? 'menu' : null, showroom);
     if (race && Game.state === 'race' && !paused) {
       // (just after a flashback the race eases back up to speed)
-      let flow = 1;
-      if (fb.slowT > 0) { fb.slowT -= dt; flow = U.lerp(1, 0.3, U.clamp(fb.slowT / FB_SLOW, 0, 1)); }
+      let flow = fb.pace(dt);
       if (holdT > 0) {
         holdT -= dt;
         flow = 0;
@@ -2597,7 +2072,7 @@
         if (PF) for (let s = 0; s < n; s++) PF.step();
         if (N) N.asked(n); else if (acc > maxSteps * DT) acc = maxSteps * DT; // (a worker that falls behind: the race slows rather than piling up steps)
       } else while (acc >= DT && n < maxSteps) {
-        if (!Game.spectate) applyInput(race.player, DT, pad, wh);
+        if (!Game.spectate) controls.apply(race.player, DT, pad, wh);
         snapPoses(race);
         Race.step(race, DT);
         if (PF) PF.step();
@@ -2638,7 +2113,7 @@
       }
       Audio.updateRace(race, focus, { mode: F1.Viewer.V.mode }, paused);
     } else if (race && Game.state === 'rewind') {
-      fbTick(dt);
+      fb.tick(dt);
     } else if (race && Game.state === 'replay' && Game.replay) {
       const P = Game.replay;
       P.advance(dt);
@@ -2673,7 +2148,7 @@
         tp = part('hud', tp);
         if (F1.Hints && !Game.spectate) F1.Hints.update(race, p, dt);
         tp = part('hints', tp);
-        if (mouse.on) HUD.mouse(mouseBar());
+        if (mouse.on) HUD.mouse(mouse.bar());
         HUD.map(Game.world, race);
         tp = part('minimap', tp);
         // the flag, or a car that will not go on: a few seconds to take it in, then the results
@@ -2938,10 +2413,10 @@
 
   // test hook: drive the game from automation even when rAF is throttled
   window.__game = {
-    Game, keys, cam, FX, perf,
+    Game, keys: keyboard.keys, cam, FX, perf,
     tick: (n = 1, dt = 1 / 60) => { for (let k = 0; k < n; k++) tick(dt); },
-    press: c => { keys.add(c); onKey(c, false); },
-    release: c => keys.delete(c),
+    press: c => { keyboard.keys.add(c); keyboard.press(c); },
+    release: c => keyboard.keys.delete(c),
     quick: (o = {}) => { Object.assign(Game.flow, { kind: 'race', mode: 'arcade', track: Tracks.CIRCUITS[0].id, team: 0, driver: 0 }, o.flow || {}); Object.assign(Game.raceDefaults, o.race || {}); Game.startFromFlow(); },
   };
 })(typeof window !== 'undefined' ? window : globalThis);

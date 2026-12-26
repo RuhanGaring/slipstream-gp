@@ -62,8 +62,8 @@ without APPLY.
 
 ## Step 4: game.js
 
-The events that become messages and sounds (2137 to 2221) into `js/messages.js`, input and touch (161 to 658, about 500) into
-`js/input.js`. Since 2026-12-25 the state of the game goes through one function there, `setState`: a "stuck in state X" fault no longer
+Done 2026-12-26: input and touch in six files of their own (`docs/architecture.md`), the flashback in `js/rewind.js`.
+Left: the events that become messages and sounds (`handleEvents`) into `js/messages.js`. Since 2026-12-25 the state of the game goes through one function there, `setState`: a "stuck in state X" fault no longer
 has to be searched for all over the file. No check sees real pads and wheels, or touch on a real phone.
 
 ## Not worth it
