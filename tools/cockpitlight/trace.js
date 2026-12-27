@@ -1,6 +1,6 @@
 // The light inside the cars' cockpits (js/r3-cockpitlight.js), traced for every car model and written to
 // js/assets/cockpitlight.js. Run again after a change to a car's file, the driver, the wheel or the cloth's colours:
-//   node tools/cockpitlight/trace.js          (a few minutes on all cores; needs Python with Pillow for the pictures)
+//   node tools/cockpitlight/trace.js [cars at once]     (a few minutes on all cores; needs Python with Pillow for the pictures)
 // A place is a patch of some 35 mm that faces one way. From each, rays go out as matt light would come in. One that finds
 // the sky or the ground counts for the place's share of the sky; at what it hits instead, the sun is asked for, with the
 // colour of all that was passed on the way. The sun stands at many places in the sky in turn. The bounce is their mean, a
@@ -219,6 +219,7 @@ function traceInWorker(teamId, texels) {
   });
 }
 async function main() {
+  const atOnce = Number(process.argv[2]) || Math.max(1, os.cpus().length - 2);
   const start = Date.now(), waiting = Cars.models(), texels = Cars.readTexels(), traced = {};
   async function next() {
     if (!waiting.length) return;
@@ -228,7 +229,7 @@ async function main() {
     console.log(car, traced[car].length, 'places,', Math.round((Date.now() - start) / 1000), 's');
     await next();
   }
-  await Promise.all(Array.from({ length: Math.max(1, os.cpus().length - 2) }, next));
+  await Promise.all(Array.from({ length: atOnce }, next));
   write(traced);
 }
 
