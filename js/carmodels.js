@@ -1,6 +1,6 @@
 // The 2026 cars: loading and decoding the car files written by tools/car_prep26.mjs. Each file
 // holds a JSON header (materials, texture names, the layout of every mesh) and one binary block
-// of vertex data: positions and UVs as 16-bit steps over their own range, normals as bytes.
+// of vertex data: positions and UVs as 16-bit steps over their own range, normals as two 16-bit steps.
 // They ship twice (tools/car_pack.py). Over http(s) as bytes: js/assets/cars/ID.carz (gzip, which
 // the browser unpacks off the page) and the textures as js/assets/cars/tex/*.webp, fetched through
 // the offline cache (js/offline.js), all at once. And as script files, base64 (js/assets/cars/ID.js,
@@ -104,6 +104,22 @@
     return p;
   }
 
+  // the normals as tools/car_normals.mjs octahedral() packs them, folded back to x, y and z
+  function unfoldNormals(packed) {
+    const n = packed.length / 2, out = new Int16Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      let x = packed[i * 2] / 32767, y = packed[i * 2 + 1] / 32767;
+      const z = 1 - Math.abs(x) - Math.abs(y), under = Math.max(-z, 0);
+      x += x < 0 ? under : -under;
+      y += y < 0 ? under : -under;
+      const full = 32767 / Math.hypot(x, y, z);
+      out[i * 3] = Math.round(x * full);
+      out[i * 3 + 1] = Math.round(y * full);
+      out[i * 3 + 2] = Math.round(z * full);
+    }
+    return out;
+  }
+
   // vertex data views into the binary block
   function decode(bin, g) {
     const geo = new THREE.BufferGeometry();
@@ -113,7 +129,7 @@
       return f;
     };
     geo.setAttribute('position', new THREE.BufferAttribute(deq(g.pos, 3), 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(bin, g.nor[0], g.nor[1]), 3, true));
+    geo.setAttribute('normal', new THREE.BufferAttribute(unfoldNormals(new Int16Array(bin, g.nor[0], g.nor[1])), 3, true));
     if (g.uv) geo.setAttribute('uv', new THREE.BufferAttribute(deq(g.uv, 2), 2));
     if (g.col) {
       // far-level colours, stored in sRGB bytes

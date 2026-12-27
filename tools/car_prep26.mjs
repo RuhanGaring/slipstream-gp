@@ -1,6 +1,6 @@
 // Convert one downloaded 2026 car (GLB from Sketchfab, see CREDITS.md) into the game's car file.
 // usage (from a folder with @gltf-transform/core, /extensions, meshoptimizer and sharp installed):
-//   (copy car_prep26.mjs and car_vis.mjs there; LOWPRIO=1 runs it at idle priority)
+//   (copy car_prep26.mjs, car_vis.mjs, car_normals.mjs and car_layers.mjs there; LOWPRIO=1 runs it at idle priority)
 //   node car_prep26.mjs SRC.glb OUT_DIR ID ["Display name"]
 // writes OUT_DIR/ID.car (geometry, materials, layout) and OUT_DIR/tex/<hash>.webp (textures,
 // shared between cars when the source images are the same). OUT_DIR is assets-src/cars; then
@@ -26,6 +26,8 @@ import os from 'node:os';
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 import { visible, join } from './car_vis.mjs';
+import { fitNormals, octahedral } from './car_normals.mjs';
+import { layersOf, raiseLayer, sinkCovered } from './car_layers.mjs';
 
 if (process.env.LOWPRIO) os.setPriority(19); // (leave the machine to whoever is using it)
 
@@ -355,6 +357,168 @@ function compact(G) {
   for (let i = 0; i < n; i++) if (map[i] >= 0) { pos.set(G.pos.subarray(i * 3, i * 3 + 3), map[i] * 3); nor.set(G.nor.subarray(i * 3, i * 3 + 3), map[i] * 3); uv.set(G.uv.subarray(i * 2, i * 2 + 2), map[i] * 2); }
   return Object.assign({}, G, { pos, nor, uv, idx: Uint32Array.from(G.idx, i => map[i]) });
 }
+// ---------- the bodywork of the full level ----------
+// The normals count as much as the shape here (2026-12-27). Thinned by shape alone, a flat panel lost the narrow
+// triangles that carry its rounded edge, the edge's turned normals were spread over the whole panel, and every
+// reflection on it broke along the triangles: half of the car's pixels stood more than 3 degrees off the original.
+// normal: metres of error for a normal a whole unit off (0.05, some 3 degrees, weighs as 1 cm);
+// slide: the same for a metre of livery slid, lettering: for a metre of a thin layer's; weave: the share of it for a
+// tiled weave.
+const SMOOTH = { normal: 0.2, slide: 0.3, lettering: 1, weave: 0.3 };
+// All surfaces of a car share one allowed error, found so that the car comes out at its number of triangles: they go
+// where they are seen to matter, not the same share to each surface.
+// share: triangles kept, of the original's; least, most: m, the error is looked for between them; unseen: times that
+// error for what nobody can see; layer: the most error (m) for lettering and small plates on a panel; lift, sunk: m,
+// see raiseLayer; small: m, a piece up to this large keeps its shape
+const BODY = { share: 0.33, least: 0.0005, most: 0.02, unseen: 4, layer: 0.0012, lift: 0.0008, sunk: 0.006, small: 0.04 };
+const TRIES = 8; // to find that error
+const SHOWN = 0.03; // the share of a face's pixels to be seen before it counts (a lining's edge always shows a few)
+const triangles = Gs => Gs.reduce((sum, G) => sum + G.idx.length / 3, 0);
+// the smallest error between lo and hi with which thinned(error), a list of surfaces, has at most wanted triangles
+function errorFor(wanted, lo, hi, thinned) {
+  for (let k = 0; k < TRIES; k++) {
+    const err = Math.sqrt(lo * hi);
+    if (triangles(thinned(err)) > wanted) lo = err; else hi = err;
+  }
+  return hi;
+}
+// Round the driver's eye and the T-cam (js/r3-car.js EYE, tcamEye; the car's frame, m) a normal counts up to 2.5
+// times as much: the halo and the cockpit's edge fill the picture there. Where it counts more than keep times,
+// the shape too is held to that share of the error (error).
+const EYES = [[0.52, 0.81, 0], [0.05, 1.14, 0]], CLOSE = { from: 0.4, to: 1.2, more: 1.5, error: 0.35, keep: 1.6 };
+function closeness(x, y, z) {
+  const d = Math.min(...EYES.map(e => Math.hypot(x - e[0], y - e[1], z - e[2])));
+  const t = Math.max(0, Math.min(1, (CLOSE.to - d) / (CLOSE.to - CLOSE.from)));
+  return 1 + CLOSE.more * t * t * (3 - 2 * t);
+}
+// metres of car per unit of texture, less for a tiled weave (under 0.4 m): it may slide a little, not stretch
+function metresPerUnit(G) {
+  let area = 0, inTexture = 0;
+  for (let t = 0; t < G.idx.length; t += 3) {
+    const [a, b, c] = [G.idx[t], G.idx[t + 1], G.idx[t + 2]];
+    const edge = (i, j) => [0, 1, 2].map(k => G.pos[i * 3 + k] - G.pos[j * 3 + k]), flat = (i, k) => G.uv[i * 2 + k] - G.uv[a * 2 + k];
+    area += Math.hypot(...cross(edge(b, a), edge(c, a)));
+    inTexture += Math.abs(flat(b, 0) * flat(c, 1) - flat(c, 0) * flat(b, 1));
+  }
+  const m = inTexture > 1e-9 ? Math.sqrt(area / inTexture) : 0;
+  return m < 0.4 ? m * SMOOTH.weave : m;
+}
+// Surfaces simplified by shape, normals and texture together, all in one go: where two materials meet, both sides move
+// as one and no slit opens. Each kept vertex is moved to where it stands best for the surface it now stands for (place
+// and texture place; its normal stays the original's there, for fitNormals). Null for a surface with nothing left.
+// lettering: a thin layer, whose vertices stay where they were: moved, its border showed what lies beside it in the picture
+function simplifySmooth(Gs, err, lettering = false) {
+  if (!Gs.length) return [];
+  const all = merge(Gs), n = all.pos.length / 3, attr = new Float32Array(n * 5), perUnit = Gs.map(G => metresPerUnit(G) || 1);
+  const owner = Uint8Array.from(Gs.flatMap((G, k) => Array(G.pos.length / 3).fill(k))), near = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    near[i] = closeness(all.pos[i * 3], all.pos[i * 3 + 1], all.pos[i * 3 + 2]);
+    for (let j = 0; j < 3; j++) attr[i * 5 + j] = all.nor[i * 3 + j] * near[i];
+    for (let j = 0; j < 2; j++) attr[i * 5 + 3 + j] = all.uv[i * 2 + j] * perUnit[owner[i]];
+  }
+  const { idx, pos } = all, slide = (lettering ? SMOOTH.lettering : SMOOTH.slide) / MeshoptSimplifier.getScale(pos, 3);
+  const weights = [SMOOTH.normal, SMOOTH.normal, SMOOTH.normal, slide, slide], fewest = Math.min(36, idx.length);
+  // (both write the triangles left to the front of idx, and give their number of corners)
+  const thin = (count, error, locked) => {
+    const what = [idx.subarray(0, count), pos, 3, attr, 5, weights, locked, Math.min(fewest, count), error, ['ErrorAbsolute']];
+    if (!lettering) return MeshoptSimplifier.simplifyWithUpdate(...what)[0];
+    const [left] = MeshoptSimplifier.simplifyWithAttributes(...what);
+    idx.set(left);
+    return left.length;
+  };
+  // (round the driver's eye an outline that is a few millimetres off shows its corners: thinned finely, then kept
+  // while the rest goes on)
+  const fine = thin(idx.length, err * CLOSE.error, null), kept = thin(fine, err, Uint8Array.from(near, x => (x > CLOSE.keep ? 1 : 0)));
+  const uv = new Float32Array(n * 2), left = Gs.map(() => []);
+  for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) uv[i * 2 + j] = attr[i * 5 + 3 + j] / perUnit[owner[i]];
+  for (let t = 0; t < kept; t += 3) left[owner[idx[t]]].push(idx[t], idx[t + 1], idx[t + 2]);
+  return Gs.map((G, k) => (left[k].length ? compact(Object.assign({}, G, { pos, nor: all.nor, uv, idx: Uint32Array.from(left[k]) })) : null));
+}
+// a small part thinned by shape alone (its vertices are where they always were), its normals then fitted
+function thinShaded(G, ratio, err) {
+  const thin = simplify(G, ratio, err, false);
+  return thin && thin !== G ? fitNormals([thin], [G], { reach: 0.006, step: 0.006 })[0] : thin;
+}
+// a low level's surfaces, their normals fitted to the full surfaces they came from
+function shadeLow(low, full, err) {
+  return fitNormals(low, low.map(G => full.find(F => F.mat === G.mat)), { reach: err * 1.5, step: 0.03 });
+}
+// a surface's pieces, joined where they meet even if a picture's seam parts them: the triangles of each
+function piecesOf(G) {
+  const first = new Map(), at = Uint32Array.from({ length: G.pos.length / 3 }, (_, i) => {
+    const place = G.pos.subarray(i * 3, i * 3 + 3).join();
+    if (!first.has(place)) first.set(place, i);
+    return first.get(place);
+  });
+  return components({ pos: G.pos, idx: G.idx.map(i => at[i]) }).map(c => c.tris);
+}
+// how large the piece of G with these triangles is, corner to corner of its box (m)
+function sizeOf(G, tris) {
+  const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+  for (const t of tris) for (let k = 0; k < 9; k++) {
+    const j = k % 3, x = G.pos[G.idx[t + (k - j) / 3] * 3 + j];
+    lo[j] = Math.min(lo[j], x);
+    hi[j] = Math.max(hi[j], x);
+  }
+  return Math.hypot(...lo.map((x, j) => hi[j] - x));
+}
+// a surface in parts: what is seen from anywhere outside, screws and other small pieces of that by themselves, what never
+// is, and the thin layers, those on the same surfaces together ({ G, on: the numbers of those surfaces, height: m above them })
+function splitSurface(G, seen, layerOf) {
+  const open = [], small = [], shut = [], layers = new Map();
+  for (const tris of piecesOf(G)) {
+    const visible = tris.some(t => seen[t / 3]), lies = visible ? layerOf(tris) : null, key = lies && lies.on.join();
+    if (lies && !layers.has(key)) layers.set(key, { idx: [], on: lies.on, height: lies.height });
+    const inOpen = sizeOf(G, tris) < BODY.small ? small : open, to = lies ? layers.get(key).idx : visible ? inOpen : shut;
+    for (const t of tris) to.push(G.idx[t], G.idx[t + 1], G.idx[t + 2]);
+  }
+  const part = idx => (idx.length ? compact(Object.assign({}, G, { idx: Uint32Array.from(idx) })) : null);
+  return { open: part(open), small: part(small), shut: part(shut), layers: [...layers.values()].map(l => ({ G: part(l.idx), on: l.on, height: l.height })) };
+}
+const listOf = p => [p.open, p.small, p.shut, ...p.layers.map(l => l.G)].filter(Boolean);
+// the layers laid back each on the surfaces that carried it, the lowest first: a layer may carry the next
+function raiseLayers(thinned, heightOver) {
+  const order = thinned.flatMap(p => p.layers).filter(l => l.G).sort((a, b) => a.height - b.height);
+  for (const l of order) {
+    const carriers = l.on.flatMap(k => listOf(thinned[k])), heightBefore = (p, facing) => heightOver(l.on, p, facing);
+    l.G = raiseLayer(l.G, carriers, { lift: BODY.lift, most: BODY.sunk, heightBefore });
+  }
+}
+// the full level's bodywork: all surfaces in parts, thinned with one tolerance, the layers laid back, the normals fitted
+function fullBody(Gs) {
+  const { layerOf, heightOver } = layersOf(Gs), opaque = Gs.map(G => matOut[matIndex.get(G.mat)].a === 'O');
+  const list = Gs.map((G, k) => ({ G, occ: opaque[k] })), looks = { px: 0.006, n: 100, yMin: -1, eps: 0.002 };
+  const seen = visible(list, looks), shown = visible(list, Object.assign({ front: true, share: SHOWN }, looks));
+  const parts = sinkCovered(Gs, opaque, shown).map((G, k) => splitSurface(G, seen[k], tris => layerOf(k, tris)));
+  // (one kind of all surfaces' parts, thinned together and put back in its places)
+  const together = (kind, err) => {
+    const there = parts.filter(p => p[kind]), thin = simplifySmooth(there.map(p => p[kind]), err);
+    return parts.map(p => (p[kind] ? thin[there.indexOf(p)] : null));
+  };
+  const thinned = err => {
+    const open = together('open', err), shut = together('shut', Math.min(BODY.most, err * BODY.unseen));
+    // (the vertices of lettering and of small pieces stay in their places: moved by millimetres a screw's head loses its shape)
+    const inPlace = G => G && simplifySmooth([G], Math.min(err, BODY.layer), true)[0];
+    return parts.map((p, k) => ({
+      open: open[k], small: inPlace(p.small), shut: shut[k], layers: p.layers.map(l => Object.assign({}, l, { G: inPlace(l.G) })),
+    }));
+  };
+  const err = errorFor(BODY.share * triangles(Gs), BODY.least, BODY.most, e => thinned(e).flatMap(listOf)), best = thinned(err);
+  raiseLayers(best, heightOver);
+  console.log(ID, 'body', triangles(best.flatMap(listOf)), 'triangles, error', (err * 1000).toFixed(2), 'mm');
+  const left = best.map((p, k) => ({ list: listOf(p), from: Gs[k] })).filter(p => p.list.length);
+  return fitNormals(left.map(p => merge(p.list)), left.map(p => p.from));
+}
+// several pieces in one (with the first one's material)
+function merge(list) {
+  const flat = k => Float32Array.from(list.flatMap(G => [...G[k]])), idx = [];
+  let base = 0;
+  for (const G of list) {
+    for (const i of G.idx) idx.push(base + i);
+    base += G.pos.length / 3;
+  }
+  return Object.assign({}, list[0], { pos: flat('pos'), nor: flat('nor'), uv: flat('uv'), idx: Uint32Array.from(idx) });
+}
 const shiftTf = (p, n) => [[p[0] + DX, p[1] + DY, p[2]], n];
 // spinning parts: in the wheel's own frame (axle along z); steer-only parts: offset from the centre
 const wheelTf = W => (p, n) => [toWheel(W, p), W.R.map(r => r[0] * n[0] + r[1] * n[1] + r[2] * n[2])];
@@ -382,9 +546,9 @@ let vBefore = 0, vAfter = 0;
 function tidy(G, blend) {
   const n = G.pos.length / 3, lo = [1e9, 1e9, 1e9, 1e9, 1e9], hi = lo.map(x => -x);
   for (let i = 0; i < n; i++) for (let j = 0; j < 5; j++) { const x = j < 3 ? G.pos[i * 3 + j] : G.uv[i * 2 + j - 3]; lo[j] = Math.min(lo[j], x); hi[j] = Math.max(hi[j], x); }
-  const sc = lo.map((l, j) => (hi[j] - l) / 65535 || 1), map = new Map(), to = new Uint32Array(n), first = [];
+  const sc = lo.map((l, j) => (hi[j] - l) / 65535 || 1), map = new Map(), to = new Uint32Array(n), first = [], packed = octahedral(G.nor);
   for (let i = 0; i < n; i++) {
-    const k = [0, 1, 2].map(j => Math.round((G.pos[i * 3 + j] - lo[j]) / sc[j])).join() + '|' + [0, 1, 2].map(j => Math.round(Math.max(-1, Math.min(1, G.nor[i * 3 + j])) * 127)).join() + '|' + [0, 1].map(j => Math.round((G.uv[i * 2 + j] - lo[3 + j]) / sc[3 + j])).join();
+    const k = [0, 1, 2].map(j => Math.round((G.pos[i * 3 + j] - lo[j]) / sc[j])).join() + '|' + packed[i * 2] + ',' + packed[i * 2 + 1] + '|' + [0, 1].map(j => Math.round((G.uv[i * 2 + j] - lo[3 + j]) / sc[3 + j])).join();
     let v = map.get(k);
     if (v === undefined) { v = first.length; map.set(k, v); first.push(i); }
     to[i] = v;
@@ -403,7 +567,7 @@ function tidy(G, blend) {
 }
 function pack(G, col, asIs) {
   if (!col && !asIs) G = tidy(G, G.mat && matOut[matIndex.get(G.mat)].a === 'B');
-  const r = { m: matIndex.get(G.mat), pos: quant(G.pos, 3), nor: put(Int8Array.from(G.nor, x => Math.round(Math.max(-1, Math.min(1, x)) * 127))), uv: quant(G.uv, 2) };
+  const r = { m: matIndex.get(G.mat), pos: quant(G.pos, 3), nor: put(octahedral(G.nor)), uv: quant(G.uv, 2) };
   r.idx = G.pos.length / 3 > 65535 ? ['u32', ...put(G.idx)] : ['u16', ...put(Uint16Array.from(G.idx))];
   if (col) r.col = put(col);
   return r;
@@ -413,12 +577,14 @@ let triCount = [0, 0, 0, 0];
 // the two move as one and no gap opens; what is never or barely seen from outside goes first (the
 // far level is only ever seen from above the road), and the UVs count in metres of livery slid, not in
 // units of texture (a carbon weave that repeats every few centimetres used to hold every triangle it
-// covered). Tolerances: mid 1.4 cm (at 34 m a pixel is about 4 cm), far 4 cm (at 130 m a pixel is 14 cm).
+// covered). Tolerances: mid about 1 cm (at 34 m a pixel is about 4 cm), far 3 cm (at 130 m a pixel is 14 cm).
 // Most of the old levels' dark patches were a shell a millimetre or two under the paint, coming through once the two
 // were simplified: what stands under another surface by 0.8 mm or more counts as unseen, and goes.
 // Decals are simplified apart, and then laid back on the simplified skin under them: left to themselves they sank
 // into it and half a logo was gone.
-const LOWS = { 1: { err: 0.014, wErr: 0.008, hErr: 0.01, hShare: 0.04, dErr: 0.005, lift: 0.004, wn: 0.11, ku: 4, yMin: -0.3, share: 0.005 }, 2: { err: 0.04, wErr: 0.04, hErr: 0.05, hShare: 0.12, dErr: 0.015, lift: 0.008, wn: 0.07, ku: 1.5, yMin: -0.05, share: 0.03 } };
+// seams: the pictures' seams are kept (2026-12-27: joined across them, a wedge of livery slid by some centimetres).
+// body: triangles kept of the bodywork's, whose tolerance is found from it, between err and most.
+const LOWS = { 1: { err: 0.008, most: 0.013, body: 0.083, seams: true, wErr: 0.008, hErr: 0.01, hShare: 0.04, dErr: 0.005, lift: 0.004, wn: 0.15, ku: 8, yMin: -0.3, share: 0.005 }, 2: { err: 0.03, wErr: 0.04, hErr: 0.05, hShare: 0.12, dErr: 0.015, lift: 0.008, wn: 0.07, ku: 1.5, yMin: -0.05, share: 0.03 } };
 const blends = G => matOut[matIndex.get(G.mat)].a === 'B';
 // each decal vertex moved onto the skin nearest it (within 5 cm), facing its way, and a few millimetres off it
 function layOn(D, skins, lift) {
@@ -445,19 +611,28 @@ function layOn(D, skins, lift) {
   }
   return Object.assign({}, D, { pos });
 }
-function lowJoint(Gs, occl, L, err) {
+// (what is seen is found once: the surfaces for a tolerance, err (m), come from the function they give)
+function lowJoint(Gs, occl, L) {
   // (the tail light too: the game finds it by its own material, to flash it)
-  const lamp = G => /rear_light|rtt_light/i.test(mname(G.mat)), decals = Gs.filter(blends), skins = Gs.filter(G => !blends(G) && !lamp(G)), lamps = Gs.filter(G => lamp(G) && !blends(G)), out = lowSkin(skins, occl, L, err).concat(lowSkin(lamps, [], Object.assign({}, L, { keep: true }), Math.min(err, 0.006)));
-  return out.concat(lowSkin(decals, skins.concat(occl), L, Math.min(err, L.dErr)).map(D => layOn(D, out, L.lift)));
+  const lamp = G => /rear_light|rtt_light/i.test(mname(G.mat)), decals = Gs.filter(blends), skins = Gs.filter(G => !blends(G) && !lamp(G)), lamps = Gs.filter(G => lamp(G) && !blends(G));
+  const thinSkins = lowSkin(skins, occl, L), thinLamps = lowSkin(lamps, [], Object.assign({}, L, { keep: true }));
+  const thinDecals = lowSkin(decals, skins.concat(occl), L);
+  return err => {
+    const out = thinSkins(err).concat(thinLamps(Math.min(err, 0.006)));
+    return out.concat(thinDecals(Math.min(err, L.dErr)).map(D => layOn(D, out, L.lift)));
+  };
 }
-function lowSkin(Gs, occl, L, err) {
-  if (!Gs.length) return [];
+function lowSkin(Gs, occl, L) {
+  if (!Gs.length) return () => [];
   const list = Gs.map(G => ({ G, occ: matOut[matIndex.get(G.mat)].a === 'O' })), all = list.concat(occl.map(G => ({ G, occ: true })));
   const keep = visible(all, { px: 0.004, n: 150, yMin: L.yMin, share: blends(Gs[0]) ? L.share : Math.max(L.share, 0.02), eps: blends(Gs[0]) ? 0.004 : 0.0008 }).slice(0, Gs.length);
   const J = join(Gs, keep);
-  if (!J.idx.length) return [];
+  return err => (J.idx.length ? thinJoined(Gs, J, L, err) : []);
+}
+// the surfaces Gs, joined in J, thinned as one and parted again
+function thinJoined(Gs, J, L, err) {
   const ku = L.ku / MeshoptSimplifier.getScale(J.pos, 3);
-  const [out] = MeshoptSimplifier.simplifyWithAttributes(J.idx, J.pos, 3, J.attr, 5, [L.wn, L.wn, L.wn, ku, ku], null, 36, err, L.keep ? ['ErrorAbsolute'] : ['ErrorAbsolute', 'Prune', 'Permissive']);
+  const [out] = MeshoptSimplifier.simplifyWithAttributes(J.idx, J.pos, 3, J.attr, 5, [L.wn, L.wn, L.wn, ku, ku], null, 36, err, L.keep ? ['ErrorAbsolute'] : ['ErrorAbsolute', 'Prune', ...(L.seams ? [] : ['Permissive'])]);
   // back to one part per surface. Where a corner has come to rest on the neighbouring surface's vertex, the
   // triangle goes to the surface two of its corners are on and the third takes that surface's own
   // texture place there, carried on from its nearest triangle.
@@ -509,20 +684,25 @@ let mixed = 0, lost = 0;
 function lod(level) {
   const body = [], W = {};
   const add = (to, G) => { if (!G) return; triCount[level] += G.idx.length / 3; to.push(pack(G)); };
-  if (level === 0) for (const [mat, ix] of parts.body) add(body, simplify(sub(mat, ix, shiftTf), 0.3, 0.0016, false));
-  else for (const G of lowJoint([...parts.body].filter(([m]) => !lowSkip(mname(m))).map(([m, ix]) => sub(m, ix, shiftTf)), [], LOWS[level], LOWS[level].err)) add(body, G);
+  if (level === 0) for (const G of fullBody([...parts.body].map(([m, ix]) => sub(m, ix, shiftTf)))) add(body, G);
+  else {
+    const L = LOWS[level], full = [...parts.body].filter(([m]) => !lowSkip(mname(m))).map(([m, ix]) => sub(m, ix, shiftTf));
+    const thin = lowJoint(full, [], L), err = L.body ? errorFor(L.body * triangles(full), L.err, L.most, thin) : L.err;
+    mixed = lost = 0; // (counted for the tolerance chosen, not for the tries)
+    for (const G of shadeLow(thin(err), full, err)) add(body, G);
+  }
   for (const k of ['FL', 'FR', 'RL', 'RR']) {
     const w = wheels[k], c = [w.c[0] + DX, w.c[1] + DY, w.c[2]], ps = [], hub = [];
     if (level === 0) {
-      for (const [mat, ix] of parts[k]) add(ps, simplify(sub(mat, ix, wheelTf(w)), 0.45, 0.001, false));
-      for (const [mat, ix] of parts[k + 'h']) add(hub, simplify(sub(mat, ix, hubTf(w)), 0.45, 0.001, false));
+      for (const [mat, ix] of parts[k]) add(ps, thinShaded(sub(mat, ix, wheelTf(w)), 0.45, 0.001));
+      for (const [mat, ix] of parts[k + 'h']) add(hub, thinShaded(sub(mat, ix, hubTf(w)), 0.45, 0.001));
     } else {
       const L = LOWS[level], spin = [...parts[k]].map(([m, ix]) => sub(m, ix, wheelTf(w))), still = [...parts[k + 'h']].map(([m, ix]) => sub(m, ix, hubTf(w)));
       const tyre = G => isTyre(mname(G.mat)), tyres = spin.filter(tyre), rim = spin.filter(G => !tyre(G));
       // (the model's own tyre, which the game replaces with its own, only gives it the bead's radius: as it was)
       for (const G of tyres) add(ps, level === 1 ? simplifyLow(G, 0.1, 0.008) : simplifyLow(G, 0.05, 0.014));
-      for (const G of lowJoint(rim, tyres.concat(still), L, L.wErr)) add(ps, G);
-      for (const G of lowJoint(still, spin, Object.assign({}, L, { share: L.hShare }), L.hErr)) add(hub, G);
+      for (const G of shadeLow(lowJoint(rim, tyres.concat(still), L)(L.wErr), rim, L.wErr)) add(ps, G);
+      for (const G of shadeLow(lowJoint(still, spin, Object.assign({}, L, { share: L.hShare }))(L.hErr), still, L.hErr)) add(hub, G);
     }
     W[k] = { c, r: w.r, w: w.w, q: w.q, parts: ps, hub };
   }
@@ -548,7 +728,7 @@ const swParts = [];
 let swTris = 0;
 const swV = [1e9, -1e9]; // grip search
 for (const [mat, ix] of parts.sw) {
-  const G = mat === lcd.mat ? sub(mat, ix, swTf) : simplify(sub(mat, ix, swTf), 0.6, 0.0004);
+  const G = mat === lcd.mat ? sub(mat, ix, swTf) : thinShaded(sub(mat, ix, swTf), 0.6, 0.0004);
   if (mat === lcd.mat) {
     let b = [1e9, 1e9, -1e9, -1e9];
     for (let i = 0; i < G.pos.length; i += 3) { b[0] = Math.min(b[0], G.pos[i]); b[1] = Math.min(b[1], G.pos[i + 1]); b[2] = Math.max(b[2], G.pos[i]); b[3] = Math.max(b[3], G.pos[i + 1]); }
@@ -570,7 +750,7 @@ function noseTop(x) {
 const nose = { x: 2.4, y: noseTop(2.4), slope: (noseTop(2.5) - noseTop(2.3)) / 0.2 };
 
 const meta = {
-  v: 1, id: ID, name: NAME || ID, src: path.basename(SRC),
+  v: 2, id: ID, name: NAME || ID, src: path.basename(SRC),
   mats: matOut, tex: texList, texAlpha: [...texOut.values()].map(e => !!e.alpha),
   sw: { c: [swC[0] + DX, swC[1] + DY, swC[2]], x: xW, y: yW, z: zW, grip: gripX, parts: swParts, lcd: matIndex.get(lcd.mat) },
   nose, lods, farL, shadow: shadowG,

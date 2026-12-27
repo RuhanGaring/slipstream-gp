@@ -57,10 +57,12 @@ function readTexels() {
   const args = [path.join(__dirname, 'texels.py'), path.join(ROOT, 'js/assets/cars/tex'), String(TEXELS)];
   return JSON.parse(execFileSync('python', args, { maxBuffer: 1 << 28 }));
 }
-// js/carmodels.js reads the files for a page (fetch, createImageBitmap); here only its decoder of a mesh is used
+// js/carmodels.js reads the files for a page (fetch, createImageBitmap); here only its decoder of a mesh is used, and
+// what that decoder calls
 function meshDecoder() {
   const source = fs.readFileSync(path.join(ROOT, 'js/carmodels.js'), 'utf8');
-  return vm.runInThisContext(`(${/function decode\(bin, g\) \{[\s\S]*?\n {2}\}\r?\n/.exec(source)[0]})`);
+  const cut = head => new RegExp(`function ${head} \\{[\\s\\S]*?\\n {2}\\}\\r?\\n`).exec(source)[0];
+  return vm.runInThisContext(`(() => { ${cut('unfoldNormals\\(packed\\)')} return ${cut('decode\\(bin, g\\)')} })()`);
 }
 function carModels() {
   const { THREE } = globalThis, decode = meshDecoder(), cars = new Map();

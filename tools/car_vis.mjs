@@ -1,6 +1,7 @@
 // which triangles are ever seen from outside: an id buffer drawn in software from many directions
 export function dirs(n = 150, yMin = -0.5) { const o = []; for (let i = 0; i < n; i++) { const y = 1 - 2 * (i + 0.5) / n; if (y < yMin) continue; const r = Math.sqrt(1 - y * y), a = i * 2.399963229728653; o.push([r * Math.cos(a), y, r * Math.sin(a)]); } return o; }
-export function visible(list, { px = 0.004, n = 150, yMin = -0.5, eps = 0.004, share = 0 } = {}) {
+// front: a triangle counts as seen only from the side it faces
+export function visible(list, { px = 0.004, n = 150, yMin = -0.5, eps = 0.004, share = 0, front = false } = {}) {
   const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
   for (const { G } of list) for (let i = 0; i < G.pos.length; i++) { const j = i % 3; b[j] = Math.min(b[j], G.pos[i]); b[j + 3] = Math.max(b[j + 3], G.pos[i]); }
   const c = [0, 1, 2].map(j => (b[j] + b[j + 3]) / 2), R = Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2;
@@ -23,6 +24,7 @@ export function visible(list, { px = 0.004, n = 150, yMin = -0.5, eps = 0.004, s
         if (mode && all[id] && !share) continue;
         const x0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx) - 0.5)), x1 = Math.min(N - 1, Math.floor(Math.max(ax, bx, cx) - 0.5)), y0 = Math.max(0, Math.ceil(Math.min(ay, by, cy) - 0.5)), y1 = Math.min(N - 1, Math.floor(Math.max(ay, by, cy) - 0.5));
         if (Math.abs(det) < 1e-9) continue;
+        if (mode && front && det < 0) continue;
         const inv = 1 / det;
         for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
           const pxx = x + 0.5 - ax, pyy = y + 0.5 - ay;
