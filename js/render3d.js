@@ -1291,7 +1291,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     renderer.shadowMap.enabled = GFX.shadows !== 'off';
     F1.R3DrawOrder.skyLast(!!GFX.lite);
     F1.R3S.setLite(!!GFX.lite); if (F1.Kit) F1.Kit.lodK = GFX.rock ? 0.16 : GFX.potato ? 0.2 : GFX.lite ? 0.27 : 1; if (F1.R3EzTree) F1.R3EzTree.setLite(!!GFX.lite);
-    F1.R3Shadow.setQuality(GFX.shadows, { res: GFX.shadowRes, dist: GFX.shadowDist, soft: GFX.shadowSoft });
+    F1.R3Shadow.setQuality(GFX.shadows, { res: GFX.shadowRes, dist: GFX.shadowDist, soft: GFX.shadowSoft, oneSlice: GFX.lite });
     renderer.shadowMap.needsUpdate = true;
     if (state.grass) { state.grass.visible = grassOn(); F1.R3Grass.setQuality(state.grass, grassQ()); }
     if (state.wx) state.wx.density = GFX.rainK;
