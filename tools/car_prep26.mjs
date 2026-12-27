@@ -369,7 +369,7 @@ const SMOOTH = { normal: 0.2, slide: 0.3, lettering: 1, weave: 0.3 };
 // where they are seen to matter, not the same share to each surface.
 // share: triangles kept, of the original's; least, most: m, the error is looked for between them; unseen: times that
 // error for what nobody can see; layer: the most error (m) for lettering and small plates on a panel; lift, sunk: m,
-// see raiseLayer
+// see raiseLayer; small: m, a piece up to this large keeps its shape
 const BODY = { share: 0.33, least: 0.0005, most: 0.02, unseen: 4, layer: 0.0012, lift: 0.0008, sunk: 0.006, small: 0.04 };
 const TRIES = 8; // to find that error
 const SHOWN = 0.03; // the share of a face's pixels to be seen before it counts (a lining's edge always shows a few)
@@ -469,7 +469,7 @@ function splitSurface(G, seen, layerOf) {
   for (const tris of piecesOf(G)) {
     const visible = tris.some(t => seen[t / 3]), lies = visible ? layerOf(tris) : null, key = lies && lies.on.join();
     if (lies && !layers.has(key)) layers.set(key, { idx: [], on: lies.on, height: lies.height });
-    const seenIn = sizeOf(G, tris) < BODY.small ? small : open, to = lies ? layers.get(key).idx : visible ? seenIn : shut;
+    const inOpen = sizeOf(G, tris) < BODY.small ? small : open, to = lies ? layers.get(key).idx : visible ? inOpen : shut;
     for (const t of tris) to.push(G.idx[t], G.idx[t + 1], G.idx[t + 2]);
   }
   const part = idx => (idx.length ? compact(Object.assign({}, G, { idx: Uint32Array.from(idx) })) : null);

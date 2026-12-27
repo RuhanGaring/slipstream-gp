@@ -134,7 +134,9 @@ export function sinkCovered(Gs, covers, shown) {
     way[place] = w;
   });
   // (a screw stays as it is if any of it shows: its hidden rim would go outward, along its normals)
-  for (const { places } of smallPieces(S, placeOf, ways.length)) if (places.some(place => open[place])) for (const place of places) open[place] = 1;
+  for (const { places } of smallPieces(S, placeOf, ways.length)) {
+    if (places.some(place => open[place])) places.forEach(place => { open[place] = 1; });
+  }
   for (let t = 0; t < S.idx.length; t++) {
     const i = S.idx[t], j = S.idx[t % 3 === 2 ? t - 2 : t + 1], [a, b] = [placeOf[i], placeOf[j]];
     if (open[a] === open[b]) continue;
@@ -155,14 +157,15 @@ export function sinkCovered(Gs, covers, shown) {
   });
 }
 
-// The layer G raised along its normals (a small piece in one: smallPieces) until it lies at least lift (m) above the surfaces everywhere, but by no more than
+// The layer G raised along its normals (a small piece in one: smallPieces)
+// until it lies at least lift (m) above the surfaces everywhere, but by no more than
 // most (m), as deep as it can have sunk, and only where it lay above them in the original too: a plate may dip behind
 // the rim it stands on (heightBefore: (p, facing) => m above the original surfaces, or null). Left as it is if most of
 // it would go up that far: it stands among them then, it does not lie on them
 export function raiseLayer(G, surfaces, { lift, most, heightBefore }) {
   const S = together(surfaces), nearest = nearestTriangle(S), pos = G.pos.slice(), { placeOf, ways } = placesOf(G);
   const raised = new Float64Array(ways.length), small = smallPieces(G, placeOf, ways.length), wayAt = new Array(ways.length);
-  for (const { places, way } of small) for (const place of places) wayAt[place] = ways[place] = way;
+  for (const { places, way } of small) places.forEach(place => { wayAt[place] = ways[place] = way; });
   for (let round = 0; round < ROUNDS; round++) {
     const raise = new Float64Array(ways.length);
     for (let t = 0; t < G.idx.length; t += 3) {
