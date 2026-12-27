@@ -1301,6 +1301,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (key !== progKey) {
       const first = !progKey;
       progKey = key;
+      if (state.tod0) state.tod0.key = null; // (the light of the hour is set again: simple materials want a map of the lamps' directions, towerWay)
       scene.traverse(o => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.needsUpdate = true; }); });
       if (!first && state.tr) {
         const t0 = performance.now(), job = compiling = precompile().catch(() => {}).then(() => { // (a failed compile must not leave the screen frozen)
