@@ -136,6 +136,7 @@
   function maps() {
     S.mapsOn = S.on; S.mapsN = S.q.n;
     for (const l of S.all) if (l.shadow.map) { l.shadow.map.dispose(); l.shadow.map = null; }
+    U.r3ShMap.value = null; // (js/r3-contactshade.js would go on reading the picture just thrown away)
     const depth = new Map();
     for (const l of S.all) {
       if (!l.castShadow) continue;

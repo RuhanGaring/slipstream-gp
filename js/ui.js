@@ -1922,7 +1922,7 @@
       'How road, grass, walls and cars take the light. Simple is much faster, Full has finer wear, reflections and shadow edges',
       DETAIL.materials, capsF],
     ['skySize', 'Sky sharpness', 'Size of the sky’s photograph. Applies on the next race', DETAIL.skySize, v => v / 1024 + 'K'],
-    ['shadows', 'Shadows', 'Number and size of the sun shadow slices, always one with simple materials. High and Ultra add sharp car shadows from the floodlights', ['off', 'low', 'medium', 'high', 'ultra'], v => v.toUpperCase()],
+    ['shadows', 'Shadows', 'Number and size of the sun shadow slices, always one with simple materials. The higher steps cost speed on simple graphics chips. High and Ultra add sharp car shadows from the floodlights', ['off', 'low', 'medium', 'high', 'ultra'], v => v.toUpperCase()],
     ['shadowRes', 'Shadow resolution', 'Sharpness of shadow edges', [0.5, 0.75, 1, 1.5, 2], pctF],
     ['shadowDist', 'Shadow distance', 'How far from the camera shadows reach', [0.5, 0.75, 1, 1.5, 2], pctF],
     ['shadowSoft', 'Shadow softness', '', [0.5, 1, 1.5, 2, 3], pctF],
