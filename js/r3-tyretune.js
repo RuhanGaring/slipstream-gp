@@ -208,6 +208,8 @@
     { group: 'Picture: lens', key: 'camTca', label: 'Colour fringing (1 = the real lens)', type: 'f', min: 0, max: 10, step: 0.1, def: 0, q: 'camTca' },
     { group: 'Picture: lens', key: 'camGrad', label: 'Onboard graduated ND (stops at the top)', type: 'f', min: 0, max: 3, step: 0.1, def: 0, q: 'camGrad' },
     { group: 'Picture: lens', key: 'camVig', label: 'Vignetting left after correction', type: 'f', min: 0, max: 1, step: 0.01, def: 1, q: 'camVig' },
+    { group: 'Picture: onboard camera', key: 'onboardK', label: 'Broadcast camera: strength (0 = none)',
+      type: 'f', min: 0, max: 1.5, step: 0.05, def: 1, q: 'onboardK' },
     { group: 'Picture: sensor noise', key: 'camNoiseShot', label: 'Shot noise at base ISO', type: 'f', min: 0, max: 0.002, step: 0.00001, def: 0.00002, q: 'camNoiseShot' },
     { group: 'Picture: sensor noise', key: 'camNoiseRead', label: 'Read noise (1 = real cameras)', type: 'f', min: 0, max: 5, step: 0.05, def: 1, q: 'camNoiseRead' },
     { group: 'Picture: sensor noise', key: 'camNoiseWhite', label: 'Sensor clip (scene brightness)', type: 'f', min: 0.5, max: 8, step: 0.1, def: 2, q: 'camNoiseWhite' },
