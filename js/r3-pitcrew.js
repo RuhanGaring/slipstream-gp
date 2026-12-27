@@ -316,6 +316,23 @@
     for (const p of PARTS) meshes[p].instanceMatrix.needsUpdate = true;
   }
 
+  // A crew newly made finds its feet: some start in mid-step, and it takes them a second to stand still. Done in the race's
+  // first pictures it was all ten crews at once, 190 people posed in every one of them, 10 ms and more a picture. So they
+  // come to rest while the circuit is built, a crew at a time. The longest step update() itself gives them, and enough of them.
+  const REST_STEP = 0.1, REST_STEPS = 40;
+  function* restG() {
+    if (!S) return;
+    for (const cr of S.crews) {
+      cr.settling = true;
+      for (let n = 0; cr.settling && n < REST_STEPS; n++) {
+        cr.settling = false;
+        pose(cr, REST_STEP);
+      }
+      cr.dirty = false;
+      yield 'crew at rest';
+    }
+  }
+
   // A person's pose: place, heading, crouch (0 standing .. 1 kneeling), lean, reach (arms 0 hanging .. 1
   // forward at the hands' work), a raised arm (armL/armR, negative up), walk phase and amplitude, and
   // what they carry. (About x a negative turn takes a hanging limb forward, to +z, the way they face.)
@@ -1356,5 +1373,5 @@
     return 0.05 * U.smooth((u - 0.1) / 0.08) * (1 - U.smooth((u - 0.94) / 0.03));
   }
 
-  F1.R3Crew = { build, release: root => { if (S && S.root === root) S = null; }, update, lift, settle, wheels, ROLES, get state() { return S; } };
+  F1.R3Crew = { build, restG, release: root => { if (S && S.root === root) S = null; }, update, lift, settle, wheels, ROLES, get state() { return S; } };
 })(typeof window !== 'undefined' ? window : globalThis);

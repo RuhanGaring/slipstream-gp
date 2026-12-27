@@ -332,6 +332,31 @@
     return { list: out, off, wd };
   }
 
+  // how far a point lies outside what the barriers enclose beside sample i of the lap, dx and dy from it (less than none: inside)
+  const outsideBarriers = (tr, half) => (i, dx, dy) => {
+    const sd = dx * tr.nx[i] + dy * tr.ny[i], a = Math.abs(sd) - tr.barrG[sd > 0 ? 1 : 0][i], b = Math.abs(dx * tr.tx[i] + dy * tr.ty[i]) - half;
+    return a > 0 && b > 0 ? Math.sqrt(a * a + b * b) : Math.max(a, b);
+  };
+  // the samples that can be the nearest, or the least outside, anywhere in a square of the ground (js/tracks.js byTile)
+  const RELIEF_REACH = 120;
+  function decidingRelief(tr, outside) {
+    const N = tr.N, { byTile, TILE_R } = F1.Tracks;
+    const seen = new Int32Array(N), out = new Float64Array(N), away = new Float64Array(N);
+    return byTile((x, y) => {
+      let n = 0, least = 95, nearest = Infinity;
+      tr.hash.near(x, y, RELIEF_REACH, i => {
+        const dx = x - tr.x[i], dy = y - tr.y[i];
+        seen[n] = i;
+        out[n] = outside(i, dx, dy);
+        away[n] = Math.hypot(dx, dy);
+        least = Math.min(least, out[n] + TILE_R);
+        nearest = Math.min(nearest, away[n]);
+        n++;
+      });
+      return seen.slice(0, n).filter((i, k) => out[k] - TILE_R <= least || away[k] <= nearest + 2 * TILE_R);
+    });
+  }
+
   // ---------- the ground behind the barrier ----------
   // How far the road's own level reaches past the barrier, and what the ground does there: a cutting, a bank thrown up for
   // the crowd, a fall, a terrace for a yard. Each zone its own, eased over 15 to 30 m at its ends, the two sides apart.
@@ -366,12 +391,16 @@
       for (const e of [-1, 0, 1]) { const p = mod(i + e, N), w = mod(j + e, N); if (shelf[u][p] > m) shelf[u][p] = m; if (shelf[v][w] > m) shelf[v][w] = m; }
     });
     const sd0 = stream(tr.id, 'bumps'), p1 = sd0.R(0, 9), p2 = sd0.R(0, 9), amp = 0.42 * Math.min(1.1, 0.35 + K * 0.6), half = ds * 0.5 + 0.01;
+    const outside = outsideBarriers(tr, half), deciding = decidingRelief(tr, outside);
     // height added to the graded ground at a point: nothing on the circuit's side of the barrier or on its first metre
     const relief = (x, y) => {
-      let bi = -1, bd = 1e9, fr = 95; tr.hash.near(x, y, 120, i => {
-        const dx = x - tr.x[i], dy = y - tr.y[i], sd = dx * tr.nx[i] + dy * tr.ny[i], a = Math.abs(sd) - tr.barrG[sd > 0 ? 1 : 0][i], b = Math.abs(dx * tr.tx[i] + dy * tr.ty[i]) - half, e = a > 0 && b > 0 ? Math.sqrt(a * a + b * b) : Math.max(a, b); if (e < fr) fr = e;
-        const d2 = dx * dx + dy * dy; if (d2 < bd) { bd = d2; bi = i; }
-      });
+      let bi = -1, bd = 1e9, fr = 95;
+      const X = tr.x, Y = tr.y;
+      for (const i of deciding(x, y)) {
+        const dx = x - X[i], dy = y - Y[i], e = outside(i, dx, dy), d2 = dx * dx + dy * dy;
+        if (e < fr) fr = e;
+        if (d2 < bd) { bd = d2; bi = i; }
+      }
       if (bi < 0 || fr <= 1) return 0;
       const sd = (x - tr.x[bi]) * tr.nx[bi] + (y - tr.y[bi]) * tr.ny[bi] > 0 ? 1 : 0, Q = R[sd], h = Q[0][bi], o = sv.off[sd][bi]; let v = 0;
       if (h) { const e = fr - Q[1][bi], w = Math.abs(h) * Q[2][bi]; if (e > 0) { const u = e < w ? e / w : e < w + Q[3][bi] ? 1 : 1 - (e - w - Q[3][bi]) / (Math.abs(h) * Q[4][bi]); if (u > 0) v = h * (u * u * (3 - 2 * u) * 0.5 + u * 0.5); } }
