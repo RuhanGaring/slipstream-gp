@@ -12429,6 +12429,7 @@ void main() {
     F1.R3S.splitTwoSided(body);
     rigScenery(body); // (the cars' sky reflection under the rig's fill too, not 9% over the scenery's)
     if (F1.R3CarShade && GFX.carSelfShade !== false && body.userData.carId) F1.R3CarShade.bakeSelf(body.userData.carId, body);
+    F1.R3DrawOrder.carFirst(body);
     return body;
   }
   // a car for the showroom, counted with the race's cars: a resource they share is never freed under it
