@@ -22,7 +22,7 @@
   function own(m) {
     if (m.userData.ownGeo) return m.geometry;
     const g = m.geometry = m.geometry.clone();
-    // the model packs its normals into 8-bit integers; recomputed in that form after a dent
+    // the model packs its normals into 16-bit integers; recomputed in that form after a dent
     // they saturate and wreck the shading, so the copy gets full-precision normals
     const n = g.attributes.normal;
     if (n && !(n.array instanceof Float32Array)) {
@@ -32,6 +32,50 @@
     }
     m.userData.ownGeo = true;
     return g;
+  }
+  // Vertices that share a place and a normal in the model are one smooth surface, split only by a picture's seam:
+  // for each vertex the first of its kind. Asked for while the geometry still has the model's shape.
+  const seams = new WeakMap(), ONE_SURFACE = 0.985; // (cosine, 10 degrees: as in tools/car_normals.mjs)
+  function seamsOf(g) {
+    if (seams.has(g)) return seams.get(g);
+    const p = g.attributes.position, n = g.attributes.normal, count = p.count, size = 2 * count + 1;
+    const first = new Uint32Array(count), head = new Int32Array(size).fill(-1), next = new Int32Array(count).fill(-1);
+    const samePlace = (i, j) => p.getX(i) === p.getX(j) && p.getY(i) === p.getY(j) && p.getZ(i) === p.getZ(j);
+    const sameWay = (i, j) => n.getX(i) * n.getX(j) + n.getY(i) * n.getY(j) + n.getZ(i) * n.getZ(j) > ONE_SURFACE;
+    for (let i = 0; i < count; i++) {
+      const slot = Math.floor(hash(p.getX(i), p.getY(i), p.getZ(i)) * size);
+      let j = head[slot];
+      while (j >= 0 && !(samePlace(i, j) && sameWay(i, j))) j = next[j];
+      first[i] = j >= 0 ? j : i;
+      if (j >= 0) continue;
+      next[i] = head[slot];
+      head[slot] = i;
+    }
+    seams.set(g, first);
+    return first;
+  }
+  // new normals for a bent shape, smooth across the pictures' seams (three's own computeVertexNormals breaks there)
+  function shadeBent(g, first) {
+    const p = g.attributes.position, ix = g.index.array, sum = new Float32Array(p.count * 3);
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    for (let t = 0; t < ix.length; t += 3) {
+      a.fromBufferAttribute(p, ix[t]);
+      b.fromBufferAttribute(p, ix[t + 1]).sub(a);
+      c.fromBufferAttribute(p, ix[t + 2]).sub(a);
+      b.cross(c);
+      for (let k = 0; k < 3; k++) {
+        const v = first[ix[t + k]] * 3;
+        sum[v] += b.x;
+        sum[v + 1] += b.y;
+        sum[v + 2] += b.z;
+      }
+    }
+    const n = g.attributes.normal;
+    for (let i = 0; i < p.count; i++) {
+      a.fromArray(sum, first[i] * 3);
+      if (a.lengthSq() > 0) n.setXYZ(i, ...a.normalize().toArray());
+    }
+    n.needsUpdate = true;
   }
   function bodyMeshes(root) {
     const out = [];
@@ -53,12 +97,15 @@
         const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
         const d = Math.hypot(x - hx, (y - hy) * 0.7, z - hz);
         if (d >= r) continue;
-        if (!touched) { own(m); touched = true; }
+        if (!touched) { seamsOf(own(m)); touched = true; }
         const f = (1 - d / r) ** 2 * depth * (0.7 + 0.6 * hash(x, y, z));
         const pa = m.geometry.attributes.position;
         pa.setXYZ(i, x + dx * f, y - f * 0.25, z + dz * f);
       }
-      if (touched) { m.geometry.attributes.position.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingSphere(); }
+      if (!touched) continue;
+      m.geometry.attributes.position.needsUpdate = true;
+      shadeBent(m.geometry, seamsOf(m.geometry));
+      m.geometry.computeBoundingSphere();
     }
   }
 
@@ -626,7 +673,7 @@
       arr[v * 3] = src[v * 3] + ox; arr[v * 3 + 1] = src[v * 3 + 1] + oy; arr[v * 3 + 2] = src[v * 3 + 2] + oz;
     }
     pa.needsUpdate = true;
-    g.computeVertexNormals();
+    shadeBent(g, seamsOf(m.userData.bindSrc));
     g.computeBoundingSphere();
   }
 
@@ -687,6 +734,7 @@
     const { pg, used } = compact(g, take);
     if (gpu) {
       const T = F1.Soft.template(s.kind), R = T.rest, P = s.p, arr = pg.attributes.position.array, { ia, ib, tt, ww, src } = B;
+      const first = seamsOf(pg);
       for (let i = 0; i < used.length; i++) {
         const v = used[i];
         let ox = 0, oy = 0, oz = 0;
@@ -698,7 +746,7 @@
         }
         arr[i * 3] = src[v * 3] + ox; arr[i * 3 + 1] = src[v * 3 + 1] + oy; arr[i * 3 + 2] = src[v * 3 + 2] + oz;
       }
-      pg.computeVertexNormals();
+      shadeBent(pg, first);
     }
     pg.computeBoundingSphere();
     // (its nodes already flew, before a flashback that rebuilt this car's model: cut, not thrown again)

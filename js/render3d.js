@@ -1286,12 +1286,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     Object.assign(GFX, g);
     // the tier the context was made for wins while it runs (changing it restarts the game)
     GFX.potato = GFX.potato || POT; GFX.rock = ROCK;
-    F1.R3Post.setQuality({ on: GFX.post, taa: !!GFX.taa, fxaa: !!GFX.fxaa, wheelBlur: GFX.wheelBlur !== false, lensRain: GFX.lensRain !== false, carShade: GFX.carShade, scale: GFX.scale, msaa: GFX.msaa, ssao: GFX.ssao, aoSamples: GFX.aoSamples || 10, aoK: GFX.aoStrength != null ? GFX.aoStrength : 0.85, bloom: GFX.bloom, bloomK: GFX.bloomK || 0.06, shafts: GFX.shafts, shaftK: GFX.shaftK != null ? GFX.shaftK : 0.45, motion: GFX.motion, shutter: GFX.shutter || 180, lens: GFX.lens, grain: GFX.grain !== false, tone: GFX.tone, agxK: GFX.agxContrast || 0, lensDist: GFX.lensDist !== false, flare: GFX.flare !== false, halation: GFX.halation !== false });
+    F1.R3Post.setQuality({ on: GFX.post, taa: !!GFX.taa, fxaa: !!GFX.fxaa, wheelBlur: GFX.wheelBlur !== false, lensRain: GFX.lensRain !== false, carShade: GFX.carShade, scale: GFX.scale, msaa: GFX.msaa, ssao: GFX.ssao, aoSamples: GFX.aoSamples || 10, aoK: GFX.aoStrength != null ? GFX.aoStrength : 0.85, bloom: GFX.bloom, bloomK: GFX.bloomK || 0.06, shafts: GFX.shafts, shaftK: GFX.shaftK != null ? GFX.shaftK : 0.45, motion: GFX.motion, shutter: GFX.shutter || 180, lens: GFX.lens, grain: GFX.grain !== false, tone: GFX.tone, agxK: GFX.agxContrast || 0, lensDist: GFX.lensDist !== false, flare: GFX.flare !== false, halation: GFX.halation !== false, onboardCam: GFX.onboardCam || 'broadcast' });
     if (!renderer) return;
     renderer.shadowMap.enabled = GFX.shadows !== 'off';
     F1.R3DrawOrder.skyLast(!!GFX.lite);
     F1.R3S.setLite(!!GFX.lite); if (F1.Kit) F1.Kit.lodK = GFX.rock ? 0.16 : GFX.potato ? 0.2 : GFX.lite ? 0.27 : 1; if (F1.R3EzTree) F1.R3EzTree.setLite(!!GFX.lite);
-    F1.R3Shadow.setQuality(GFX.shadows, { res: GFX.shadowRes, dist: GFX.shadowDist, soft: GFX.shadowSoft });
+    F1.R3Shadow.setQuality(GFX.shadows, { res: GFX.shadowRes, dist: GFX.shadowDist, soft: GFX.shadowSoft, oneSlice: GFX.lite });
     renderer.shadowMap.needsUpdate = true;
     if (state.grass) { state.grass.visible = grassOn(); F1.R3Grass.setQuality(state.grass, grassQ()); }
     if (state.wx) state.wx.density = GFX.rainK;
@@ -13047,9 +13047,13 @@ void main() {
   // the lens distortion included (pframe.js): on the pod with a 62 degree lens the tyres showed at 21 and 80 and 66 down.
   // 10 cm forward and 2 cm down with a 60 degree lens gives 18 and 82, the halo's top at 67 to 69 and the horizon at
   // 44 (15 and 85 on the cars without their own pod). The tyre tops stay at 65 to 67: our halo stands taller against
-  // the tyres than EA's, and lower the halo hides them, higher it drops off the bottom. TCAM_OFF is metres forward and
-  // up in the car's frame, then how far the aim point 30 m ahead drops; G.__tcamOff and G.__tcamFov override them.
-  const TCAM_OFF = [0.1, -0.02, -0.25], TCAM_FOV = 60;
+  // the tyres than EA's, and lower the halo hides them, higher it drops off the bottom. `off` is metres forward and
+  // up in the car's frame, how far the aim point 30 m ahead drops, and metres to the right; G.__tcamOff and G.__tcamFov override them.
+  // `broadcast` is a second framing, only for who picks it (settings.tcamFrame): Formula 1's own onboard camera of 2025 and
+  // 2026, by the horizon, the front tyres and the halo's top in three of its pictures. It sits in the pod's left arm and looks
+  // 19 degrees down. (Its driver's helmet fills the bottom edge. Ours sits lower and closer to the camera, under the picture.)
+  const TCAM_FRAMES = { game: { off: [0.1, -0.02, -0.25], fov: 60 }, broadcast: { off: [0.07, 0.01, -8.4, -0.07], fov: 52 } };
+  const tcamFrame = () => TCAM_FRAMES[F1.Game && F1.Game.settings.tcamFrame] || TCAM_FRAMES.game;
   const CHASE_NEAR = [5.65, 0, 1.4, 42, 0.143, 0.8, 0.00214], CHASE_FAR = [9.5, 0.014, 2.9, 56, 0.12, 0.85];
   const ON_CAR = ['chase', 'far', 'tcam', 'cockpit', 'helmet', 'nose', 'side']; // cameras on or just behind a car
   function setFov(f, dt, snap) {
@@ -13188,15 +13192,15 @@ void main() {
       const om = live.get(car), bu = om && om.userData.body.userData;
       if (bu && bu.tcamEye) {
         om.updateMatrixWorld(true);
-        // (moved from the pod's nose by TCAM_OFF, metres forward and up in the car's frame: see TCAM_OFF)
-        const to = G.__tcamOff || TCAM_OFF, ep = bu.tcamEye.position, lp = bu.tcamLook.position;
-        bu.tcamEye.parent.localToWorld(camera.position.set(ep.x + to[0], ep.y + to[1], ep.z));
-        bu.tcamLook.parent.localToWorld(C.look.set(lp.x + to[0], lp.y + to[1] + (to[2] || 0), lp.z));
+        // (moved from the pod's nose, metres forward, up and to the right in the car's frame: see TCAM_FRAMES)
+        const to = G.__tcamOff || tcamFrame().off, ep = bu.tcamEye.position, lp = bu.tcamLook.position, side = to[3] || 0;
+        bu.tcamEye.parent.localToWorld(camera.position.set(ep.x + to[0], ep.y + to[1], ep.z + side));
+        bu.tcamLook.parent.localToWorld(C.look.set(lp.x + to[0], lp.y + to[1] + (to[2] || 0), lp.z + side));
         camera.up.set(0, 1, 0).applyQuaternion(om.userData.body.getWorldQuaternion(new THREE.Quaternion()));
         camera.lookAt(C.look);
         camShift('tcam', om);
       } else onboard(car, -0.95, 1.22, 30, 0.75);
-      setFov(G.__tcamFov || TCAM_FOV, dt, true);
+      setFov(G.__tcamFov || tcamFrame().fov, dt, true);
     } else if (mode === 'cockpit') {
       const hm = RC.hasModel(car.team);
       const ov = G.__cockpitEye; // debug override [x, y, lookY]
@@ -14562,6 +14566,7 @@ void main() {
       V0.grade = G.__grade || _grade; // (G.__grade: a debug override, for tuning sweeps in one load) // (a softer S-curve and black point: F1 25's picture is gentle, shadows open)
       V0.wheels = GFX.wheelBlur === false ? null : wheelsOf(o.cars || [], !(o.dt > 0));
       V0.lensRain = LENS_RAIN.has(mode) ? (state.rainS || 0) * (1 - (state.carRoofE || 0)) : 0;
+      V0.car = o.focus || null;
       V0.speed = o.focus ? o.focus.speed || 0 : (o.cars && o.cars[0] ? o.cars[0].speed || 0 : 0);
       V0.fx = fxL && fx.smokeN ? fx.layer : null;
       if (state.water && state.water.userData.shore) F1.CityFloor.shore(renderer, scene, state.water, clock, false);

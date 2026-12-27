@@ -29,6 +29,14 @@
     high: { n: 3, size: [4096, 2048, 2048], ends: [11, 60, 260] },
     ultra: { n: 3, size: [4096, 4096, 2048], ends: [12, 70, 380] },
   };
+  // The light version of the materials (js/r3-shaders.js R3_LITE) reads a single slice. Above Low that slice reaches
+  // further, on a larger map: a texel stays about 5 cm on the ground.
+  const ONE_SLICE = {
+    low: Q.low,
+    medium: { n: 1, size: [3072], ends: [80] },
+    high: { n: 1, size: [4096], ends: [110] },
+    ultra: { n: 1, size: [6144], ends: [150] },
+  };
   // depth bias (m) and PCF radius (texels) per slice
   const BIAS = [0.004, 0.025, 0.09], RADIUS = [1.6, 1.3, 1.1];
   const MAXMAP = 6144; // (the largest map: 8192 was 3 mm a texel near the camera, finer than any pixel)
@@ -98,7 +106,7 @@
   function setNightOnly(b) { if (!!S.nightOnly === !!b) return; S.nightOnly = !!b; if (S.lastQ) setQuality(...S.lastQ); }
   function setQuality(level, o = {}) {
     S.lastQ = [level, o];
-    const q0 = Q[level];
+    const table = o.oneSlice ? ONE_SLICE : Q, q0 = table[level];
     S.on = !!q0 && !S.nightOnly;
     const base = q0 || Q.high, res = o.res || 1, dist = o.dist || 1, soft = o.soft || 1;
     S.q = { n: base.n, size: base.size.map(z => Math.max(256, Math.min(MAXMAP, Math.round(z * res)))), ends: base.ends.map(e => e * dist) };
