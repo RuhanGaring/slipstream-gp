@@ -1718,8 +1718,8 @@
       st.tcamFrame = v;
       touched();
     };
-    add(optRow('T-cam angle', 'Game: looks far ahead. Broadcast: like Formula 1 on TV, with the wheel in view',
-      ['game', 'broadcast'], () => st.tcamFrame || 'game', setTcamFrame, v => v.toUpperCase()));
+    add(optRow('T-cam angle', 'Broadcast: like Formula 1 on TV, with the wheel in view. Game: looks further ahead',
+      ['broadcast', 'game'], () => st.tcamFrame || 'broadcast', setTcamFrame, v => v.toUpperCase()));
     // the T-cam's and the cockpit eye's position, each shifted by the player in three directions (js/render3d.js camShift)
     const camOff = (cam, k, v) => { const a = st.camOff && st.camOff[cam]; if (v === undefined) return (a && +a[k]) || 0; const o = st.camOff = Object.assign({}, st.camOff); o[cam] = [0, 1, 2].map(i => (a && +a[i]) || 0); o[cam][k] = v; touched(); };
     const cmF = v => (v > 0 ? '+' : '') + Math.round(v * 100) + ' CM';

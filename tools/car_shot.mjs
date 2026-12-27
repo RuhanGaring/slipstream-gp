@@ -6,10 +6,21 @@ const texC = new Map();
 async function tex(dir, f) { if (!texC.has(f)) { const { data, info } = await sharp(path.join(dir, 'tex', f)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const lv = [{ w: info.width, h: info.height, d: data }]; while (lv[lv.length - 1].w > 4) { const p = lv[lv.length - 1], w = p.w >> 1, h = Math.max(1, p.h >> 1), d = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 4; c++) d[(y * w + x) * 4 + c] = (p.d[(2 * y * p.w + 2 * x) * 4 + c] + p.d[(2 * y * p.w + 2 * x + 1) * 4 + c] + p.d[((2 * y + 1) * p.w + 2 * x) * 4 + c] + p.d[((2 * y + 1) * p.w + 2 * x + 1) * 4 + c]) >> 2; lv.push({ w, h, d }); }
   texC.set(f, lv); } return texC.get(f); }
+// (normals: tools/car_normals.mjs octahedral)
+function unfold(packed) {
+  const n = packed.length / 2, out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const x = packed[i * 2] / 32767, y = packed[i * 2 + 1] / 32767, z = 1 - Math.abs(x) - Math.abs(y);
+    const under = Math.max(-z, 0), full = [x + (x < 0 ? under : -under), y + (y < 0 ? under : -under), z];
+    const length = Math.hypot(...full);
+    out.set(full.map(c => c / length), i * 3);
+  }
+  return out;
+}
 async function load(file, level) {
   const b = fs.readFileSync(file), n = b.readUInt32LE(4), meta = JSON.parse(b.slice(8, 8 + n)), off = 8 + n + ((4 - ((8 + n) % 4)) % 4), bin = b.buffer.slice(b.byteOffset + off, b.byteOffset + b.length);
   const dq = (q, k) => { const u = new Uint16Array(bin, q[0], q[1]), f = new Float32Array(q[1]); for (let i = 0; i < f.length; i++) f[i] = q[2][i % k] + u[i] * q[3][i % k]; return f; };
-  const geo = g => ({ m: meta.mats[g.m], pos: dq(g.pos, 3), nor: Float32Array.from(new Int8Array(bin, g.nor[0], g.nor[1]), x => x / 127), uv: dq(g.uv, 2), idx: g.idx[0] === 'u32' ? new Uint32Array(bin, g.idx[1], g.idx[2]) : new Uint16Array(bin, g.idx[1], g.idx[2]) });
+  const geo = g => ({ m: meta.mats[g.m], pos: dq(g.pos, 3), nor: unfold(new Int16Array(bin, g.nor[0], g.nor[1])), uv: dq(g.uv, 2), idx: g.idx[0] === 'u32' ? new Uint32Array(bin, g.idx[1], g.idx[2]) : new Uint16Array(bin, g.idx[1], g.idx[2]) });
   const L = level === 2 ? meta.farL : meta.lods[level], parts = L.body.map(geo);
   for (const W of Object.values(L.wheels)) for (const [arr, spin] of [[W.parts, 1], [W.hub, 0]]) for (const g0 of arr) { const g = geo(g0), q = W.q; for (let i = 0; i < g.pos.length; i += 3) { let v = [g.pos[i], g.pos[i + 1], g.pos[i + 2]]; if (spin) { const [x, y, z, w] = q, tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]); v = [v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx]; } for (let j = 0; j < 3; j++) g.pos[i + j] = v[j] + W.c[j]; } parts.push(g); }
   let tris = 0; for (const p of parts) { tris += p.idx.length / 3; p.tex = p.m.map >= 0 ? await tex(path.dirname(file), meta.tex[p.m.map]) : null; }

@@ -1,5 +1,7 @@
 // The order in which a frame's solid things are drawn, where three.js's own order is too dear. What is drawn first and
-// painted over later has run its shader for nothing, so the two largest surfaces of a frame wait for the things in front:
+// painted over later has run its shader for nothing, so the two largest surfaces of a frame wait for the things in front,
+// and the cars, which stand in front of the road, go before it:
+//   the cars  first
 //   the sea   after the town, before the open ground and the hills
 //   the sky   last of all, on Low and below
 // The picture stays the same. Everything else keeps its place (renderOrder: roads and paint 0 to 2, ground 4 and 5, hills 6).
@@ -10,12 +12,20 @@
   // Most of the sea's sheet lies under the town. After the ground as well was slower: that lies under the water and has
   // the dearer shader.
   const SEA_ORDER = 3.5;
+  const CARS_ORDER = -1;
   // The photographed sky, the painted one, the cloud deck, and the reflection probe's copy of the deck.
   const MAX_SKIES = 4;
 
   let renderer = null, scene = null, isSky = null, farDepth = 1;
   let skiesToCome = 0;
   const skies = new Array(MAX_SKIES).fill(null), prepared = new WeakSet();
+
+  // A car's glass and decals blend with what is behind them and keep their place.
+  function carFirst(body) {
+    body.traverse(part => {
+      if (part.isMesh && !part.renderOrder && [].concat(part.material).every(hidesWhatIsBehind)) part.renderOrder = CARS_ORDER;
+    });
+  }
 
   // Where the sea stands at exactly the depth of a hull or a wall, that one stays, as when it was drawn over the sea.
   function seaAfterTown(mesh) {
@@ -94,5 +104,5 @@
     };
   }
 
-  F1.R3DrawOrder = { init, seaAfterTown, skyLast };
+  F1.R3DrawOrder = { init, carFirst, seaAfterTown, skyLast };
 })(window);
