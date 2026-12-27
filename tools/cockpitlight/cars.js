@@ -6,8 +6,8 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', '..');
 const SCRIPTS = [
-  'util', 'data', 'vendor/three.min', 'assets/glove', 'assets/fabric', 'r3-textures', 'r3-shadow', 'r3-shaders', 'r3-lod', 'r3-helmet',
-  'r3-tyre', 'r3-dirt', 'r3-cockpitlight', 'r3-glove-cloth', 'r3-glove', 'r3-car',
+  'util', 'data', 'vendor/three.min', 'assets/glove', 'assets/fabric', 'r3-textures', 'r3-shadow', 'r3-lampway', 'r3-shaders', 'r3-lod',
+  'r3-helmet', 'r3-tyre', 'r3-dirt', 'r3-cockpitlight', 'r3-glove-cloth', 'r3-glove', 'r3-car',
 ].map(name => `js/${name}.js`);
 const TEXELS = 64; // the cars' pictures are read this wide
 
