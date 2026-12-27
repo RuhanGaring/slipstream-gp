@@ -1714,6 +1714,12 @@
     add(optRow('Helmet vibration', 'How far the driver’s helmet shakes. With Road feel off, only a little remains', fineRange(0, 2.5, 0.1), () => (st.helmetShake == null ? 1 : st.helmetShake), v => { st.helmetShake = v; touched(); }, v => (v ? Math.round(v * 100) + '%' : 'OFF')));
     // (an old save's 'clear', see-through, taken out 2026-12-13, reads as hidden)
     add(optRow('Halo', 'In the cockpit and helmet cameras only: the bar in front of you shown or gone. Other cars keep theirs', ['on', 'off'], () => (st.halo === 'off' || st.halo === 'clear' ? 'off' : 'on'), v => { st.halo = v; touched(); }, v => ({ on: 'SHOWN', off: 'HIDDEN' })[v]));
+    const setTcamFrame = v => {
+      st.tcamFrame = v;
+      touched();
+    };
+    add(optRow('T-cam angle', 'Game: looks far ahead. Broadcast: like Formula 1 on TV, with the wheel in view',
+      ['game', 'broadcast'], () => st.tcamFrame || 'game', setTcamFrame, v => v.toUpperCase()));
     // the T-cam's and the cockpit eye's position, each shifted by the player in three directions (js/render3d.js camShift)
     const camOff = (cam, k, v) => { const a = st.camOff && st.camOff[cam]; if (v === undefined) return (a && +a[k]) || 0; const o = st.camOff = Object.assign({}, st.camOff); o[cam] = [0, 1, 2].map(i => (a && +a[i]) || 0); o[cam][k] = v; touched(); };
     const cmF = v => (v > 0 ? '+' : '') + Math.round(v * 100) + ' CM';
@@ -1938,8 +1944,8 @@
     ['shutter', 'Motion blur amount', 'Shutter angle. 360 blurs the most', [90, 180, 270, 360], v => v + ' DEG'],
     ['lens', 'Lens effects', 'Vignette, chromatic aberration', [true, false], onOffF],
     ['onboardCam', 'Onboard camera look',
-      'Broadcast: the T-cam, nose and side cameras look like Formula 1\'s own, with their shake, slow exposure and video link. '
-      + 'Clean: a perfect picture. Needs post-processing', ['broadcast', 'clean'], capsF],
+      'The camera on the car looks like Formula 1\u2019s own broadcast, or clean. Needs post-processing',
+      ['broadcast', 'clean'], capsF],
     ['lensRain', 'Rain on the lens', 'Drops on onboard and chase cameras in the wet. Needs post-processing', [true, false], onOffF],
     ['lensDist', 'Lens distortion', 'Each camera looks through a real measured lens: its distortion, colour fringing and vignetting. The TV cameras are long lenses and keep lines straight', [true, false], onOffF],
     ['flare', 'Glare and lens flare', 'Star spikes and ghosts from the sun, and a veil of stray light. Needs bloom', [true, false], onOffF],
