@@ -13067,11 +13067,10 @@ void main() {
   // 44 (15 and 85 on the cars without their own pod). The tyre tops stay at 65 to 67: our halo stands taller against
   // the tyres than EA's, and lower the halo hides them, higher it drops off the bottom. `off` is metres forward and
   // up in the car's frame, how far the aim point 30 m ahead drops, and metres to the right; G.__tcamOff and G.__tcamFov override them.
-  // `broadcast` is a second framing, only for who picks it (settings.tcamFrame): Formula 1's own onboard camera of 2025 and
-  // 2026, by the horizon, the front tyres and the halo's top in three of its pictures. It sits in the pod's left arm and looks
-  // 19 degrees down. (Its driver's helmet fills the bottom edge. Ours sits lower and closer to the camera, under the picture.)
+  // `broadcast` is the default (settings.tcamFrame): Formula 1's own onboard camera of 2025 and 2026, by the horizon, the
+  // front tyres and the halo's top in three of its pictures. It sits in the pod's left arm and looks 19 degrees down. (Its driver's helmet fills the bottom edge. Ours sits lower and closer to the camera, under the picture.)
   const TCAM_FRAMES = { game: { off: [0.1, -0.02, -0.25], fov: 60 }, broadcast: { off: [0.07, 0.01, -8.4, -0.07], fov: 52 } };
-  const tcamFrame = () => TCAM_FRAMES[F1.Game && F1.Game.settings.tcamFrame] || TCAM_FRAMES.game;
+  const tcamFrame = () => TCAM_FRAMES[F1.Game && F1.Game.settings.tcamFrame] || TCAM_FRAMES.broadcast;
   const CHASE_NEAR = [5.65, 0, 1.4, 42, 0.143, 0.8, 0.00214], CHASE_FAR = [9.5, 0.014, 2.9, 56, 0.12, 0.85];
   const ON_CAR = ['chase', 'far', 'tcam', 'cockpit', 'helmet', 'nose', 'side']; // cameras on or just behind a car
   function setFov(f, dt, snap) {
