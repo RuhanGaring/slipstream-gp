@@ -213,6 +213,32 @@
     };
   }
 
+  // ---------- the samples that decide, square by square ----------
+  // The ground at a point follows from the lap's samples near it, 150 and more, and building a circuit asks for it at a
+  // hundred thousand points and more. In any one square only some of those samples can ever have a say, so they are picked
+  // once for each square and kept. Picked with the square's half diagonal to spare: no distance changes by more than that
+  // between the middle and any point of it, so none that matters is left out, and the heights are the same to the last bit.
+  // The squares are the cells of tr.hash, so what the hash finds for one is the same set all over it.
+  const TILE = 40, TILE_R = TILE * Math.SQRT1_2 + 1e-6, TILES_KEPT = 4096;
+  // pick(x, y): the samples for the square with this middle. Returns the lookup by any point (js/circuitkit.js, js/surround.js)
+  function byTile(pick) {
+    let tiles = new Map(), i0 = NaN, j0 = NaN, last = null;
+    return (x, y) => {
+      const i = Math.floor(x / TILE), j = Math.floor(y / TILE);
+      if (i === i0 && j === j0) return last;
+      const key = i * 0x200000 + j;
+      let found = tiles.get(key);
+      if (!found) {
+        if (tiles.size >= TILES_KEPT) tiles = new Map();
+        found = pick((i + 0.5) * TILE, (j + 0.5) * TILE);
+        tiles.set(key, found);
+      }
+      i0 = i;
+      j0 = j;
+      return (last = found);
+    };
+  }
+
   const SURF = F1.SURF = { ASPHALT: 0, KERB: 1, TARMAC: 2, GRASS: 3, GRAVEL: 4, PIT: 5, WALL: 6 };
 
   // A walled park circuit (def.walls, Montreal's island: 2026-12-12 owner and judges): a strip of grass
@@ -1285,5 +1311,5 @@
   // the name a circuit's saves go under (best laps, ghosts, learned lines): a circuit rebuilt on new
   // ground under its old id carries an edition (def.ed), so saves made on the old one are not used
   const saveId = id => { const d = DEFS.find(t => t.id === id); return d && d.ed ? id + '@' + d.ed : id; };
-  F1.Tracks = { DEFS, REAL, CIRCUITS: [], list: () => DEFS.concat(REAL), byId, saveId, lookOf, treesOf, build, makeHash, locate, surfaceAt, escSpan, pointAt, fwd, inRange, DS, surfZ, surfS, roadUnder, laneAt, roadZ, roughZ, groundAt, crossZ, ROAD };
+  F1.Tracks = { DEFS, REAL, CIRCUITS: [], list: () => DEFS.concat(REAL), byId, saveId, lookOf, treesOf, build, makeHash, byTile, TILE_R, locate, surfaceAt, escSpan, pointAt, fwd, inRange, DS, surfZ, surfS, roadUnder, laneAt, roadZ, roughZ, groundAt, crossZ, ROAD };
 })(typeof window !== 'undefined' ? window : globalThis);

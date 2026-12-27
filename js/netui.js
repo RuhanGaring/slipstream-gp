@@ -165,7 +165,7 @@
     const map = (id, cls) => { const a = about(id); return E('div', 'mp-map ' + (cls || ''), a && a.svg ? { html: a.svg, 'data-same': id, key: 'map' + id } : { key: 'map-' }); };
     const flag = a => a && a.flag && E('span', 'mp-flag', { html: a.flag, 'data-same': a.id });
     const chip = (q, fly) => E('span', 'mp-chip', { vars: team(q.team), 'data-fly': fly }, String(T[q.team].drivers[q.driver][3]));
-    const K = { report: s => M() && s.pub && M().people(s).some(x => !x.can) && btn('repo', 'Report a driver', () => { V.rep = V.repDone = null; go('report'); }), muted: s => !!(M() && s.pub && M().muted()), E, it, btn, say, p, team, car, map, chip, icon, about, names, V, T, snd, draw: () => P.draw(), X, word };
+    const K = { report: s => M() && s.pub && M().people(s).some(x => !x.can) && btn('repo', 'Report a driver', () => { V.rep = V.repDone = null; go('report'); }), muted: s => !!(M() && s.pub && M().muted()), E, it, btn, field, say, p, team, car, map, chip, icon, about, names, V, T, snd, draw: () => P.draw(), X, word };
     async function copy(text, tag) {
       let ok = false; try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { const i = document.createElement('input'); i.value = text; i.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(i); i.select(); try { ok = document.execCommand('copy'); } catch (x) { /* neither way */ } i.remove(); }
       V.copied = ok ? tag : ''; V.err = ok ? '' : ERR.copy; P.draw(); clearTimeout(copy.t); copy.t = setTimeout(() => { V.copied = ''; P.draw(); }, 4000);
@@ -213,8 +213,11 @@
     const error = () => V.err && p('mp-err', { key: 'err', role: 'alert' }, V.err);
     // name and car: on the first pages, and in Your car
     function field(id, label, value, o) {
-      const i = E('input', '', { type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: o.max, placeholder: o.hint, 'aria-label': label, 'data-value': value });
-      return it(E('label', 'mp-f' + (o.cls ? ' ' + o.cls : ''), E('span', '', label), i, o.after), id, () => { const x = root.querySelector(`[data-id="${id}"] input`); if (x) { x.focus(); x.select(); } }, { input: o.input, done: o.done });
+      const i = E('input', '', {
+        type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: o.max,
+        placeholder: o.hint, enterkeyhint: o.enter && 'send', 'aria-label': label, 'data-value': value,
+      });
+      return it(E('label', 'mp-f' + (o.cls ? ' ' + o.cls : ''), E('span', '', label), i, o.after), id, () => { const x = root.querySelector(`[data-id="${id}"] input`); if (x) { x.focus(); x.select(); } }, { input: o.input, done: o.done, enter: o.enter });
     }
     const myName = () => field('name', 'Your name', me.name, { max: 16, hint: 'Player', done: v => mine({ name: F1.NetSim.cleanName(v) }) });
     const myCar = () => { const s = S(), L = s && s.state === 'lobby' ? s.list().find(q => q.id === s.me) : null; return L || me; };
@@ -485,7 +488,7 @@
       const m = M(), q = V.rep, NO = { done: 'You have already reported this driver in this race', many: 'You have sent all your reports for today', unknown: 'Cannot be reported now' }, end = btn('back', over ? 'Back to the race menu' : 'Back', leaveReport);
       if (V.repDone) return [head(V.repDone.ok ? 'Thank you' : 'Not sent'), E('section', 'mp-in', { key: 'sent' }, p('mp-lead', { role: 'status' }, V.repDone.text), E('div', 'mp-ws', V.repDone.ok && q && s.players.has(q.id) && [!NP.muted(s, q.id) && say('mute', `Mute ${q.name}`, 'Their messages no longer reach you', () => { NP.mute(s, q.id, true); P.draw(); }), O() && !over && say('block', 'Leave and do not meet again', `You are never put into a race with ${q.name}`, () => { const id = q.id; V.rep = V.repDone = null; V.at = ''; O().block(id); P.draw(); })], say('done', over ? 'Back to the race menu' : 'Done', '', leaveReport, { first: 1 })))];
       if (!q) { const L = m.people(s); return [head('Report a driver'), E('section', 'mp-in', { key: 'whom' }, p('mp-lead', L.length ? 'Who was it?' : 'There is nobody to report in this race.'), E('div', 'mp-ws small', L.map(x => (x.can ? E('div', 'mp-w none', { key: 'x' + x.id }, E('b', '', x.name), E('small', '', NO[x.can] || NO.unknown)) : say('w-' + x.id, x.name, '', () => { V.rep = { id: x.id, name: x.name }; P.draw(); })))), E('div', 'mp-row', end))]; }
-      return [head(`Report ${q.name}`), E('section', 'mp-in', { key: 'why' }, p('mp-lead', 'What did they do? The game adds its own record of the race.'), E('div', 'mp-ws small', m.REASONS.map(x => say('n-' + x.n, x.t, '', async () => { if (V.sending) return; V.sending = true; try { V.repDone = await m.report(s, q.id, x.n); } finally { V.sending = false; } P.draw(); }))), E('div', 'mp-row', end))];
+      return [head(`Report ${q.name}`), E('section', 'mp-in', { key: 'why' }, p('mp-lead', 'What did they do? The game adds its own record of the race and of what was said.'), E('div', 'mp-ws small', m.reasons().map(x => say('n-' + x.n, x.t, '', async () => { if (V.sending) return; V.sending = true; try { V.repDone = await m.report(s, q.id, x.n); } finally { V.sending = false; } P.draw(); }))), E('div', 'mp-row', end))];
     }
     // what a kind of race is, on its own grid: eight places with cars, and what becomes of them; two or three of its rules
     const GRID = {
@@ -542,6 +545,12 @@
       if (!live()) return; if (draw.on) { draw.more = true; return; } draw.on = true;
       try { redraw(); } finally { draw.on = false; } if (draw.more) { draw.more = false; draw(); }
     }
+    // (the talk stands at its newest line, whenever there is one more)
+    function talkDown() {
+      const log = root.querySelector('.mp-log'), last = log && log.lastElementChild.dataset.key;
+      if (last && last !== P.lastLine) log.scrollTop = log.scrollHeight;
+      P.lastLine = last;
+    }
     function redraw() {
       const s = S(), cur = UI.items[UI.focus], wasId = cur && cur.id; P.acts = new Map();
       // (after a race the lobby opens on its result)
@@ -550,7 +559,7 @@
       const fresh = name + V.tab !== view; view = name + V.tab; if (!fresh && root.classList.contains('still')) next.classList.add('still');
       if (!fresh && !Skin.still()) for (const e of root.querySelectorAll('[data-fly]')) F.set(e.dataset.fly, e.getBoundingClientRect());
       const typing = document.activeElement && root.contains(document.activeElement) ? document.activeElement : null;
-      patch(root, next); const list = name === 'open'; if (list !== looking && O()) { looking = list; setTimeout(() => watch(P, list), 0); }
+      patch(root, next); talkDown(); const list = name === 'open'; if (list !== looking && O()) { looking = list; setTimeout(() => watch(P, list), 0); }
       for (const i of root.querySelectorAll('input, textarea')) if (i !== typing && i.value !== (i.dataset.value || '')) i.value = i.dataset.value || '';
       // (what has moved goes there, it does not jump: a vote to another circuit, a player to another place)
       if (F.size) for (const e of root.querySelectorAll('[data-fly]')) { const a = F.get(e.dataset.fly); if (!a) continue; const b = e.getBoundingClientRect(), x = a.left - b.left, y = a.top - b.top; if (Math.abs(x) + Math.abs(y) > 6) e.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.16,1,.3,1)' }); }
@@ -585,7 +594,11 @@
     root.addEventListener('focusin', ev => { if (isBox(ev.target)) { const k = hit(ev); if (k >= 0) X.setFocus(k, true); } });
     root.addEventListener('keydown', ev => {
       const i = ev.target; if (i.tagName === 'TEXTAREA') { ev.stopPropagation(); if (ev.key === 'Escape' || ev.key === 'Tab') { ev.preventDefault(); i.blur(); focusOn(ev.key === 'Tab' ? 'send' : 'words'); } return; } if (i.tagName !== 'INPUT') return; const id = i.closest('[data-id]').dataset.id;
-      if (ev.key === 'Enter') { ev.preventDefault(); i.blur(); if (id === 'code' && V.room) enter(V.room); } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); i.blur(); if (id === 'code' && !V.room) back(); } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp' || ev.key === 'Tab') { ev.preventDefault(); ev.stopPropagation(); i.blur(); UI.focus = UI.items.findIndex(x => x.id === id); page.key(ev.key === 'ArrowUp' || ev.shiftKey ? 'ArrowUp' : 'ArrowDown'); }
+      const onEnter = ev.key === 'Enter' && P.acts.get(id) && P.acts.get(id).enter;
+      if (onEnter) {
+        ev.preventDefault();
+        onEnter(i.value, i);
+      } else if (ev.key === 'Enter') { ev.preventDefault(); i.blur(); if (id === 'code' && V.room) enter(V.room); } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); i.blur(); if (id === 'code' && !V.room) back(); } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp' || ev.key === 'Tab') { ev.preventDefault(); ev.stopPropagation(); i.blur(); UI.focus = UI.items.findIndex(x => x.id === id); page.key(ev.key === 'ArrowUp' || ev.shiftKey ? 'ArrowUp' : 'ArrowDown'); }
     });
     // a code pasted anywhere on the page is taken where one is waited for
     const onpaste = ev => { if (!el.isConnected) { removeEventListener('paste', onpaste); return; } if (!live() || isBox(ev.target)) return; const t = (ev.clipboardData && ev.clipboardData.getData('text')) || ''; if (!t) return; const s = S(); if (s && s.host && (V.at === 'invite' || Net.Codes.read(t).kind === 1)) take(t); else if (!s && rooms() && Net.roomOf(t)) enter(t); else if (!s) { V.at = 'join'; join(t); } };

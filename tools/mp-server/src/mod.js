@@ -14,7 +14,7 @@ import CSS from '../admin/app.css';
 import APP from '../admin/app.client.js';
 import FONT from '../admin/font.woff2';
 
-const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR, BODY = 9000;
+const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR, BODY = 15000;
 const mod = env => env.MOD.getByName('main');
 
 // ---------- for the directory of open races ----------
@@ -111,12 +111,12 @@ const LETTERS = 'abcdefghijkmnpqrstuvwxyz23456789', NUMBER = 'ABCDEFGHJKLMNPQRST
 const some = (n, L) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(v => L[v & 31]).join(''); };
 const ID = /^[a-z0-9]{10}$/, TAG = /^[a-z0-9]{8}$/, ROOM = /^[A-HJ-NP-Z2-9]{6}$/, CASE = /^[A-HJ-NP-Z2-9]{5}$/, KEY = /^[a-z0-9]{26,64}$/;
 const int = (x, a, b) => Number.isInteger(x) && x >= a && x <= b, day = t => new Date(t).toISOString().slice(0, 10), obj = s => { try { return JSON.parse(s); } catch (e) { return null; } };
-const SEV = [0, 1.2, 1.2, 0.8, 0.6, 1]; // how much a report of each kind weighs
+const SEV = [0, 1.2, 1.2, 0.8, 0.6, 1, 1]; // how much a report of each kind weighs
 const KEEP = { proof: 30, closed: 30, entry: 2, player: 90, log: 365 }; // days
 const FREE = { req: 1e5, rw: 1e5, rr: 5e6, bytes: 5e9 }; // Cloudflare's free plan, a day (Durable Objects), and in all
 const SALT = 7 * DAY; // an address hash can be told again for one to two of these
 const LENGTHS = { hour: HOUR, day: DAY, week: 7 * DAY, month: 30 * DAY, ever: 0 };
-const DEF = { open: true, quick: true, maint: '', news: '', min: '', block: ['admin', 'moderator', 'slipstream'], hold: 3, perDay: 10, fresh: 40 };
+const DEF = { open: true, quick: true, chat: true, maint: '', news: '', min: '', block: ['admin', 'moderator', 'slipstream'], hold: 3, perDay: 10, fresh: 40 };
 // what each role may do. A moderator cannot ban for good, change the controls, delete a person or let anybody in
 const MOD = ['today', 'reports', 'case', 'players', 'player', 'rooms', 'bans', 'appeals', 'log', 'act', 'undo', 'end', 'appeal', 'note', 'remove', 'close', 'notice'], OWNER = [...MOD, 'controls', 'set', 'try', 'admins', 'erase', 'export'];
 
@@ -152,6 +152,11 @@ export class Mod extends DurableObject {
         `);
         const hex = () => { const a = new Uint8Array(32); crypto.getRandomValues(a); return [...a].map(v => v.toString(16).padStart(2, '0')).join(''); };
         this.put('secret', hex()); this.put('salts', JSON.stringify([{ n: 1, t: Date.now(), s: hex() }])); this.put('schema', '1');
+      }
+      // (reports for a reason that came later, chat. Under a mark of its own: the server before this one goes on working with it)
+      if (this.kv('r6') !== '1') {
+        this.sql.exec('ALTER TABLE days ADD COLUMN r6 INT DEFAULT 0');
+        this.put('r6', '1');
       }
       this.secret = this.kv('secret'); this.salts = JSON.parse(this.kv('salts')); this.set = Object.assign({}, DEF, obj(this.kv('set')));
       if (await ctx.storage.getAlarm() == null) await ctx.storage.setAlarm(Date.now() + DAY / 2);
@@ -194,7 +199,7 @@ export class Mod extends DurableObject {
   }
 
   // ----- the door of the open races -----
-  flags() { const s = this.set; return { open: s.open, quick: s.quick, maint: s.maint, news: s.news, min: s.min }; }
+  flags() { const s = this.set; return { open: s.open, quick: s.quick, chat: s.chat, maint: s.maint, news: s.news, min: s.min }; }
   nameOk(name) { const n = clean(name); return n && !blocked(n, this.set.block) && live.nameFine(n) ? { ok: true, name: n } : { ok: false, name: n, why: 'name' }; }
   acts(id) { const t = Date.now(); return this.q('SELECT * FROM acts WHERE id = ? AND ended = 0', id).filter(a => !a.until || a.until > t); }
   shut(a, why) { return { ok: false, why, until: a.until, no: a.no, reason: a.why }; }
@@ -251,7 +256,7 @@ export class Mod extends DurableObject {
   tags(room) { return new Map(this.q('SELECT tag, id FROM entries WHERE room = ?', room).map(r => [r.tag, r.id])); }
   keepProof(room, rn, E, d) { this.q('INSERT INTO proofs VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING', room, rn, E.id, E.host, Date.now(), JSON.stringify(d)); }
   report(o, id, E, addr) {
-    const t = Date.now(), s = this.set; if (typeof o.about !== 'string' || !TAG.test(o.about) || !int(o.why, 1, 5)) return { s: 400, o: { no: 'bad' } };
+    const t = Date.now(), s = this.set; if (typeof o.about !== 'string' || !TAG.test(o.about) || !int(o.why, 1, 6)) return { s: 400, o: { no: 'bad' } };
     const X = this.one('SELECT * FROM entries WHERE room = ? AND tag = ?', o.room, o.about); if (!X) return { s: 404, o: { no: 'room' } }; if (X.id === id) return { s: 400, o: { no: 'self' } };
     if (this.one('SELECT 1 FROM reports WHERE room = ? AND rn = ? AND about = ? AND by = ?', o.room, o.rn, X.id, id)) return { s: 409, o: { no: 'again' } };
     const R = this.one('SELECT * FROM players WHERE id = ?', id); let td = R.today; if (Math.floor(td / 1000) !== Math.floor(t / DAY)) td = Math.floor(t / DAY) * 1000; if (td % 1000 >= s.perDay) return { s: 429, o: { no: 'many' } };
@@ -325,12 +330,12 @@ const page = o => { const n = +o.from || 0; return int(n, 0, 1e6) ? n : 0; }, SO
 
 Mod.prototype.reads = {
   today(o) {
-    const d = day(Date.now()), T = this.one('SELECT * FROM days WHERE day = ?', d) || {}, M = this.one(`SELECT coalesce(sum(races), 0) races, coalesce(sum(joins), 0) joins, coalesce(sum(r1), 0) r1, coalesce(sum(r2), 0) r2, coalesce(sum(r3), 0) r3, coalesce(sum(r4), 0) r4, coalesce(sum(r5), 0) r5 FROM days WHERE day > ?`, day(Date.now() - 30 * DAY));
+    const d = day(Date.now()), T = this.one('SELECT * FROM days WHERE day = ?', d) || {}, M = this.one(`SELECT coalesce(sum(races), 0) races, coalesce(sum(joins), 0) joins, coalesce(sum(r1), 0) r1, coalesce(sum(r2), 0) r2, coalesce(sum(r3), 0) r3, coalesce(sum(r4), 0) r4, coalesce(sum(r5), 0) r5, coalesce(sum(r6), 0) r6 FROM days WHERE day > ?`, day(Date.now() - 30 * DAY));
     const n = k => this.one(`SELECT count(*) n FROM ${k}`).n, L = o.rooms, u = this.use, s = this.set;
     return { o: {
       open: n('cases WHERE open = 1'), high: n('cases WHERE open = 1 AND score >= 3'), old: (this.one('SELECT min(t0) t FROM cases WHERE open = 1') || {}).t || 0, appeals: n('appeals WHERE open = 1'), held: n(`acts WHERE kind = 'hold' AND ended = 0 AND until > ${Date.now()}`), waiting: n(`admins WHERE role = 'waiting'`),
       top: this.queue(0, 3), rooms: L ? L.length : null, people: L ? L.reduce((k, r) => k + r.people.length, 0) : null,
-      today: { races: T.races | 0, joins: T.joins | 0, players: T.players | 0 }, month: { races: M.races, joins: M.joins }, why: [M.r1, M.r2, M.r3, M.r4, M.r5],
+      today: { races: T.races | 0, joins: T.joins | 0, players: T.players | 0 }, month: { races: M.races, joins: M.joins }, why: [M.r1, M.r2, M.r3, M.r4, M.r5, M.r6],
       free: [['req', (T.req | 0) + u.req, FREE.req], ['rw', (T.rw | 0) + u.rw, FREE.rw], ['rr', (T.rr | 0) + u.rr, FREE.rr], ['bytes', this.sql.databaseSize, FREE.bytes], ...(o.usage ? [['relay', o.usage.gb || 0, o.usage.limit]] : [])], set: { open: s.open, quick: s.quick, maint: s.maint },
     } };
   },
@@ -342,7 +347,7 @@ Mod.prototype.reads = {
     const races = [...M.values()].map(x => {
       const O = overlay(x.P), car = O.carOf(c.id), src = x.P.map(p => ({ id: p.by, as: p.by === c.id ? 'the reported player' : (who.get(p.by) || 'Player') + (p.host ? ' (host)' : ''), kind: p.by === c.id ? 'self' : who.has(p.by) ? 'reporter' : p.host ? 'host' : 'other' })), nm = k => { const w = O.who.get(k); return w ? { car: k, name: w.name, id: w.id } : { car: k, name: 'Car ' + (k + 1), id: '' }; }, first = x.P[0] && x.P[0].data;
       return { room: x.room, rn: x.rn, t: Math.max(...R.filter(r => r.room === x.room && r.rn === x.rn).map(r => r.t)), track: first ? first.tr : '', laps: first ? first.laps : 0, build: first ? first.b : '', car, src, who: [...O.who.values()].sort((a, b) => (a.place || 99) - (b.place || 99)),
-        lines: O.lines.filter(l => l.k === 'say' ? l.id === c.id : l.a === car || l.b === car).map(l => Object.assign({}, l, l.k === 'say' ? {} : { a: nm(l.a), b: l.b == null ? null : nm(l.b) }, { hard: l.k === 'hit' && l.v >= HARD })) };
+        lines: O.lines.filter(l => l.k === 'say' || l.k === 'chat' ? l.id === c.id : l.a === car || l.b === car).map(l => Object.assign({}, l, l.k === 'say' || l.k === 'chat' ? {} : { a: nm(l.a), b: l.b == null ? null : nm(l.b) }, { hard: l.k === 'hit' && l.v >= HARD })) };
     }).sort((a, b) => b.t - a.t);
     return { o: { no: c.no, id: c.id, name: c.name, open: c.open, t0: c.t0, t1: c.t1, score: c.score, outcome: c.outcome, admin: c.admin, now: this.where(c.id), reports: R.map(r => ({ as: who.get(r.by), by: r.by, why: r.why, t: r.t, room: r.room, rn: r.rn, agree: r.agree, trust: r.trust, name: r.name, saw: r.saw })), apart: this.apart(R).length, people, races, player: this.brief(c.id), acts: this.actsOf(c.id, 6), next: (this.q('SELECT no FROM cases WHERE open = 1 AND no <> ? ORDER BY score DESC, t0, no LIMIT 1', c.no)[0] || {}).no || '' } };
   },
@@ -376,7 +381,7 @@ Mod.prototype.reads = {
 Object.assign(Mod.prototype, {
   queue(from, n) {
     return this.q('SELECT * FROM cases WHERE open = 1 ORDER BY score DESC, t0, no LIMIT ? OFFSET ?', n, from).map(c => {
-      const R = this.q('SELECT by, addr, why, agree, t, trust FROM reports WHERE no = ?', c.no), k = [0, 0, 0, 0, 0, 0]; for (const r of R) k[r.why]++;
+      const R = this.q('SELECT by, addr, why, agree, t, trust FROM reports WHERE no = ?', c.no), k = [0, 0, 0, 0, 0, 0, 0]; for (const r of R) k[r.why]++;
       return { no: c.no, id: c.id, name: c.name, score: c.score, t0: c.t0, t: Math.max(c.t0, ...R.map(r => r.t)), n: R.length, apart: this.apart(R).length, why: k, yes: R.filter(r => r.agree === 'yes').length, not: R.filter(r => r.agree === 'no').length, weak: R.length > 0 && R.every(r => r.trust < 0.5), before: this.one(`SELECT count(*) n FROM acts WHERE id = ? AND kind IN ('ban', 'warn', 'mute') AND ended >= 0 AND no <> ?`, c.id, c.no).n, held: this.acts(c.id).some(a => a.kind === 'hold') };
     });
   },
@@ -396,7 +401,7 @@ Mod.prototype.writes = {
     const undo = { case: c ? c.no : '', act: 0, held: [], right: null, forced: null, made: '' }, out = [];
     if (kind === 'dismiss') { need(c); if (o.fair !== true) undo.right = false; }
     else {
-      need(int(o.why, 1, 5)); if (c) undo.right = true; let until = 0, net = null, netUntil = 0;
+      need(int(o.why, 1, 6)); if (c) undo.right = true; let until = 0, net = null, netUntil = 0;
       if (kind === 'ban' || kind === 'mute') { need(Object.hasOwn(LENGTHS, o.len)); need(o.len !== 'ever' || A.role === 'owner', 'role', 403); until = o.len === 'ever' ? 0 : t + LENGTHS[o.len]; }
       if (kind === 'ban' && o.net) { need(['hour', 'day', 'week'].includes(o.net)); const l = this.one('SELECT addr FROM links WHERE id = ? ORDER BY last DESC LIMIT 1', o.id); if (l) { net = l.addr; netUntil = Math.min(t + LENGTHS[o.net], until || Infinity); } }
       if (kind === 'name') { undo.forced = p.forced; this.q('UPDATE players SET forced = name WHERE id = ?', o.id); }
@@ -436,7 +441,7 @@ Mod.prototype.writes = {
     const s = Object.assign({}, this.set), was = [];
     for (const k in DEF) {
       if (!Object.hasOwn(o, k)) continue; const v = o[k]; let n;
-      if (k === 'open' || k === 'quick') { need(typeof v === 'boolean'); n = v; } else if (k === 'maint' || k === 'news') n = words(v, 160); else if (k === 'min') { need(v === '' || /^\d{12}$/.test(v)); n = v; }
+      if (k === 'open' || k === 'quick' || k === 'chat') { need(typeof v === 'boolean'); n = v; } else if (k === 'maint' || k === 'news') n = words(v, 160); else if (k === 'min') { need(v === '' || /^\d{12}$/.test(v)); n = v; }
       else if (k === 'block') { need(Array.isArray(v) && v.length <= 300 && v.every(x => typeof x === 'string' && x.length <= 30)); n = [...new Set(v.map(x => words(x, 30).toLowerCase()).filter(x => plain(x).length > 1))]; } else if (k === 'hold') { need(v === 0 || int(v, 2, 10)); n = v; } else { need(int(v, 1, 500)); n = v; }
       if (JSON.stringify(n) !== JSON.stringify(s[k])) { s[k] = n; was.push(k); }
     }
@@ -454,7 +459,7 @@ Mod.prototype.writes = {
 };
 Object.assign(Mod.prototype, {
   forget(id) {
-    for (const r of this.q('SELECT room, rn, by, data FROM proofs WHERE instr(data, ?) > 0', id)) { const d = JSON.parse(r.data); for (const w of d.who) if (w[1] === id) { w[1] = ''; w[2] = 'Deleted'; } d.says = d.says.filter(s => s[1] !== id); this.q('UPDATE proofs SET data = ? WHERE room = ? AND rn = ? AND by = ?', JSON.stringify(d), r.room, r.rn, r.by); }
+    for (const r of this.q('SELECT room, rn, by, data FROM proofs WHERE instr(data, ?) > 0', id)) { const d = JSON.parse(r.data); for (const w of d.who) if (w[1] === id) { w[1] = ''; w[2] = 'Deleted'; } d.says = d.says.filter(s => s[1] !== id); if (d.chat) d.chat = d.chat.filter(s => s[1] !== id); this.q('UPDATE proofs SET data = ? WHERE room = ? AND rn = ? AND by = ?', JSON.stringify(d), r.room, r.rn, r.by); }
     for (const c of this.q('SELECT no FROM cases WHERE id = ?', id)) this.q('DELETE FROM reports WHERE no = ?', c.no);
     for (const [T, k] of [['players', 'id'], ['names', 'id'], ['links', 'id'], ['entries', 'id'], ['cases', 'id'], ['reports', 'by'], ['proofs', 'by'], ['acts', 'id'], ['appeals', 'id'], ['notes', 'id']]) this.q(`DELETE FROM ${T} WHERE ${k} = ?`, id);
     this.q(`UPDATE log SET id = '', say = '', undo = NULL WHERE id = ?`, id);

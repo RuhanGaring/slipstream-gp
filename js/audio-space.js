@@ -47,13 +47,28 @@
   // scenery in the map kept every circuit ever driven in memory with them, all its buildings and its race too: 170 MB each)
   const madeFrom = new WeakMap();
   function build(tr, W) {
+    const g = buildG(tr, W);
+    let r = g.next();
+    while (!r.done) r = g.next();
+    return r.value;
+  }
+  // (the same in pieces, for the loading page: made in the race's first picture it held that picture for 100 ms and more)
+  const PIECE = 40; // track samples between two pauses
+  function* buildG(tr, W) {
     if (tr.acoustic && madeFrom.get(W) === tr.acoustic) return tr.acoustic;
-    const { cells, trees } = grid(W), tg = treeGrid(trees), N = tr.N;
-    const step = Math.max(1, Math.round(8 / tr.ds)), P = Math.ceil(N / step);
+    const step = Math.max(1, Math.round(8 / tr.ds)), P = Math.ceil(tr.N / step);
+    const out = spread(tr, step, P, yield* roundaboutG(tr, W, step, P));
+    tr.acoustic = out; madeFrom.set(W, out);
+    return out;
+  }
+  // what stands round the road, looked for from every sample of the lap
+  function* roundaboutG(tr, W, step, P) {
+    const { cells, trees } = grid(W), tg = treeGrid(trees);
     const pS = new Float32Array(P), pM = new Float32Array(P), pF = new Float32Array(P), pD = [new Float32Array(P), new Float32Array(P)], pH = [new Float32Array(P), new Float32Array(P)];
     const raw = { cl: new Float32Array(P), cr: new Float32Array(P), en: new Float32Array(P) };
     const hitAt = (x, y) => cells.get(Math.floor(x / CELL) + ',' + Math.floor(y / CELL)) || 0;
     for (let q = 0; q < P; q++) {
+      if (q % PIECE === 0) yield 'echoes';
       const i = q * step, x = tr.x[i], y = tr.y[i], nx = tr.nx[i], ny = tr.ny[i];
       let encl = 0;
       const cover = [0, 0], nside = [0, 0];
@@ -83,7 +98,11 @@
       pF[q] = Math.min(1, n / 40);
       for (let s = 0; s < 2; s++) { pD[s][q] = slapD[s] < 1e9 ? slapD[s] : 0; pH[s][q] = slapH[s]; }
     }
-    // spread over the samples, smoothed along the road (about 40 m), so the room changes gradually
+    return { pS, pM, pF, pD, pH, raw };
+  }
+  // spread over the samples, smoothed along the road (about 40 m), so the room changes gradually
+  function spread(tr, step, P, { pS, pM, pF, pD, pH, raw }) {
+    const N = tr.N;
     const out = { street: new Float32Array(N), semi: new Float32Array(N), forest: new Float32Array(N), slapD: [new Float32Array(N), new Float32Array(N)], slapH: [new Float32Array(N), new Float32Array(N)] };
     const sm = (src, dst, w) => {
       for (let i = 0; i < N; i++) {
@@ -109,7 +128,6 @@
     for (let s = 0; s < 2; s++) for (let i = 0; i < N; i++) { const q = Math.round(i / step) % P; out.slapD[s][i] = pD[s][q]; out.slapH[s][i] = pH[s][q]; }
     out.raw = raw;
     if (T) for (let q = 0; q <= T.i1 - T.i0; q++) { const i = ((T.i0 + q) % N + N) % N; for (let sd = 0; sd < 2; sd++) { out.slapD[sd][i] = tr.barr[sd][i] + 0.4; out.slapH[sd][i] = 6.4; } }
-    tr.acoustic = out; madeFrom.set(W, out);
     return out;
   }
 
@@ -165,5 +183,5 @@
     return out;
   }
 
-  F1.AudioSpace = { build, irs };
+  F1.AudioSpace = { build, buildG, irs };
 })(typeof window !== 'undefined' ? window : globalThis);
