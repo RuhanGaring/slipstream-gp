@@ -11,6 +11,7 @@ const COVERED = { from: -0.0003, sink: 0.008, tilt: 0.3 }; // see sinkCovered (m
 const DIPPED = -0.0005;                       // m above its carrier in the original: lower than this it went in there
 const STEP = 0.005, ROWS = 12, ROUNDS = 10;   // m between the points compared, at most so many rows a triangle
 const PLACE = 1e5;                            // steps to a metre: vertices on the same step move together
+const SMALL = { size: 0.04, faces: 0.5 };     // see smallPieces (m, cosine)
 
 // surfaces in one, with the number of the surface each triangle came from
 function together(Gs) {
@@ -50,6 +51,31 @@ function placesOf({ pos, nor }) {
   const along = Array.from({ length: places.size }, () => [0, 0, 0]);
   placeOf.forEach((place, i) => point(nor, i).forEach((x, j) => { along[place][j] += x; }));
   return { placeOf, ways: along.map(v => v.map(x => x / (Math.hypot(...v) || 1))) };
+}
+
+// The pieces of G no larger than SMALL.size, a screw's head or a rivet: { places, way: the way they face as a whole }.
+// They are raised in one, that way: along its own normals a screw's rim would go outward and its head end in spikes
+function smallPieces(G, placeOf, places) {
+  const parent = Uint32Array.from({ length: places }, (_, k) => k);
+  const top = k => {
+    while (parent[k] !== k) k = parent[k] = parent[parent[k]];
+    return k;
+  };
+  for (let t = 0; t < G.idx.length; t++) parent[top(placeOf[G.idx[t]])] = top(placeOf[G.idx[t - t % 3]]);
+  const pieces = new Map();
+  for (let t = 0; t < G.idx.length; t += 3) {
+    const ids = [0, 1, 2].map(k => G.idx[t + k]), corners = ids.map(i => point(G.pos, i)), root = top(placeOf[ids[0]]);
+    if (!pieces.has(root)) pieces.set(root, { places: new Set(), out: [0, 0, 0], lo: corners[0].slice(), hi: corners[0].slice() });
+    const piece = pieces.get(root), area = cross(minus(corners[1], corners[0]), minus(corners[2], corners[0]));
+    ids.forEach(i => piece.places.add(placeOf[i]));
+    for (let j = 0; j < 3; j++) {
+      piece.out[j] += area[j];
+      piece.lo[j] = Math.min(piece.lo[j], ...corners.map(c => c[j]));
+      piece.hi[j] = Math.max(piece.hi[j], ...corners.map(c => c[j]));
+    }
+  }
+  const small = [...pieces.values()].filter(p => Math.hypot(...minus(p.hi, p.lo)) < SMALL.size);
+  return small.map(p => ({ places: [...p.places], way: p.out.map(x => x / (Math.hypot(...p.out) || 1)) }));
 }
 
 // what p lies on, looking along its facing: { height: how far above it (m), from: the number of that surface }, or null
@@ -107,6 +133,8 @@ export function sinkCovered(Gs, covers, shown) {
     if (!w || w === -way[place]) open[place] = 1;
     way[place] = w;
   });
+  // (a screw stays as it is if any of it shows: its hidden rim would go outward, along its normals)
+  for (const { places } of smallPieces(S, placeOf, ways.length)) if (places.some(place => open[place])) for (const place of places) open[place] = 1;
   for (let t = 0; t < S.idx.length; t++) {
     const i = S.idx[t], j = S.idx[t % 3 === 2 ? t - 2 : t + 1], [a, b] = [placeOf[i], placeOf[j]];
     if (open[a] === open[b]) continue;
@@ -127,18 +155,20 @@ export function sinkCovered(Gs, covers, shown) {
   });
 }
 
-// The layer G raised along its normals until it lies at least lift (m) above the surfaces everywhere, but by no more than
+// The layer G raised along its normals (a small piece in one: smallPieces) until it lies at least lift (m) above the surfaces everywhere, but by no more than
 // most (m), as deep as it can have sunk, and only where it lay above them in the original too: a plate may dip behind
 // the rim it stands on (heightBefore: (p, facing) => m above the original surfaces, or null). Left as it is if most of
 // it would go up that far: it stands among them then, it does not lie on them
 export function raiseLayer(G, surfaces, { lift, most, heightBefore }) {
   const S = together(surfaces), nearest = nearestTriangle(S), pos = G.pos.slice(), { placeOf, ways } = placesOf(G);
-  const raised = new Float64Array(ways.length);
+  const raised = new Float64Array(ways.length), small = smallPieces(G, placeOf, ways.length), wayAt = new Array(ways.length);
+  for (const { places, way } of small) for (const place of places) wayAt[place] = ways[place] = way;
   for (let round = 0; round < ROUNDS; round++) {
     const raise = new Float64Array(ways.length);
     for (let t = 0; t < G.idx.length; t += 3) {
       const ids = [0, 1, 2].map(k => G.idx[t + k]), { corners, facing, longest } = triangleAt(pos, G.idx, t);
-      if (!facing) continue;
+      const way = wayAt[placeOf[ids[0]]];
+      if (!facing || (way && dot(facing, way) < SMALL.faces)) continue;
       for (const shares of spread(longest)) {
         const p = mix(corners, shares);
         const on = carrierOf(S, nearest, p, facing);
@@ -150,6 +180,10 @@ export function raiseLayer(G, surfaces, { lift, most, heightBefore }) {
         shares.forEach((s, k) => { raise[placeOf[ids[k]]] = Math.max(raise[placeOf[ids[k]]], need * s); });
       }
     }
+    for (const { places } of small) {
+      const highest = Math.max(...places.map(place => raise[place]));
+      for (const place of places) raise[place] = highest;
+    }
     raise.forEach((x, place) => {
       raise[place] = Math.min(x, most - raised[place]);
       raised[place] += raise[place];
@@ -157,6 +191,10 @@ export function raiseLayer(G, surfaces, { lift, most, heightBefore }) {
     if (!raise.some(x => x > 1e-5)) break;
     placeOf.forEach((place, i) => ways[place].forEach((x, j) => { pos[i * 3 + j] += x * raise[place]; }));
   }
-  const stuck = raised.filter(x => x > 0.99 * most).length;
-  return stuck > raised.length / 2 ? G : Object.assign({}, G, { pos });
+  const isStuck = place => raised[place] > 0.99 * most;
+  if (raised.filter((_, place) => isStuck(place)).length > raised.length / 2) return G;
+  // (and so is a small piece by itself)
+  const left = new Set(small.filter(p => isStuck(p.places[0])).flatMap(p => p.places));
+  placeOf.forEach((place, i) => { if (left.has(place)) pos.set(point(G.pos, i), i * 3); });
+  return Object.assign({}, G, { pos });
 }

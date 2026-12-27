@@ -370,7 +370,7 @@ const SMOOTH = { normal: 0.2, slide: 0.3, lettering: 1, weave: 0.3 };
 // share: triangles kept, of the original's; least, most: m, the error is looked for between them; unseen: times that
 // error for what nobody can see; layer: the most error (m) for lettering and small plates on a panel; lift, sunk: m,
 // see raiseLayer
-const BODY = { share: 0.33, least: 0.0005, most: 0.02, unseen: 4, layer: 0.0012, lift: 0.0008, sunk: 0.006 };
+const BODY = { share: 0.33, least: 0.0005, most: 0.02, unseen: 4, layer: 0.0012, lift: 0.0008, sunk: 0.006, small: 0.04 };
 const TRIES = 8; // to find that error
 const SHOWN = 0.03; // the share of a face's pixels to be seen before it counts (a lining's edge always shows a few)
 const triangles = Gs => Gs.reduce((sum, G) => sum + G.idx.length / 3, 0);
@@ -452,20 +452,30 @@ function piecesOf(G) {
   });
   return components({ pos: G.pos, idx: G.idx.map(i => at[i]) }).map(c => c.tris);
 }
-// a surface in parts: what is seen from anywhere outside, what never is, and the thin layers, those on the same surfaces
-// together ({ G, on: the numbers of those surfaces, height: m above them })
+// how large the piece of G with these triangles is, corner to corner of its box (m)
+function sizeOf(G, tris) {
+  const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+  for (const t of tris) for (let k = 0; k < 9; k++) {
+    const j = k % 3, x = G.pos[G.idx[t + (k - j) / 3] * 3 + j];
+    lo[j] = Math.min(lo[j], x);
+    hi[j] = Math.max(hi[j], x);
+  }
+  return Math.hypot(...lo.map((x, j) => hi[j] - x));
+}
+// a surface in parts: what is seen from anywhere outside, screws and other small pieces of that by themselves, what never
+// is, and the thin layers, those on the same surfaces together ({ G, on: the numbers of those surfaces, height: m above them })
 function splitSurface(G, seen, layerOf) {
-  const open = [], shut = [], layers = new Map();
+  const open = [], small = [], shut = [], layers = new Map();
   for (const tris of piecesOf(G)) {
     const visible = tris.some(t => seen[t / 3]), lies = visible ? layerOf(tris) : null, key = lies && lies.on.join();
     if (lies && !layers.has(key)) layers.set(key, { idx: [], on: lies.on, height: lies.height });
-    const to = lies ? layers.get(key).idx : visible ? open : shut;
+    const seenIn = sizeOf(G, tris) < BODY.small ? small : open, to = lies ? layers.get(key).idx : visible ? seenIn : shut;
     for (const t of tris) to.push(G.idx[t], G.idx[t + 1], G.idx[t + 2]);
   }
   const part = idx => (idx.length ? compact(Object.assign({}, G, { idx: Uint32Array.from(idx) })) : null);
-  return { open: part(open), shut: part(shut), layers: [...layers.values()].map(l => ({ G: part(l.idx), on: l.on, height: l.height })) };
+  return { open: part(open), small: part(small), shut: part(shut), layers: [...layers.values()].map(l => ({ G: part(l.idx), on: l.on, height: l.height })) };
 }
-const listOf = p => [p.open, p.shut, ...p.layers.map(l => l.G)].filter(Boolean);
+const listOf = p => [p.open, p.small, p.shut, ...p.layers.map(l => l.G)].filter(Boolean);
 // the layers laid back each on the surfaces that carried it, the lowest first: a layer may carry the next
 function raiseLayers(thinned, heightOver) {
   const order = thinned.flatMap(p => p.layers).filter(l => l.G).sort((a, b) => a.height - b.height);
@@ -487,8 +497,11 @@ function fullBody(Gs) {
   };
   const thinned = err => {
     const open = together('open', err), shut = together('shut', Math.min(BODY.most, err * BODY.unseen));
-    const lettering = G => simplifySmooth([G], Math.min(err, BODY.layer), true)[0];
-    return parts.map((p, k) => ({ open: open[k], shut: shut[k], layers: p.layers.map(l => Object.assign({}, l, { G: lettering(l.G) })) }));
+    // (the vertices of lettering and of small pieces stay in their places: moved by millimetres a screw's head loses its shape)
+    const inPlace = G => G && simplifySmooth([G], Math.min(err, BODY.layer), true)[0];
+    return parts.map((p, k) => ({
+      open: open[k], small: inPlace(p.small), shut: shut[k], layers: p.layers.map(l => Object.assign({}, l, { G: inPlace(l.G) })),
+    }));
   };
   const err = errorFor(BODY.share * triangles(Gs), BODY.least, BODY.most, e => thinned(e).flatMap(listOf)), best = thinned(err);
   raiseLayers(best, heightOver);
