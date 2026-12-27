@@ -1904,6 +1904,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   // pools, floodBuild, and the towers' own fill, uTowerCone, both use it. It was 0.15 to 0.75, nearly a
   // hemisphere, so every point took the same light from four towers and the track lit evenly)
   const FLOOD_CONE = [0.6, 0.93], FLOOD_CONE_TOWN = [0.35, 0.85];
+  const LAMPS_HANG = { track: 37, town: 9.5 }; // m over the ground, on average (floodBuild)
   const airmass = e => 1 / (Math.sin(Math.max(-1, e) * D2R) + 0.50572 * Math.pow(Math.max(0.01, e + 6.07995), -1.6364));
   const TAU = [0.12, 0.19, 0.36];
   // The sun's colour, from physics: the solar spectrum (a 5900 K black body, what the sun's visible
@@ -2465,7 +2466,7 @@ void main() {
       }
       const tex = new THREE.DataTexture(data, gw * 8, gh, THREE.RGBAFormat, THREE.FloatType);
       tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.needsUpdate = true;
-      return { tex, grid: new THREE.Vector4(gx0, gz0, cell, gw) };
+      return { tex, grid: new THREE.Vector4(gx0, gz0, cell, gw), way: null };
     })();
     if (beacon.length) {
       const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(beacon, 3));
@@ -2557,8 +2558,16 @@ void main() {
     { const FBt = F1.R3S.tower && F1.R3S.tower.on && state.root && state.root.userData.flood && state.root.userData.flood.towerGrid, bo = U.clamp(SV('nightBounce', 0.2), 0, 1), tk = FBt ? SV('nightTowerFill', 1) : 0;
       S3.uFloodBounce.value = FBt ? bo : 1;
       { const C = state.tr && state.tr.gen2 && state.tr.gen2.city ? FLOOD_CONE_TOWN : FLOOD_CONE; S3.uTowerCone.value.set(C[0], C[1]); }
-      if (FBt) { S3.uTowerTex.value = FBt.tex; S3.uTowerGrid.value.copy(FBt.grid); S3.uTowerI.value.copy(FLOOD_C).multiplyScalar(ambI * (1 - bo) * tk); }
+      if (FBt) { S3.uTowerTex.value = FBt.tex; S3.uTowerWay.value = towerWay(FBt); S3.uTowerGrid.value.copy(FBt.grid); S3.uTowerI.value.copy(FLOOD_C).multiplyScalar(ambI * (1 - bo) * tk); }
       else { S3.uTowerI.value.setRGB(0, 0, 0); S3.uTowerGrid.value.w = 0; } }
+  }
+  // the way the towers' light comes from, ready made: only the light materials read it (js/r3-lampway.js)
+  function towerWay(towerGrid) {
+    if (!towerGrid.way && F1.R3S.lite.on) {
+      const town = state.tr.gen2 && state.tr.gen2.city;
+      towerGrid.way = F1.R3LampWay.make(towerGrid, town ? LAMPS_HANG.town : LAMPS_HANG.track, town ? FLOOD_CONE_TOWN : FLOOD_CONE);
+    }
+    return towerGrid.way;
   }
   // whether the floodlights give any light at hour h: their share there (applyTod's fl) is above zero
   function lampsLitAt(h) {
@@ -3200,7 +3209,15 @@ void main() {
     if (b.wetMask) { if (b.wetMask.top) b.wetMask.top.dispose(); b.wetMask.tex.dispose(); if (b.wetMask.trk) b.wetMask.trk.dispose(); b.wetMask = null; }
     if (b.waterTex) { b.waterTex.tex.dispose(); b.waterTex = null; }
     if (b.tunMask) { b.tunMask.tex.dispose(); b.tunMask = null; }
-    if (b.root && b.root.userData.flood) { b.root.userData.flood.tex.dispose(); b.root.userData.flood = null; }
+    if (b.root && b.root.userData.flood) {
+      const { tex, towerGrid } = b.root.userData.flood;
+      tex.dispose();
+      if (towerGrid) {
+        towerGrid.tex.dispose();
+        if (towerGrid.way) towerGrid.way.dispose();
+      }
+      b.root.userData.flood = null;
+    }
     if (b.roadSky) { b.roadSky.rt.dispose(); b.roadSky = null; }
     const shared = new Set(Object.values(MATS)), mats = new Set(), texs = new Set();
     if (F1.Kit) for (const m of Object.values(F1.Kit.mats)) shared.add(m); // (the kit's atlases serve every circuit)
@@ -12429,6 +12446,7 @@ void main() {
     F1.R3S.splitTwoSided(body);
     rigScenery(body); // (the cars' sky reflection under the rig's fill too, not 9% over the scenery's)
     if (F1.R3CarShade && GFX.carSelfShade !== false && body.userData.carId) F1.R3CarShade.bakeSelf(body.userData.carId, body);
+    F1.R3DrawOrder.carFirst(body);
     return body;
   }
   // a car for the showroom, counted with the race's cars: a resource they share is never freed under it
