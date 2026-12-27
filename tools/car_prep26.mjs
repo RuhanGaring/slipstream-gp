@@ -564,14 +564,14 @@ let triCount = [0, 0, 0, 0];
 // the two move as one and no gap opens; what is never or barely seen from outside goes first (the
 // far level is only ever seen from above the road), and the UVs count in metres of livery slid, not in
 // units of texture (a carbon weave that repeats every few centimetres used to hold every triangle it
-// covered). Tolerances: mid 1.4 cm (at 34 m a pixel is about 4 cm), far 4 cm (at 130 m a pixel is 14 cm).
+// covered). Tolerances: mid about 1 cm (at 34 m a pixel is about 4 cm), far 3 cm (at 130 m a pixel is 14 cm).
 // Most of the old levels' dark patches were a shell a millimetre or two under the paint, coming through once the two
 // were simplified: what stands under another surface by 0.8 mm or more counts as unseen, and goes.
 // Decals are simplified apart, and then laid back on the simplified skin under them: left to themselves they sank
 // into it and half a logo was gone.
 // seams: the pictures' seams are kept (2026-12-27: joined across them, a wedge of livery slid by some centimetres).
 // body: triangles kept of the bodywork's, whose tolerance is found from it, between err and most.
-const LOWS = { 1: { err: 0.008, most: 0.013, body: 0.083, seams: true, wErr: 0.008, hErr: 0.01, hShare: 0.04, dErr: 0.005, lift: 0.004, wn: 0.15, ku: 8, yMin: -0.3, share: 0.005 }, 2: { err: 0.04, wErr: 0.04, hErr: 0.05, hShare: 0.12, dErr: 0.015, lift: 0.008, wn: 0.07, ku: 1.5, yMin: -0.05, share: 0.03 } };
+const LOWS = { 1: { err: 0.008, most: 0.013, body: 0.083, seams: true, wErr: 0.008, hErr: 0.01, hShare: 0.04, dErr: 0.005, lift: 0.004, wn: 0.15, ku: 8, yMin: -0.3, share: 0.005 }, 2: { err: 0.03, wErr: 0.04, hErr: 0.05, hShare: 0.12, dErr: 0.015, lift: 0.008, wn: 0.07, ku: 1.5, yMin: -0.05, share: 0.03 } };
 const blends = G => matOut[matIndex.get(G.mat)].a === 'B';
 // each decal vertex moved onto the skin nearest it (within 5 cm), facing its way, and a few millimetres off it
 function layOn(D, skins, lift) {
