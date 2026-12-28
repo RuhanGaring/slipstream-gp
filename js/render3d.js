@@ -13481,6 +13481,7 @@ void main() {
   // the floodlights had gone off with the circuit left behind, so these were other shaders than the ones it had prepared.
   // Forty were built one by one, 2 to 4 seconds each with the page standing still)
   let pcRun = 0;
+  const AT_ONCE = Math.max(2, (navigator.hardwareConcurrency || 4) >> 1);
   function precompile(cars, race) {
     // (under the menu in small pieces, so that it answers at once; behind a loading screen in larger ones, which end sooner)
     const inMenu = !!F1.Game && F1.Game.state === 'menu';
@@ -13664,7 +13665,13 @@ void main() {
     const firstOfHour = step => { const hr = Array.isArray(step) ? step[1] : 'now'; return steps.find(q => (Array.isArray(q) ? q[1] : 'now') === hr) === step; };
     const ylog = (label, t) => { if (G.__ylog) G.__ylog.push(['pc ' + label, Math.round((performance.now() - t) * 10) / 10]); };
     // (under the menu the card gets no more before it is through with the last: a full queue makes the page wait)
-    const breath = () => (inMenu ? F1.R3FirstUse.cardDone(renderer) : U.wait(0));
+    // (nor does the browser get more programs than AT_ONCE to build: with every core at work on them the page had none left,
+    // and the menu stood still for up to a second)
+    const breath = async () => {
+      if (!inMenu) return U.wait(0);
+      await F1.R3FirstUse.cardDone(renderer);
+      while (F1.R3LinkWatch.building() >= AT_ONCE && !over()) await U.wait(10);
+    };
     const listed = (async () => {
       await U.wait(0);
       for (const step of steps) {

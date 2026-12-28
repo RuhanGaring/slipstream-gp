@@ -16,6 +16,8 @@
   const LOOK = 16, REST = 10; // ms: the longest look at what is still being built, and the rest after it
   const NOT_YET = 4;          // programs still being built, one after the other: those behind them are not asked about
 
+  let count = () => 0;
+
   function watch(gl) {
     const parallel = gl.getExtension('KHR_parallel_shader_compile');
     if (!parallel) return;
@@ -41,6 +43,10 @@
       rested = performance.now() + REST;
     }
 
+    count = () => {
+      if (building.size && performance.now() >= rested) look();
+      return building.size;
+    };
     gl.linkProgram = program => {
       link.call(gl, program);
       building.add(program);
@@ -57,5 +63,6 @@
     };
   }
 
-  F1.R3LinkWatch = { watch };
+  // building: how many programs the browser is still at, as far as is known (0 where it cannot be asked)
+  F1.R3LinkWatch = { watch, building: () => count() };
 })(typeof window !== 'undefined' ? window : globalThis);

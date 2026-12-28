@@ -15,6 +15,7 @@
   let downloadRest = null;  // the offline copy's background half (js/offline.js sync)
   let up = false;           // the menu is on the screen
   let aside = false;        // a race is loading: what is not begun yet is left out
+  let through = false;      // nothing is made behind the menu any more
   let unbreakable = null;   // the part under way that a race has to wait for
   let finish = null;        // ends `finished`
   const finished = new Promise(resolve => { finish = resolve; }); // the next race's things are ready, or left to the race itself
@@ -109,6 +110,7 @@
       log(name);
     }
     making('');
+    through = true;
     finish();
     if (G.__game) G.__game.ready = true;
     await U.wait(IDLE_BEFORE_DOWNLOAD);
@@ -118,6 +120,9 @@
   F1.Startup = {
     begin, menuShown, finished,
     menuUp: () => up,
+    // whether what can wait may have most of the processor: behind a loading screen, which nobody plays on, and in the menu
+    // once nothing is made behind it any more
+    spare: () => game.state() === 'loading' || (through && game.state() === 'menu'),
     standAside() {
       aside = true;
       making('');

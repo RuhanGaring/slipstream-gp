@@ -2386,6 +2386,7 @@
   // ---------- boot ----------
   F1.Startup.begin({
     renderer: R3ok ? R3.renderer : null,
+    state: () => Game.state,
     circuit: prebuild,
     pictures: firstPics,
     menus() {

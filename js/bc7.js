@@ -346,13 +346,17 @@
     pool.push(w); return w;
   }
   // (the game itself keeps the main thread, the sim worker and the AI's look-ahead workers: the
-  // encoder takes what is left, at least one thread)
-  const MAXW = Math.max(1, Math.min(12, (navigator.hardwareConcurrency || 4) - 4));
+  // encoder takes what is left, at least one thread. In a race, and while the menu is used with the next race made behind
+  // it, a quarter of the cores: with twelve of sixteen busy here on a first visit that took 89 s instead of 67, and the menu
+  // stood still for up to a second at a time)
+  const CORES = navigator.hardwareConcurrency || 4;
+  const MAXW = Math.max(1, Math.min(12, CORES - 4)), FEW = Math.max(1, Math.min(MAXW, CORES >> 2));
+  const allowed = () => (G.F1.Startup && G.F1.Startup.spare() ? MAXW : FEW);
   function pump() {
     while (waiting.length) {
       let w = pool.find(x => !x.busy);
       if (!w && pool.length < MAXW) w = hire();
-      if (!w) return;
+      if (!w || jobs.size >= allowed()) return;
       const j = waiting.shift(); w.busy = true; jobs.set(j.id, j);
       w.postMessage({ id: j.id, blob: j.blob, srgb: j.srgb });
     }
