@@ -88,6 +88,19 @@ const tests = {
     await settled();
     return !mouse.locked && !document.pointerLockElement && !mouse.quiet;
   },
+  async 'after a rewind the wheel is straight, whatever the mouse did meanwhile'() {
+    const { Game, mouse } = start('yes');
+    tell('mousedown', { button: RIGHT });
+    await settled();
+    tell('mousemove', { movementX: 100, clientX: 600 });
+    const turned = drive(mouse, 1);
+    Game.state = 'rewind';
+    tell('mousemove', { movementX: 100, clientX: 700 });
+    const calledOff = mouse.v;
+    mouse.centre();
+    Game.state = 'race';
+    return turned > 0 && same(calledOff, turned) && same(drive(mouse, 1), 0);
+  },
   async 'a browser that never locks: the cursor steers after a while'() {
     const { mouse } = start('SecurityError');
     tell('mousedown', { button: RIGHT });

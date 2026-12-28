@@ -48,7 +48,7 @@
     }
 
     moved(e) {
-      if (!this.on) return;
+      if (!this.on || !this.driving) return;
       this.v = U.clamp(this.v + e.movementX * PER_COUNT * this.gain, -1, 1);
       this.x = e.clientX;
     }
@@ -94,19 +94,23 @@
       document.exitPointerLock();
     }
 
+    // the wheel straight again, wherever the mouse is
+    centre() {
+      this.v = this.out = this.raw = 0;
+      this.x = null;
+      this.unlockedFor = 0;
+    }
+
     // the race goes on after a menu
     resume() {
       if (!this.on) return;
-      this.v = 0;
-      this.unlockedFor = 0;
+      this.centre();
       this.lock();
     }
 
     set(on, silent) {
       this.on = on;
-      this.v = this.out = this.raw = 0;
-      this.x = null;
-      this.unlockedFor = 0;
+      this.centre();
       if (on) this.lock();
       else this.unlock();
       HUD.mouse(on ? this.bar() : null);
