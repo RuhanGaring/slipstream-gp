@@ -889,6 +889,7 @@ float bmS(vec2 p){ return smoothstep(0.15, 0.85, bmN(p)) - 0.5; }
       const nq = s.pano ? 4 : 1, sk = s.uShC || (s.uShC = new THREE.WebGLRenderTarget(8 * nq, 64, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: s.pano ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping })); scene.background = bg; renderer.setClearColor(0x000000, 0);
       // (round a harbour four of them, halfway between the sun's side and its left and right, so that none holds the sun itself: its glint is the sun lamp's work)
       const az = Math.atan2(S3.uSunDir.value.z, S3.uSunDir.value.x) + Math.PI / 4; for (let q = 0; q < nq; q++) { if (s.pano) { const a = az + q * Math.PI / 2; up.up.set(0, 1, 0); up.lookAt(pos.x + Math.cos(a), 6, pos.z + Math.sin(a)); up.rotateX(Math.PI / 4); up.updateMatrixWorld(true); sk.viewport.set(q * 8, 0, 8, 64); sk.scissor.set(q * 8, 0, 8, 64); sk.scissorTest = true; s.u.uShS.value = az; } renderer.setRenderTarget(sk); renderer.render(scene, up); } s.u.uShC.value = sk.texture;
+      if (F1.R3FirstUse.partial()) return; // (half a picture: it is taken again with the next whole one)
       s.key = k; s.u.uShK.value = 1; s.n++; s.at = now;
     } catch (e) { s.n = 9; s.at = 1e9; console.warn('shore picture', e.message); } finally {
       raw.dispose(); for (const o of hid) o.visible = true; scene.background = bg; renderer.toneMapping = tm; renderer.shadowMap.autoUpdate = au; renderer.autoClear = ac; renderer.setClearColor(col, al); renderer.setRenderTarget(prev);

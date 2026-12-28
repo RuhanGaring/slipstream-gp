@@ -90,6 +90,7 @@
   quadGeo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
   const quad = new THREE.Mesh(quadGeo); quad.frustumCulled = false;
   const qScene = new THREE.Scene(); qScene.add(quad);
+  qScene.userData.ofPicture = true; // (js/r3-firstuse.js)
   function pass(mat, target) {
     quad.material = mat; R.setRenderTarget(target || null); R.render(qScene, quadCam);
     // a pass whose shader failed to compile on this GPU is switched off (once, with a warning)

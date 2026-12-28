@@ -1123,6 +1123,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       };
     }
     scene = new THREE.Scene();
+    scene.userData.ofPicture = velScene.userData.ofPicture = true; // (js/r3-firstuse.js)
     // (on auto the scene forces every static mesh under it to be recomposed each frame)
     scene.matrixAutoUpdate = false;
     camera = new THREE.PerspectiveCamera(60, 1, 0.06, FAR);
@@ -13988,7 +13989,8 @@ void main() {
     get renderer() { return renderer; },
     wanted: () => !(GFX.liveRefl | 0),
     ready: () => !!(envRT && state.root && state.tr),
-    building: () => !!compiling || precompiling > 0,
+    // (nor while half a picture is drawn: the light it stands in is not the race's yet)
+    building: () => !!compiling || precompiling > 0 || F1.R3FirstUse.partial(),
     skySize, skyFilter: () => pmrem, takePhoto: skyReady,
     // The light by what it is: the sky map is made anew with the same light in it more than once
     light() {
@@ -14613,7 +14615,10 @@ void main() {
     // the scene without it. G.__fxInScene: the old way, for comparison)
     const fxL = !!(F1.R3Post.Q.on && F1.R3Post.FXU && fx.smoke && !G.__fxInScene);
     if (fx.smoke) {
-      if (!fx.layer) fx.layer = new THREE.Scene();
+      if (!fx.layer) {
+        fx.layer = new THREE.Scene();
+        fx.layer.userData.ofPicture = true;
+      }
       const want = fxL ? fx.layer : scene;
       if (fx.smoke.parent !== want) want.add(fx.smoke);
       fx.smoke.material.uniforms.uFxSoft.value = fxL ? 1 : 0;
