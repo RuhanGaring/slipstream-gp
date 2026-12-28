@@ -204,6 +204,21 @@ void main(){
     }
     return S.car || nobody;
   }
+  // Some of a car's programs asked for; true once all are. Its first time takes a few pictures: asked for in one go they held
+  // the page for a twentieth of a second.
+  const ASK_SLICE = 10; // ms
+  function askPart(o) {
+    const u = o.userData, end = performance.now() + ASK_SLICE;
+    if (!u.toAsk) {
+      u.toAsk = [];
+      o.traverse(m => { if (m.isMesh) u.toAsk.push(m); });
+    }
+    while (u.toAsk.length && performance.now() < end) {
+      const mesh = u.toAsk.pop(), alone = Object.assign(Object.create(mesh), { children: [] });
+      try { S.R.compile(alone, S.cam, S.scene); } catch (e) { /* drawn as it is */ }
+    }
+    return !u.toAsk.length;
+  }
   // A car is drawn once every program it needs is built. They are built off the main thread where
   // the browser allows (the materials are shared with the race, whose night or tunnel versions change
   // them), so the screen never waits on the compiler: a car still being built shows a moment later.
@@ -214,6 +229,7 @@ void main(){
     const u = o.userData;
     if (u.sig === sig && !u.waiting) return true;
     if (u.sig !== sig) {
+      if (u.sig === undefined && !askPart(o)) return false;
       u.sig = sig;
       try { S.R.compile(o, S.cam, S.scene); } catch (e) { /* drawn as it is */ }
       u.waiting = [...u.mats].map(m => S.R.properties.get(m).currentProgram).filter(Boolean);
@@ -317,7 +333,8 @@ void main(){
     const R = S.R;
     if (F1.R3.busy) return;
     size();
-    const want = carOrLast(team, driver);
+    // (the car before stays until the next one can be drawn)
+    const next = carOrLast(team, driver), fit = next !== nobody && alone(next, drawable), want = fit || !S.car ? next : S.car;
     if (S.car !== want) { if (S.car) S.table.remove(S.car); S.car = want; S.table.add(want); }
     // the turntable turns; the team's colour comes up on the wall and the ring
     dt = Math.min(dt, 0.1);
@@ -331,8 +348,7 @@ void main(){
     const tm = R.toneMapping, prev = R.getRenderTarget();
     R.toneMapping = THREE.NoToneMapping;
     R.setRenderTarget(S.rt);
-    want.visible = true;
-    want.visible = want !== nobody && ready(want);
+    want.visible = want === next ? fit : want !== nobody && ready(want);
     // (shown: the car asked for really stands there; until then a skin may keep its photograph)
     F1.R3Show.shown = want.visible && want === S.cars.get(team.id + '|' + driver);
     const cut = !!V.paint, o = S.out.material.uniforms;
@@ -347,10 +363,11 @@ void main(){
   // `work` done with this car alone on the turntable and the studio's target bound; whatever the player is looking at stands
   // there again afterwards.
   function alone(o, work) {
-    const R = S.R, prev = R.getRenderTarget(), others = S.table.children.slice();
+    const R = S.R, prev = R.getRenderTarget(), others = S.table.children.slice(), shown = o.visible;
     size();
     S.table.clear();
     S.table.add(o);
+    o.visible = true;
     try {
       R.setRenderTarget(S.rt);
       return work(o);
@@ -358,6 +375,7 @@ void main(){
       R.setRenderTarget(prev);
       S.table.remove(o);
       for (const other of others) S.table.add(other);
+      o.visible = shown;
     }
   }
   function drawOnce() {
@@ -365,7 +383,28 @@ void main(){
     try { S.R.render(S.scene, S.cam); } catch (e) { /* drawn on first show instead */ } finally { studioUniforms(false); }
   }
 
-  // Every team's car made and its programs built and drawn once (on Direct3D a program is only finished at its first draw).
+  // A car's first picture, drawn a few programs at a time where nobody sees it: on Direct3D a program is only finished at its
+  // first draw, and the menu stood still for 1.7 s when a car first came onto the turntable.
+  const met = new WeakMap();
+  async function firstDraw(o, stopped) {
+    const u = o.userData;
+    if (u.drawn) return;
+    u.drawing = true;
+    await F1.R3FirstUse.learn(S.R, stopped);
+    await F1.R3FirstUse.inPortions(S.R, () => alone(o, drawOnce), stopped, met);
+    u.drawn = !stopped();
+    u.drawing = false;
+  }
+  const left = () => !S.seen;
+  function drawable(o) {
+    if (!ready(o)) return false;
+    if (!o.userData.drawn && !o.userData.drawing) {
+      firstDraw(o, left).catch(() => { o.userData.drawn = true; /* drawn as it is */ });
+    }
+    return !!o.userData.drawn;
+  }
+
+  // Every team's car made and its programs built and drawn once.
   // One car a task, for the menu to answer between them. `stopped` says that a race is loading: what is not done by then is
   // done when that car is first seen.
   const BUILD_WAIT = 30000;
@@ -381,12 +420,10 @@ void main(){
       alone(car, ready);
       await pause();
     }
-    const met = new WeakMap();
     for (const car of cars) {
       while (!stopped() && !alone(car, ready) && performance.now() - t0 < BUILD_WAIT) await F1.U.wait(15);
       if (stopped()) return;
-      await F1.R3FirstUse.learn(S.R, stopped);
-      await F1.R3FirstUse.inPortions(S.R, () => alone(car, drawOnce), stopped, met);
+      await firstDraw(car, stopped);
       await pause();
     }
   }
