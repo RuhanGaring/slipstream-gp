@@ -607,7 +607,7 @@
         '    normal = normalize(mix(mix(normal, tyRn, smoothstep(0.35, 0.95, tyTread)), tySh, tyShape)); }'].join('\n'));
   }
   // Body shading tweaks (the F7 panel, js/r3-tyretune.js): per team (a car model in a team's hue),
-  // on top of the values for all cars. Every body material of a car (not its tyres, rims or discs)
+  // on top of the values for all cars. Every body material of a car (not its tyres, rims, discs or mirrors' glass)
   // reads its team's uniforms, at the near, mid and far levels alike, so a change shows at once.
   //   uBdA: sun highlight (x), sky reflection (x), clear coat (x), clear coat roughness (+)
   //   uBdB: roughness (+), metalness (+), colour brightness (x), colour saturation (x)
@@ -664,13 +664,18 @@
     m.name = o.n;
     const a = (hue * Math.PI) / 180, turn = hue && p.map;
     const isBody = kind !== 'tyre' && kind !== 'rim' && kind !== 'disc';
-    m.userData.patchKey = (!isBody ? 'w' + kind : 'ck' + (kind === 'paint' ? 'p' : '')) + (turn ? '_hue' + hue : '');
+    const isGlass = kind === 'mirror';
+    m.userData.patchKey = (!isBody ? 'w' + kind : 'ck' + (kind === 'paint' ? 'p' : isGlass ? 'm' : '')) + (turn ? '_hue' + hue : '');
     // (no sheen: on rubber it lit every tyre's silhouette as a pale rim, against its own shadow most of all)
     // (rubber reflects as any dielectric does, F0 about 0.04: the model's halved specular left the
     // tyres without the satin sheen that rolls over a real slick's shoulder)
     if (kind === 'tyre') { m.envMapIntensity = 1.4; m.specularIntensity = 1; }
     m.userData.patchExtra = sh => {
-      if (isBody) { if (kind === 'paint') cockpitPaint(sh); if (BU) bodyPatch(sh, BU); }
+      if (kind === 'paint') cockpitPaint(sh);
+      if (isBody && !isGlass && BU) bodyPatch(sh, BU);
+      // (the body's shading takes half the metal out of what it is put on: right for paint, but a mirror's white glass came
+      // out half white paper. It gets the dust alone)
+      if (isGlass && F1.R3Dirt) F1.R3Dirt.bodyDust(sh);
       if (kind === 'tyre') tyrePatch(sh, null);
       // a team running this car in its own colours: the base colour's hue turned (luma kept)
       if (turn) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', [
@@ -1657,6 +1662,9 @@
         const b = pod.G.boundingBox;
         tcamEye.position.set(b.max.x + 0.02, b.max.y - 0.04, 0);
       }
+      // the front wheels, for a camera that has to show them all: the axle's place, and from the middle to a tyre's outer edge
+      const F = MD.lods[0].wheels.FL;
+      tcamEye.userData = { axle: F.c[0], half: Math.abs(F.c[2]) + F.w / 2 };
     }
     const eyeA = new THREE.Object3D(), lookA = new THREE.Object3D();
     // The onboard eye rides a pivot at the neck that follows the driver's head at a fraction of

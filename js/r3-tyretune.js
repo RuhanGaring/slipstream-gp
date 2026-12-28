@@ -767,7 +767,7 @@
     row('Saturation', 'satGAll', 'Grass (x)', 0.85);
   }
   // The car bodies' shading (js/r3-car.js bodyTune): for all cars, then each team's own on top
-  // (multipliers multiply, the + values add). Everything but the tyres, rims and brake discs.
+  // (multipliers multiply, the + values add). Everything but the tyres, rims, brake discs and mirrors' glass.
   // (the defaults for all cars: the sun's highlight and the sky's reflection a little under full,
   // the gloss read as a showroom's rather than a race car's in the open)
   const BODY = [
