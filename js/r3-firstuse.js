@@ -8,8 +8,8 @@
   const F1 = G.F1 = G.F1 || {};
 
   const CARD_POLL = 4, CARD_LONGEST = 60000; // ms
-  const SLICE = 8; // ms of the page's time in one go
-  const NEW_PROGRAMS = 2; // first drawn in one portion: the menu's own picture waits for them too
+  const SLICE = 10; // ms of the page's time in one go
+  const NEW_PROGRAMS = 3; // first drawn in one portion: the menu's own picture waits for them too
 
   async function cardDone(renderer) {
     const gl = renderer.getContext();
@@ -44,12 +44,22 @@
   const drawn = new WeakSet();
   let partial = false; // a portion is being drawn: half a picture, nothing to measure or to keep
 
-  // One portion of `draw`: its draws from number `from` on, until enough of them were a program's first or the time is up.
-  // Returns the number of the first one left out, or -1 when none was.
-  function portion(renderer, draw, from) {
-    const real = renderer.renderBufferDirect, end = performance.now() + SLICE;
-    let at = 0, fresh = 0, next = -1;
-    renderer.renderBufferDirect = function (camera, scene, geometry, material) {
+  // Whether this shape has not been drawn with this material yet, as far as `met` knows. (a program is finished for the
+  // shape's layout too, and the shape and the material's pictures go to the card; drawn again they do nothing new)
+  function isNew(met, geometry, material, object) {
+    if (!met.has(geometry)) met.set(geometry, new Set());
+    const seen = met.get(geometry), key = material.uuid + (object.isInstancedMesh ? 'I' : '') + (object.isSkinnedMesh ? 'S' : '');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }
+
+  // One portion of `draw`: what is new in it from draw number `from` on, until enough of it was a program's first or the
+  // time is up. Returns the number of the first draw left out, or -1 when none was.
+  function portion(renderer, draw, from, met) {
+    const real = renderer.renderBufferDirect;
+    let at = 0, fresh = 0, next = -1, end = Infinity;
+    renderer.renderBufferDirect = function (camera, scene, geometry, material, object) {
       // (what three turns into another map on the way, a sky into a cube, is a render without a scene. It is made once and
       // kept: with faces left out the sky stayed black)
       if (scene && !scene.isScene) {
@@ -57,7 +67,8 @@
         return;
       }
       const number = at++;
-      if (number < from || next >= 0) return;
+      if (number < from || next >= 0 || !isNew(met, geometry, material, object)) return;
+      if (end === Infinity) end = performance.now() + SLICE; // (from the first draw: what comes before is the same each time)
       real.apply(this, arguments);
       const program = renderer.properties.get(material).currentProgram;
       if (program && !drawn.has(program)) {
@@ -74,10 +85,11 @@
     return next < at ? next : -1;
   }
 
-  // `draw` is called as often as it takes and has to make the same draws every time.
-  async function inPortions(renderer, draw, stopped) {
+  // `draw` is called as often as it takes and has to make the same draws every time. met: what earlier pictures of the same
+  // kind have drawn already.
+  async function inPortions(renderer, draw, stopped, met = new WeakMap()) {
     for (let from = 0; from >= 0 && !stopped();) {
-      from = portion(renderer, draw, from);
+      from = portion(renderer, draw, from, met);
       await cardDone(renderer);
     }
   }

@@ -1552,10 +1552,15 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (scLoad) return scLoad;
     const t = document.querySelector('script[src*="render3d.js"]'), m = t && t.src.match(/\?v=\w+/);
     scLoad = new Promise((res, rej) => { const el = document.createElement('script'); el.src = 'js/assets/safetycar.js' + (m ? m[0] : ''); el.onload = res; el.onerror = rej; document.head.appendChild(el); });
-    scLoad.then(() => { scCar = buildSafetyCar(F1.SCFile); delete F1.SCFile; scCar.visible = false; scene.add(scCar); }, e => console.warn('safety car model:', e));
+    scLoad.then(() => stepG(buildSafetyCarG(F1.SCFile))).then(car => {
+      scCar = car;
+      delete F1.SCFile;
+      scCar.visible = false;
+      scene.add(scCar);
+    }).catch(e => console.warn('safety car model:', e));
     return scLoad;
   }
-  function buildSafetyCar(F) {
+  function* buildSafetyCarG(F) {
     const raw = atob(F.b), u8 = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
     const std = (c, r, m, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: r, metalness: m }, o || {}));
     const lamp = (r, g, b) => F1.R3S.unlit(new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) }), true);
@@ -1574,6 +1579,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       for (let k = 0; k < P.length; k++) { P[k] = Q[k] / 32767 * F.S; N[k] = Nn[k] / 127; }
       const J = new Uint32Array(ni); for (let k = 0; k < ni; k++) J[k] = I[k] + g.n;
       g.P.push(P); g.N.push(N); g.I.push(J); g.n += nv;
+      yield 'safety car';
     }
     const cat = (A, T) => { const r = new T(A.reduce((s, a) => s + a.length, 0)); let o = 0; for (const a of A) { r.set(a, o); o += a.length; } return r; };
     // (the body stands on its own, so it can lean over the wheels: the two of them on the road's slope, G2)
@@ -1587,6 +1593,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       const mat = g.kind === 'head' ? M.head.clone() : M[g.kind] || M.trim, o = new THREE.Mesh(geo, mat);
       o.castShadow = g.kind !== 'glass'; (g.wheel >= 0 ? wheels[g.wheel] : body).add(o);
       if (g.kind === 'head') lamps.head = o;
+      yield 'safety car';
     }
     // the headlamps, split left and right so they can flash in turn
     if (lamps.head) {
@@ -13636,7 +13643,7 @@ void main() {
       U.measure('shaders: wait', t1, t2);
       if (over()) return;
       if (inMenu) await F1.R3FirstUse.learn(renderer, over);
-      const passes = [], nCars = Math.max(1, live.size), CARS = PIECE.cars;
+      const passes = [], nCars = Math.max(1, live.size), CARS = PIECE.cars, met = new WeakMap();
       for (const step of steps) {
         const kids = state.root ? state.root.children.length : 0, CH = PIECE.chunks;
         // (the scenery's chunks with no cars; then the cars, without the scenery)
@@ -13693,7 +13700,7 @@ void main() {
             for (const [o, k, v] of empty) o[k] = v;
           });
         };
-        if (inMenu) await F1.R3FirstUse.inPortions(renderer, drawPass, over);
+        if (inMenu) await F1.R3FirstUse.inPortions(renderer, drawPass, over, met);
         else drawPass();
         shaderJob.drawn++;
       }
