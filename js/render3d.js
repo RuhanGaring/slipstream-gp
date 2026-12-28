@@ -993,6 +993,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     let hasClip = false;
     try { const t = document.createElement('canvas').getContext('webgl2'); hasClip = !PLAIN && !!t && !!t.getExtension('EXT_clip_control'); const lc = t && t.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); } catch (e) { /* none */ }
     renderer = new THREE.WebGLRenderer({ canvas, antialias: !PLAIN && GFX.post === false, stencil: false, powerPreference: 'high-performance', logarithmicDepthBuffer: !PLAIN && !hasClip, preserveDrawingBuffer: false });
+    F1.R3LinkWatch.watch(renderer.getContext());
+    F1.R3EzTree.sampleMask(renderer); // (now, with the card idle: asked for behind a full queue the page waited 0.4 s)
     // The graphics driver took the context away (out of video memory, a driver reset, the laptop changing
     // graphics cards). The cars' decoded pictures are let go once they are on the GPU, so the scene cannot be
     // put back as it stood: the race holds, and a notice offers the reload. The next start is told, and
