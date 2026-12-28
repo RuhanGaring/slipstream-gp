@@ -37,7 +37,8 @@
     S.fenceOnWall = conc === 'concrete_vertical'; // (the stepped kind has no room for it on its top)
     for (const sd of [0, 1]) {
       const sg = sd ? 1 : -1, W = S.walls[sd], FN = S.fences[sd]; let sponsor = 0;
-      W.forEach((p, x) => {
+      for (const p of W) {
+        yield 'walls';
         // the stretches of the piece that are not the garages' own walls
         const d = p.lap || p.d, lead = p.lead || 0, n = p.i1 - p.i0 + lead, a0 = p.i0 - lead; let a = -1;
         for (let e = 0; e <= n + 1; e++) {
@@ -68,7 +69,7 @@
             if (X.KB(name)) run(name, P, { fence: 1 }); else X.wallRun(X.fen, tr, a0 + c0, a0 + z, k => sg * (d[c0 + mod(k - a0 - c0, N)] + g), top ? 1.1 : 0, top ? 3.6 : 3.3, 1.6, 1.6, 0);
           }
         }
-      });
+      }
     }
     // the lines behind the first
     for (const q of S.second) {
@@ -88,7 +89,7 @@
       yield* K.runsG(root, asset, list, opt);
     }
     if (ends.length && X.KB('armco_end')) K.instances(root, 'armco_end', ends.map(e => (e.right ? e : Object.assign({}, e, { s: [1, 1, -1] }))), { cell: 240, far: 260, cast: false });
-    if (blocks.length && X.KB('concrete_block')) K.merge(root, blocks, { cell: 300, far: 420 });
+    if (blocks.length && X.KB('concrete_block')) yield* K.mergeG(root, blocks, { cell: 300, far: 420 });
   }
 
   // ---------- the paved ground ----------
@@ -107,11 +108,14 @@
     for (const o of S.pave) {
       const Q = o.poly, k = KINDS[o.kind] || 0; id++; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const p of Q) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
       // (a corner cut into a very sharp point would run out of the grid: held to half its neighbours' depth by the clip)
-      for (let i = Math.floor((x0 - 6) / SQ); i <= (x1 + 6) / SQ; i++) for (let j = Math.floor((y0 - 6) / SQ); j <= (y1 + 6) / SQ; j++) {
-        const x = i * SQ, y = j * SQ; let d = CLIP * CLIP * 4, c = false; for (let e = 0, f = Q.length - 1; e < Q.length; f = e++) { const a = Q[f], b = Q[e], ux = b[0] - a[0], uy = b[1] - a[1], l2 = ux * ux + uy * uy; if (l2 > 1e-6) { const t = U.clamp(((x - a[0]) * ux + (y - a[1]) * uy) / l2, 0, 1), dx = x - a[0] - ux * t, dy = y - a[1] - uy * t; d = Math.min(d, dx * dx + dy * dy); } if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; }
-        d = Math.min(CLIP, Math.sqrt(d)); if (!c) d = -d; if (d > -6) { const v = at(i, j); mark(v, k, d, o.a, id); if (o.lane && d > -3 && v.lat > 8.9) v.lat = 8.9; }
+      for (let i = Math.floor((x0 - 6) / SQ); i <= (x1 + 6) / SQ; i++) {
+        yield 'paved ground';
+        for (let j = Math.floor((y0 - 6) / SQ); j <= (y1 + 6) / SQ; j++) {
+          const x = i * SQ, y = j * SQ; let d = CLIP * CLIP * 4, c = false; for (let e = 0, f = Q.length - 1; e < Q.length; f = e++) { const a = Q[f], b = Q[e], ux = b[0] - a[0], uy = b[1] - a[1], l2 = ux * ux + uy * uy; if (l2 > 1e-6) { const t = U.clamp(((x - a[0]) * ux + (y - a[1]) * uy) / l2, 0, 1), dx = x - a[0] - ux * t, dy = y - a[1] - uy * t; d = Math.min(d, dx * dx + dy * dy); } if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; }
+          d = Math.min(CLIP, Math.sqrt(d)); if (!c) d = -d; if (d > -6) { const v = at(i, j); mark(v, k, d, o.a, id); if (o.lane && d > -3 && v.lat > 8.9) v.lat = 8.9; }
+        }
       }
-      if ((id & 7) === 0) yield 'paved ground';
+      yield 'paved ground';
     }
     for (const r of S.service) {
       const P = r.pts, hw = r.w / 2; id++;
@@ -121,6 +125,7 @@
       }
       yield 'paved roads';
     }
+    yield 'paved ground';
     // how deep each point lies in the whole of it (where a yard meets a road each has its edge, but the ground has none)
     { const nb = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]], L = [...V.values()].filter(v => v.m > 0), get = (i, j) => V.get((i + 4096) * 16384 + j + 4096);
       for (const v of L) v.u = 9; for (const v of L) for (const [a, b] of nb) { const o = get(v.i + a, v.j + b); if (!o || o.m <= 0) { v.u = Math.min(v.m, 3); break; } }
@@ -129,7 +134,7 @@
     // one frame for its slabs and seams
     const T = new Map(), get = (i, j) => V.get((i + 4096) * 16384 + j + 4096), hgt = v => { if (v.y !== v.y) v.y = X.gy(v.i * SQ, v.j * SQ) + 0.055; return v.y; }; let nq = 0;
     for (const v of V.values()) {
-      if ((++nq & 1023) === 0) yield 'paved squares';
+      if ((++nq & 127) === 0) yield 'paved squares';
       const c = [v, get(v.i + 1, v.j), get(v.i + 1, v.j + 1), get(v.i, v.j + 1)]; if (!c[1] || !c[2] || !c[3] || c.every(o => o.m <= CUT)) continue;
       const lead = c.reduce((a, b) => (b.m > a.m ? b : a)), ca = Math.cos(lead.a), sa = Math.sin(lead.a), road = c.every(o => Math.abs(o.lat) < 9) && Math.max(...c.map(o => o.lat)) - Math.min(...c.map(o => o.lat)) < 5 ? 1 : 0;
       const poly = []; for (let e = 0; e < 4; e++) { const a = c[e], b = c[(e + 1) % 4]; if (a.m > CUT) poly.push([a, a, 0]); if ((a.m > CUT) !== (b.m > CUT)) poly.push([a, b, (a.m - CUT) / (a.m - b.m)]); }
@@ -141,7 +146,7 @@
       for (let e = 1; e + 1 < poly.length; e++) t.ix.push(t.n, t.n + e + 1, t.n + e); t.n += poly.length;
     }
     const out = [];
-    for (const t of T.values()) { const g = new THREE.BufferGeometry(), n = new Float32Array(t.n * 3), uv = new Float32Array(t.n * 2); for (let k = 0; k < t.n; k++) { n[k * 3 + 1] = 1; uv[k * 2] = t.p[k * 3] / 3.5; uv[k * 2 + 1] = t.p[k * 3 + 2] / 3.5; } g.setAttribute('position', new THREE.Float32BufferAttribute(t.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aPvS', new THREE.Float32BufferAttribute(t.s, 4)); g.setAttribute('aPvG', new THREE.Float32BufferAttribute(t.g, 3)); g.setAttribute('aPvF', new THREE.Float32BufferAttribute(t.f, 3)); g.setIndex(t.ix); g.computeBoundingSphere(); out.push(g); }
+    for (const t of T.values()) { yield 'paved squares'; const g = new THREE.BufferGeometry(), n = new Float32Array(t.n * 3), uv = new Float32Array(t.n * 2); for (let k = 0; k < t.n; k++) { n[k * 3 + 1] = 1; uv[k * 2] = t.p[k * 3] / 3.5; uv[k * 2 + 1] = t.p[k * 3 + 2] / 3.5; } g.setAttribute('position', new THREE.Float32BufferAttribute(t.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aPvS', new THREE.Float32BufferAttribute(t.s, 4)); g.setAttribute('aPvG', new THREE.Float32BufferAttribute(t.g, 3)); g.setAttribute('aPvF', new THREE.Float32BufferAttribute(t.f, 3)); g.setIndex(t.ix); g.computeBoundingSphere(); out.push(g); }
     return out;
   }
   const PNOISE = 'float pvH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nfloat pvN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(pvH(i), pvH(i + vec2(1.0, 0.0)), f.x), mix(pvH(i + vec2(0.0, 1.0)), pvH(i + vec2(1.0, 1.0)), f.x), f.y); }\n';
@@ -306,11 +311,11 @@
     S.poles.forEach((p, k) => out.push({ type: 'house', x: p.x, y: p.y, w: 0.5, h: 0.5, a: p.a, hgt: p.H, kind: 'pole', pk: p.kind, arm: p.arm, cross: p.cross, trafo: p.cross && k % 5 === 2, seed: k, r: 0.6 })); return out;
   }
   // the kit's things: cabins, lorries, tents, blocks, merged by squares of 240 m
-  function props(root, tr, GFX, X) {
+  function* propsG(root, tr, GFX, X) {
     const K = F1.Kit, S = tr.s12; if (!K) return []; const L = [];
     for (const o of S.props) { if (!K.use(GFX, o.a, tr)) continue; const z = o.a === 'marquee' ? 6 : 2.4, c = Math.cos(o.h), s = Math.sin(o.h); let y = 1e9; for (const [u, v] of [[0, 0], [z, 1], [-z, 1], [z, -1], [-z, -1]]) y = Math.min(y, Tracks.groundAt(tr, o.x + u * c - v * s, o.y + u * s + v * c)); L.push({ a: o.a, x: o.x, y: y + 0.01, z: o.y, h: K.heading(c, s), s: o.s, v: o.v, c: o.c ? new X.THREE.Color(o.c) : undefined }); }
-    return K.merge(root, L, { cell: 240, lod: [45, 140], far: GFX.countryside === 'simple' ? 420 : 900, ad: X.ad });
+    return yield* K.mergeG(root, L, { cell: 240, lod: [45, 140], far: GFX.countryside === 'simple' ? 420 : 900, ad: X.ad });
   }
 
-  F1.R3Surround = { walls, backAt, ground, props, decor };
+  F1.R3Surround = { walls, backAt, ground, propsG, decor };
 })(typeof window !== 'undefined' ? window : globalThis);

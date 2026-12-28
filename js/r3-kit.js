@@ -518,14 +518,35 @@
   // every frame: the level of each chunk from the camera (lift: the scene's far-cull widening for a high camera)
   // (the low presets, K.lodK under 1: never the closest level, which is for a camera standing at a barrier; the second one
   // casts the shadow in its place, and the farthest is thinned further, js/r3-lod.js, in cells of a pixel or so at 60 m)
+  const SHADOW_CELL = 0.14, FAR_CELL = 0.12; // metres
   const thinG = new WeakMap(), SHONLY = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   // (kept by the shape's own positions, which all its chunks share; an instanced one gets its own instances back)
+  const isThin = (g, cell) => !!(thinG.get(g.attributes.position) || {})[cell];
   function lighter(g, cell, o) {
     const k = g.attributes.position; let T = thinG.get(k); if (!T) thinG.set(k, T = {});
     const t = T[cell] || (T[cell] = F1.R3Lod.cluster(g, cell, o));
     if (!g.isInstancedBufferGeometry) return t;
     return Object.assign(new THREE.InstancedBufferGeometry(), { index: t.index, attributes: Object.assign({}, t.attributes, instOf(g)), instanceCount: g.instanceCount, boundingBox: g.boundingBox, boundingSphere: g.boundingSphere });
   }
+  const thrown = g => lighter(g, SHADOW_CELL, { nrm: false, uv: 0 }), farthest = g => lighter(g, FAR_CELL, { uv: 0.25 });
+  // (what liteChunks puts on, made one at a time beforehand, js/render3d.js lighterCopiesG)
+  K.lighterCopiesG = function* (root) {
+    const list = root && root.userData.kitChunks;
+    if (!list || K.lodK >= 1 || !F1.R3Lod) return;
+    for (const { lods } of list) {
+      for (const m of lods.length > 1 ? lods[1] : []) {
+        if (!m.userData.cast1 || m.isInstancedMesh || isThin(m.geometry, SHADOW_CELL)) continue;
+        thrown(m.geometry);
+        yield 'lighter copy';
+      }
+      for (const m of lods.length > 2 ? lods[2] : []) {
+        const g = m.userData.g0 || m.geometry;
+        if (isThin(g, FAR_CELL)) continue;
+        farthest(g);
+        yield 'lighter copy';
+      }
+    }
+  };
   function liteChunks(list, on) {
     list.lite = on;
     for (const ch of list) {
@@ -533,14 +554,14 @@
       if (ch.lods.length > 1) for (const m of ch.lods[1]) {
         // (its shadow comes from a copy in 14 cm cells, about the shadow map's texel, that is drawn into the shadow map only)
         if (on && m.userData.cast1 && !m.userData.sh && F1.R3Lod && !m.isInstancedMesh) {
-          const g = m.geometry, t = lighter(g, 0.14, { nrm: false, uv: 0 }), q = new THREE.Mesh(t, SHONLY); q.userData.shOnly = q.userData.noSplit = true;
+          const g = m.geometry, t = thrown(g), q = new THREE.Mesh(t, SHONLY); q.userData.shOnly = q.userData.noSplit = true;
           if (m.userData.dm) q.customDepthMaterial = m.userData.dm; q.castShadow = true; q.matrixAutoUpdate = false; if (F1.R3Shadow) q.layers.set(F1.R3Shadow.SHADOW_ONLY); m.add(q); m.userData.sh = q;
         }
         if (m.userData.sh) m.userData.sh.visible = on; else if (m.userData.cast1) m.castShadow = on;
       }
       if (ch.lods.length > 2 && F1.R3Lod) for (const m of ch.lods[2]) {
         if (!m.userData.g0) m.userData.g0 = m.geometry;
-        m.geometry = on ? lighter(m.userData.g0, 0.12, { uv: 0.25 }) : m.userData.g0;
+        m.geometry = on ? farthest(m.userData.g0) : m.userData.g0;
       }
     }
   }
@@ -609,7 +630,14 @@
   };
 
   // ---- instances: list of { x, y, z, h (heading about +Y, 0: local +X along world +X), s (scale or [x, y, z]), v (variant) }
-  K.instances = (root, asset, list, o = {}) => {
+  // (a stepped builder run in one go, for the callers that do not build in steps)
+  const inOneGo = work => {
+    let r = work.next();
+    while (!r.done) r = work.next();
+    return r.value;
+  };
+  K.instances = (root, asset, list, o) => inOneGo(K.instancesG(root, asset, list, o));
+  K.instancesG = function* (root, asset, list, o = {}) {
     const a = K.assets[asset];
     if (!a || !list.length) return [];
     const cell = o.cell || 80, cells = new Map();
@@ -626,7 +654,9 @@
       let r = 0;
       for (const it of its) r = Math.max(r, Math.hypot(it.x - cx, it.z - cz));
       r += Math.max(va.x1 - va.x0, 1);
-      const meshes = va.lods.map((raws, l) => {
+      const meshes = [];
+      for (const [l, raws] of va.lods.entries()) {
+        yield 'kit pieces';
         if (!va.geos[l]) va.geos[l] = {};
         const ms = [];
         for (const part in raws) {
@@ -645,8 +675,8 @@
           K.stats.tris += its.length * raws[part].idx.length / 3;
           ms.push(im);
         }
-        return ms;
-      });
+        meshes.push(ms);
+      }
       out.push(chunkOf(root, cx, cz, r, meshes, o));
     }
     return out;
@@ -880,7 +910,8 @@
   // o: { cell (m, 300), lod, far, cast, lods (how many LODs to build: 1 for props always seen at LOD0),
   //      ad: { asset: material } (an asset's print face; none: not drawn) }
   // Clutter is many assets of one atlas: merged, a cluster of them is a draw per atlas instead of a draw per asset.
-  K.merge = (root, list, o = {}) => {
+  K.merge = (root, list, o) => inOneGo(K.mergeG(root, list, o));
+  K.mergeG = function* (root, list, o = {}) {
     const cell = o.cell || 300, cells = new Map(), out = [];
     for (const it of list) {
       if (!K.assets[it.a]) continue;
@@ -908,6 +939,7 @@
         }
         const ms = [];
         for (const [mt, parts] of by) {
+          yield 'merged props';
           let nv = 0, ni = 0, two = false, colr = false;
           for (const [rw, it] of parts) { nv += rw.pos.length / 3; ni += rw.idx.length; if (rw.kuv) two = true; if (it.c) colr = true; }
           const pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), kuv = two ? new Float32Array(nv * 2) : null;

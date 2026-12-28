@@ -64,6 +64,72 @@
     return { geos, start, total };
   }
 
+  // The venue drawn from straight above and read back, in steps: a few meshes at a time, since most of them go to the card
+  // for the first time here. saved: its meshes, of which those that show are drawn; px: gets the picture.
+  const PIECE_MESHES = 40, PIECE_POINTS = 40000, PIECE_ROWS = 256, PIECE_LAYER = 31;
+  function* fromAboveG(scn, sc, cam, rt, saved, px) {
+    const R = scn.renderer;
+    // (between two stops the renderer is as it was found: the menu draws with it meanwhile)
+    const onTarget = work => {
+      const was = R.getRenderTarget(), cc = R.getClearColor(new THREE.Color()), ca = R.getClearAlpha(), ac = R.autoClear, sm = R.shadowMap.autoUpdate;
+      R.setRenderTarget(rt);
+      R.setClearColor(0x000000, 1);
+      R.autoClear = R.shadowMap.autoUpdate = false;
+      try { work(); } finally {
+        R.setRenderTarget(was);
+        R.setClearColor(cc, ca);
+        R.autoClear = ac;
+        R.shadowMap.autoUpdate = sm;
+      }
+    };
+    // what of the venue shows now, drawn a piece at a time in the order of its layers and read back
+    const shown = saved.map(q => q[0]).filter(o => o.visible && (o.layers.mask & 1)).sort((a, b) => a.renderOrder - b.renderOrder);
+    // (only the topmost layer, all of one colour, may be cut: below it one decal lies over another)
+    const cut = o => o.renderOrder === shown[shown.length - 1].renderOrder;
+    cam.layers.set(PIECE_LAYER);
+    onTarget(() => R.clear());
+    for (let k = 0; k < shown.length;) {
+      const piece = [];
+      for (let points = 0; k < shown.length && (!cut(shown[k]) || piece.length < PIECE_MESHES && points < PIECE_POINTS); k++) {
+        const at = shown[k].geometry.attributes.position;
+        points += at ? at.count : 0;
+        piece.push([shown[k], shown[k].layers.mask]);
+        shown[k].layers.enable(PIECE_LAYER);
+      }
+      onTarget(() => R.render(sc, cam));
+      for (const [o, mask] of piece) o.layers.mask = mask;
+      yield 'grass surface';
+    }
+    if (scn.cardDoneG) yield* scn.cardDoneG();
+    onTarget(() => R.readRenderTargetPixels(rt, 0, 0, rt.width, rt.height, px));
+    yield 'grass surface';
+  }
+
+  // The shaders of the plain materials drawn with above, built before the first drawing: left to it, the page stood still for
+  // 1.2 s on an Intel card, whose driver was busy with others
+  function* shadersG(scn, cam, rt, materials) {
+    if (!scn.builtG) return;
+    const R = scn.renderer, was = R.getRenderTarget(), sample = new THREE.Mesh(new THREE.PlaneGeometry(), materials[0]);
+    R.setRenderTarget(rt);
+    for (const material of materials) {
+      sample.material = material;
+      R.compile(sample, cam);
+    }
+    R.setRenderTarget(was);
+    sample.geometry.dispose();
+    yield* scn.builtG(materials);
+  }
+
+  // The red of what was read back. The target's rows run up the screen, which is -z: they are turned to rows of +z.
+  function* redG(px, W, H) {
+    const out = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) out[(H - 1 - y) * W + x] = px[(y * W + x) * 4];
+      if (y % PIECE_ROWS === 0) yield 'grass surface';
+    }
+    return out;
+  }
+
   // where grass grows (red channel, 0..1 density), 1 m per pixel over the venue
   // Where turf is what the venue actually shows: the circuit's surfaces drawn once from straight
   // above at a metre a pixel, the turf ground white and everything laid over it (asphalt,
@@ -71,17 +137,17 @@
   // order (no depth test, so a surface a few centimetres above or below the turf still counts).
   // Trees and boards are left out: grass grows under them. Returns one byte a pixel,
   // the share of it that is turf (four samples: the edge of the asphalt to a quarter of a metre), rows +z.
-  function surfaceMask(scn, ext, W, H, hg) {
+  function* surfaceMaskG(scn, ext, W, H) {
     const R = scn.renderer, root = scn.root, ground = scn.ground;
     if (!R || !root || !ground) return null;
     const white = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
     const black = new THREE.MeshBasicMaterial({ color: 0x000000, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
-    const saved = []; let tall = null, hT = null;
+    const saved = [];
     root.traverse(o => {
       if (!o.isMesh) return;
       let p = o, cat = null; while (p && !cat) { cat = p.userData && p.userData.cat; p = p.parent; }
       const skip = cat === 'trees' || cat === 'boards' || o.isInstancedMesh || (o.geometry && o.geometry.isInstancedBufferGeometry);
-      saved.push([o, o.material, o.renderOrder, o.visible, cat]);
+      saved.push([o, o.material, o.renderOrder, o.visible, o.layers.mask]);
       if (skip) { o.visible = false; return; }
       const isGround = o.material === ground, mk = o.material.userData && o.material.userData.maskK;
       // a decal over the lawn (the worn verge) thins the grass under it instead of clearing it
@@ -92,49 +158,29 @@
     sc.add(root);
     const cam = new THREE.OrthographicCamera(ext.x0, ext.x0 + W, -ext.z0, -(ext.z0 + H), 1, 4000);
     cam.position.set(0, 2000, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
-    const rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 }), prev = R.getRenderTarget(), cc = new THREE.Color(), ca = R.getClearAlpha();
-    R.getClearColor(cc);
+    const rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 }), px = new Uint8Array(W * H * 4);
     let out = null;
     try {
-      R.setRenderTarget(rt); R.setClearColor(0x000000, 1); R.clear();
-      const sm = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false;
-      R.render(sc, cam);
-      R.shadowMap.autoUpdate = sm;
-      const px = new Uint8Array(W * H * 4);
-      R.readRenderTargetPixels(rt, 0, 0, W, H, px);
-      // the target's rows run up the screen, which is -z: flip to rows of +z
-      out = new Uint8Array(W * H);
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) out[(H - 1 - y) * W + x] = px[(y * W + x) * 4];
-      // Then whatever stands on the ground (stands, buildings, the pit complex, tents and cabins, posts,
-      // fences, boards, instanced ones too), alone, and only where it is more than 0.8 m above the
-      // ground's height grid (so the flat surfaces drop out and only standing things are left): the
-      // footprints the turf meets, for the dirt and the uncut grass at their feet (grassMapG's green)
-      if (hg) {
-        hT = heightMap(hg);
-        tall = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, side: THREE.DoubleSide,
-          uniforms: { hT: { value: hT }, hB: { value: new THREE.Vector4(hg.x0 - hg.cell / 2, hg.z0 - hg.cell / 2, hg.nx * hg.cell, hg.nz * hg.cell) } },
-          vertexShader: 'varying vec3 vW;\nvoid main() { vec4 p = vec4(position, 1.0);\n#ifdef USE_INSTANCING\n  p = instanceMatrix * p;\n#endif\n  vec4 w = modelMatrix * p; vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-          fragmentShader: 'uniform sampler2D hT; uniform vec4 hB; varying vec3 vW;\nvoid main() { if (vW.y < texture2D(hT, (vW.xz - hB.xy) / hB.zw).r + 0.8) discard; gl_FragColor = vec4(1.0); }' });
-        // (hidden ones too: what is far from the camera is switched off while the circuit builds)
-        for (const [o, , , , cat] of saved) {
-          const on = cat !== 'trees' && cat !== 'grass' && o.material !== ground && !(o.geometry && o.geometry.isInstancedBufferGeometry) && !o.isSkinnedMesh;
-          o.visible = on; if (on) { o.material = tall; o.renderOrder = 0; }
-        }
-        R.setClearColor(0x000000, 1); R.clear(); R.shadowMap.autoUpdate = false; R.render(sc, cam); R.shadowMap.autoUpdate = sm;
-        R.readRenderTargetPixels(rt, 0, 0, W, H, px);
-        const ob = new Uint8Array(W * H);
-        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) ob[(H - 1 - y) * W + x] = px[(y * W + x) * 4] > 127 ? 1 : 0;
-        out.obj = ob;
+      yield* shadersG(scn, cam, rt, [white, black]);
+      yield* fromAboveG(scn, sc, cam, rt, saved, px);
+      out = yield* redG(px, W, H);
+    } catch (e) { console.warn('grass surface mask failed', e); out = null; } finally {
+      rt.dispose();
+      sc.remove(root);
+      if (parent) parent.add(root);
+      for (const [o, mat, ro, vis, mask] of saved) {
+        o.material = mat;
+        o.renderOrder = ro;
+        o.visible = vis;
+        o.layers.mask = mask;
       }
-    } catch (e) { console.warn('grass surface mask failed', e); out = null; }
-    R.setRenderTarget(prev); R.setClearColor(cc, ca); rt.dispose();
-    sc.remove(root); if (parent) parent.add(root);
-    for (const [o, mat, ro, vis] of saved) { o.material = mat; o.renderOrder = ro; o.visible = vis; }
-    white.dispose(); black.dispose(); if (tall) tall.dispose(); if (hT) hT.dispose();
+      white.dispose();
+      black.dispose();
+    }
     return out;
   }
 
-  function* grassMapG(tr, W2, ext, extra, scn, hg) {
+  function* grassMapG(tr, W2, ext, extra, scn) {
     const W = Math.ceil(ext.w), H = Math.ceil(ext.h);
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
@@ -158,7 +204,7 @@
     yield 'grass map';
     for (const side of [0, 1]) {
       // clear of the barrier's foot; which ground is turf (and
-      // not gravel or tarmac run-off) comes from the rendered surfaces (surfaceMask)
+      // not gravel or tarmac run-off) comes from the rendered surfaces (surfaceMaskG)
       band(side, k => tr.barr[side][k] + 0.6, '#000');
       band(side, k => tr.barr[side][k] - 0.25, 'rgb(235,235,235)');
       band(side, k => tr.hwA[k] - 0.2, '#000');
@@ -199,14 +245,18 @@
     if (W2.water) g.fillRect(0, Z(W2.water.y) - 2, W, H);
     yield 'grass map';
     // and only where the turf ground is what is actually drawn
-    const m = scn ? surfaceMask(scn, ext, W, H, hg) : null;
+    const m = scn ? yield* surfaceMaskG(scn, ext, W, H) : null;
     yield 'grass map';
-    const cont = yield* contactMap(tr, W2, ext, extra, W, H, m && m.obj);
-    {
-      const img = g.getImageData(0, 0, W, H), d = img.data;
-      for (let k = 0, q = 0; k < W * H; k++, q += 4) { if (m) d[q] = d[q] * m[k] / 255; d[q + 1] = cont[k]; }
-      g.putImageData(img, 0, 0);
+    const cont = yield* contactMap(tr, W2, ext, extra, W, H, m);
+    yield 'grass map';
+    const img = g.getImageData(0, 0, W, H), d = img.data;
+    yield 'grass map';
+    for (let k = 0, q = 0; k < W * H; k++, q += 4) {
+      if (m) d[q] = d[q] * m[k] / 255;
+      d[q + 1] = cont[k];
     }
+    yield 'grass map';
+    g.putImageData(img, 0, 0);
     yield 'grass map';
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.NoColorSpace; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false;
@@ -216,10 +266,14 @@
 
   // The feet of everything standing on the turf (green channel of the grass map): 1 on a footprint,
   // falling to 0 three metres out (a chamfer distance, so a post and a grandstand get the same ring).
-  // From the footprints drawn from above (surfaceMask) plus what that misses: the barriers (their faces
-  // are vertical, a line from above) and the venue's buildings, garages and stands as laid out. The
-  // ground and the grass read it for the dirt, the shade and the uncut grass at their feet.
-  function* contactMap(tr, W2, ext, extra, W, H, obj) {
+  // From the barriers and the venue's buildings, garages and stands as laid out. The ground and the
+  // grass read it for the dirt, the shade and the uncut grass at their feet.
+  // turf: the share of turf (surfaceMaskG). A metre that is mostly turf counts as a foot as well. Only what
+  // stands on the turf was meant to, but its drawing never reached the target (three binds the resolved
+  // picture after a read, not the sampled one), and the lawns' look was tuned with the whole turf counted.
+  const MOSTLY = 127;
+  function* contactMap(tr, W2, ext, extra, W, H, turf) {
+    const ROWS = 64; // rows worked off between two stops
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d'), X = x => x - ext.x0, Z = z => z - ext.z0;
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
@@ -249,10 +303,12 @@
     for (const it of extra || []) rect(it.x, it.y, it.w, it.d, it.h);
     yield 'contact map';
     const src = g.getImageData(0, 0, W, H).data, n = W * H, D = new Float32Array(n);
-    for (let k = 0; k < n; k++) D[k] = src[k * 4] > 100 || (obj && obj[k]) ? 0 : 1e4;
+    yield 'contact map';
+    for (let k = 0; k < n; k++) D[k] = src[k * 4] > 100 || (turf && turf[k] > MOSTLY) ? 0 : 1e4;
     // two-pass chamfer (1, 1.414) distance in metres
     const a = 1, b = Math.SQRT2;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (x === 0 && y % ROWS === 0) yield 'contact map';
       const k = y * W + x; let v = D[k]; if (v === 0) continue;
       if (x > 0) v = Math.min(v, D[k - 1] + a);
       if (y > 0) { v = Math.min(v, D[k - W] + a); if (x > 0) v = Math.min(v, D[k - W - 1] + b); if (x < W - 1) v = Math.min(v, D[k - W + 1] + b); }
@@ -261,6 +317,7 @@
     yield 'contact map';
     const out = new Uint8Array(n);
     for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) {
+      if (x === 0 && y % ROWS === 0) yield 'contact map';
       const k = y * W + x; let v = D[k];
       if (v !== 0) {
         if (x < W - 1) v = Math.min(v, D[k + 1] + a);
@@ -284,7 +341,7 @@
   // tr the circuit, o: { edge: [left, right] metres from the centre line to where the turf can begin, posts, stands
   // [[x, z, heading, width, depth]], service [{ pts }], dry 0..1 the venue }
   const DC = 2, SDR = 5;
-  function deadMap(tr, o) {
+  function* deadMap(tr, o) {
     const N = tr.N, ds = tr.ds, r = U.rng((tr.def.seed || 7) * 977 + 41), mod = i => ((i % N) + N) % N, M = m => Math.max(1, Math.round(m / ds));
     let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
     for (let i = 0; i < N; i++) { const b = Math.max(tr.barr[0][i], tr.barr[1][i], 10); x0 = Math.min(x0, tr.x[i] - b); x1 = Math.max(x1, tr.x[i] + b); z0 = Math.min(z0, tr.y[i] - b); z1 = Math.max(z1, tr.y[i] + b); }
@@ -319,6 +376,7 @@
     const amt = 0.8 + 0.2 * o.dry;
     const inPit = (i, n, sd) => { for (let q = 0; q <= n; q += 3) if (pit(mod(i + q), sd)) return true; return false; };
     for (const a of tr.apexes || []) {
+      yield 'dead turf';
       const ak = Math.abs(a.k); if (ak < 1 / 450) continue;
       const tight = U.smooth((ak - 1 / 450) / (1 / 60 - 1 / 450)), out = a.k > 0 ? 0 : 1, ins = 1 - out;
       let e = a.i; for (let q = 0; q < M(120) && Math.abs(tr.kap[mod(e)]) > 0.45 * ak; q++) e++;
@@ -350,6 +408,7 @@
       const d0 = 1 + (Math.min(w, 14) - 2) * r() * r(), sz = 1.2 + 2.6 * r(), h = Math.atan2(tr.ty[k], tr.tx[k]), m = 3 + Math.floor(r() * 4); let [x, z] = at(k, sd, d0); log.push(['bad', k, x, z]);
       for (let g = 0; g < m; g++) { spot(x, z, sz * (0.5 + 1.0 * r()), sz * (0.3 + 0.6 * r()), h + (r() - 0.5) * 1.2, amt * (0.55 + 0.5 * r())); x += Math.cos(h) * (r() - 0.45) * sz * 2.6; z += Math.sin(h) * (r() - 0.45) * sz * 2.6; x += (r() - 0.5) * sz * 1.2; z += (r() - 0.5) * sz * 1.2; } } }
     // the marshals: the ground round their post, and the way they come along the back of the barrier
+    yield 'dead turf';
     for (const p of o.posts || []) {
       spot(p.x, p.z, 1.6 + 1.6 * r(), 1.2 + 0.9 * r(), r() * 3.1, 0.95 * (0.7 + 0.3 * amt)); log.push(['post', p.i, p.x, p.z]);
       const k = p.i, sd = (p.x - tr.x[k]) * tr.nx[k] + (p.z - tr.y[k]) * tr.ny[k] > 0 ? 1 : 0, dir = r() < 0.5 ? 1 : -1, n = M(18 + 40 * r()), P = [], b0 = Math.abs((p.x - tr.x[k]) * tr.nx[k] + (p.z - tr.y[k]) * tr.ny[k]) - tr.barr[sd][k]; let w = 0;
@@ -359,6 +418,7 @@
     for (const [x, z, h, w, d] of o.stands || []) { if (r() < 0.45) continue; const c = Math.cos(h), s = Math.sin(h), u = (r() - 0.5) * w, f = r() < 0.7 ? 1 : -1; spot(x + c * u - s * f * (d / 2 + 1.5 + 2 * r()), z + s * u + c * f * (d / 2 + 1.5 + 2 * r()), 2 + 3.5 * r(), 1 + 1.2 * r(), h, amt * (0.45 + 0.5 * r())); }
     // the service roads' shoulders, where one wheel runs off: a stretch here and there, on one side
     for (const q of o.service || []) { const pt = q.pts; for (let k = 0; k + 2 < pt.length; k++) { if (r() < 0.72) continue; const n = 2 + Math.floor(r() * 4), sg = r() < 0.5 ? 1 : -1, P = []; for (let g = 0; g <= n && k + g + 1 < pt.length; g++) { const [ax, az] = pt[k + g], [bx, bz] = pt[k + g + 1], L = Math.hypot(bx - ax, bz - az) || 1; P.push([ax - (bz - az) / L * sg * 2.7, az + (bx - ax) / L * sg * 2.7, g === 0 || g === n ? 0 : amt * (0.4 + 0.45 * r())]); } if (P.length > 2) way(P, 0.6); k += n; } }
+    yield 'dead turf';
     const out = new Uint8Array(W * H * 4);
     for (let k = 0; k < W * H; k++) { out[k * 4] = Math.round(T[k] * 255); out[k * 4 + 1] = Math.round(Math.max(-1, Math.min(1, D[k] / SDR)) * 127 + 128); out[k * 4 + 2] = Math.round(Math.max(0, Math.min(1, S[k])) * (1 - U.smooth((Math.abs(D[k]) - 2.4) / 2)) * 255); // (nought before the distance ends: where it jumps back, the filter would draw a rut of its own)
       out[k * 4 + 3] = 255; }
@@ -381,7 +441,7 @@
     if (tr.def.style !== 'park' && tr.def.look !== 'lonestar') return null; // (the Texan modern venue is mown grass)
     const pad = 40;
     const ext = { x0: hg.x0 + pad, z0: hg.z0 + pad, w: (hg.nx - 1) * hg.cell - 2 * pad, h: (hg.nz - 1) * hg.cell - 2 * pad };
-    const gMask = yield* grassMapG(tr, W2, ext, extra, scn, hg);
+    const gMask = yield* grassMapG(tr, W2, ext, extra, scn);
     yield 'grass';
     const uniforms = {
       uGMask: { value: gMask },
@@ -524,5 +584,5 @@
   let _ls = null;
   const LAWN_SUN = () => _ls || (_ls = F1.R3S.LAWN.split('\n').find(l => l.startsWith('float lawnSun(')));
 
-  F1.R3Grass = { deadMap, build, buildG, update, patchShader, setQuality, surfaceMask };
+  F1.R3Grass = { deadMap, build, buildG, update, patchShader, setQuality };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -4,7 +4,7 @@
 // to be looked at past the team list. It was slow to open and slow to browse. The studio is a
 // backdrop, a floor, three lights and a reflection map of soft boxes; the car is drawn twice (itself
 // and its reflection in the floor) into a multisampled target, then tone mapped onto the game's
-// canvas with the race's own curve. Each team's car is made once (js/render3d.js showCar: the
+// canvas with the race's own curve. Each team's car is made once (js/render3d.js showCarG: the
 // race's car, its materials shared with the race) and kept, so changing team or driver swaps one
 // object. Nothing here needs a circuit.
 (function (G) {
@@ -26,7 +26,7 @@
   //                  stands before it with its shade and a reflection of strength `mirror` (0 to 1)
   const VIEW = { pos: [-3.1, 2.75, 11.9], at: [0, 0.5, 0], fov: 29, ang: null, spin: SPIN, shift: null, room: ROOM, glow: 1, ring: 1, exp: 1.15, vignette: 0.55, paint: null, mirror: 0.13, shade: 1 };
   let V = Object.assign({}, VIEW);
-  const S = { R: null, scene: null, cam: null, table: null, back: null, floor: null, rt: null, out: null, outCam: null, cars: new Map(), car: null, ang: 2.35, glow: new THREE.Color(), seen: false };
+  const S = { R: null, scene: null, cam: null, table: null, back: null, floor: null, rt: null, out: null, outCam: null, cars: new Map(), car: null, making: '', ang: 2.35, glow: new THREE.Color(), seen: false };
 
   const BACK_VS = 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
   const BACK_FS = `
@@ -123,7 +123,7 @@ void main(){
 
   function build() {
     const R = S.R = F1.R3 && F1.R3.renderer;
-    if (!R || !F1.R3.showCar) return false;
+    if (!R || !F1.R3.showCarG) return false;
     const sc = S.scene = new THREE.Scene();
     sc.environment = studioEnv(R);
     sc.add(new THREE.HemisphereLight('#dfe6f0', '#101114', 0.55));
@@ -171,10 +171,17 @@ void main(){
 
   // one team's car with one driver's number and helmet, made the first time it is asked for
   function carFor(team, driver) {
+    const it = carForG(team, driver);
+    for (;;) {
+      const r = it.next();
+      if (r.done) return r.value;
+    }
+  }
+  function* carForG(team, driver) {
     const key = team.id + '|' + driver;
-    let o = S.cars.get(key);
-    if (o) return o;
-    o = F1.R3.showCar(team, team.drivers[driver][3]);
+    if (S.cars.has(key)) return S.cars.get(key);
+    const o = yield* F1.R3.showCarG(team, team.drivers[driver][3]);
+    if (S.cars.has(key)) return S.cars.get(key); // (asked for meanwhile, by a visit to team select)
     const body = o.userData.body;
     F1.R3Car.setLod(body, 0, false); // full detail; of the cockpit only the helmet, as from outside any car
     const b = new THREE.Box3().setFromObject(body);
@@ -183,6 +190,34 @@ void main(){
     o.traverse(m => { if (m.isMesh) for (const q of Array.isArray(m.material) ? m.material : [m.material]) o.userData.mats.add(q); });
     S.cars.set(key, o);
     return o;
+  }
+  // What stands on the turntable for this team and driver: their car, or, while it is still being made, whatever stood there
+  // before (nothing, when the models themselves are still loading: the menu is up before they are, js/startup.js)
+  const FAR_BOX = new THREE.Vector4(1e9, 1e9, 1, 1), nobody = new THREE.Object3D();
+  nobody.userData.box = FAR_BOX;
+  function carOrLast(team, driver) {
+    const key = team.id + '|' + driver;
+    if (S.cars.has(key)) return S.cars.get(key);
+    if (S.making !== key && (!team.car || F1.CarModels.has(team.car))) {
+      S.making = key;
+      F1.R3.stepG(carForG(team, driver)).catch(e => console.error('showroom car', e));
+    }
+    return S.car || nobody;
+  }
+  // Some of a car's programs asked for; true once all are. Its first time takes a few pictures: asked for in one go they held
+  // the page for a twentieth of a second.
+  const ASK_SLICE = 10; // ms
+  function askPart(o) {
+    const u = o.userData, end = performance.now() + ASK_SLICE;
+    if (!u.toAsk) {
+      u.toAsk = [];
+      o.traverse(m => { if (m.isMesh) u.toAsk.push(m); });
+    }
+    while (u.toAsk.length && performance.now() < end) {
+      const mesh = u.toAsk.pop(), alone = Object.assign(Object.create(mesh), { children: [] });
+      try { S.R.compile(alone, S.cam, S.scene); } catch (e) { /* drawn as it is */ }
+    }
+    return !u.toAsk.length;
   }
   // A car is drawn once every program it needs is built. They are built off the main thread where
   // the browser allows (the materials are shared with the race, whose night or tunnel versions change
@@ -194,6 +229,7 @@ void main(){
     const u = o.userData;
     if (u.sig === sig && !u.waiting) return true;
     if (u.sig !== sig) {
+      if (u.sig === undefined && !askPart(o)) return false;
       u.sig = sig;
       try { S.R.compile(o, S.cam, S.scene); } catch (e) { /* drawn as it is */ }
       u.waiting = [...u.mats].map(m => S.R.properties.get(m).currentProgram).filter(Boolean);
@@ -207,7 +243,7 @@ void main(){
   // The patched car shaders (js/r3-shaders.js) read the race's shared uniforms: the floodlights,
   // the tunnel, fog, wet paint, the occlusion boxes of the cars near the race camera. While the
   // studio is drawn they hold studio values; the race's own come back after.
-  const FAR_BOX = new THREE.Vector4(1e9, 1e9, 1, 1), HALO = new THREE.Vector2(0, 0.4);
+  const HALO = new THREE.Vector2(0, 0.4);
   let swaps = null;
   function studioUniforms(on) {
     if (!swaps) {
@@ -297,7 +333,8 @@ void main(){
     const R = S.R;
     if (F1.R3.busy) return;
     size();
-    const want = carFor(team, driver);
+    // (the car before stays until the next one can be drawn)
+    const next = carOrLast(team, driver), fit = next !== nobody && alone(next, drawable), want = fit || !S.car ? next : S.car;
     if (S.car !== want) { if (S.car) S.table.remove(S.car); S.car = want; S.table.add(want); }
     // the turntable turns; the team's colour comes up on the wall and the ring
     dt = Math.min(dt, 0.1);
@@ -311,8 +348,9 @@ void main(){
     const tm = R.toneMapping, prev = R.getRenderTarget();
     R.toneMapping = THREE.NoToneMapping;
     R.setRenderTarget(S.rt);
-    want.visible = true;
-    want.visible = F1.R3Show.shown = ready(want); // (shown: the car really stands there; until then a skin may keep its photograph)
+    want.visible = want === next ? fit : want !== nobody && ready(want);
+    // (shown: the car asked for really stands there; until then a skin may keep its photograph)
+    F1.R3Show.shown = want.visible && want === S.cars.get(team.id + '|' + driver);
     const cut = !!V.paint, o = S.out.material.uniforms;
     if (cut) wall(S.rt.width, S.rt.height, team, driver);
     drawCar(cut, want.visible);
@@ -322,35 +360,83 @@ void main(){
     R.toneMapping = tm; R.setRenderTarget(prev);
   }
 
-  // At start-up: every team's car made and its programs built and drawn once (on Direct3D a
-  // program is only finished at its first draw), so the first visit to team select waits on nothing.
-  function warm() {
-    if (!S.scene && !build()) return Promise.resolve();
-    const R = S.R, cars = F1.Data.TEAMS.map(t => carFor(t, 0));
+  // `work` done with this car alone on the turntable and the studio's target bound; whatever the player is looking at stands
+  // there again afterwards.
+  function alone(o, work) {
+    const R = S.R, prev = R.getRenderTarget(), others = S.table.children.slice(), shown = o.visible;
     size();
-    for (const o of cars) S.table.add(o);
-    { const prev = R.getRenderTarget(); R.setRenderTarget(S.rt); cars.forEach(ready); R.setRenderTarget(prev); }
-    return new Promise(res => {
-      const t0 = performance.now();
-      const poll = () => {
-        if (!cars.every(ready) && performance.now() - t0 < 30000) { F1.U.later(poll, 15); return; }
-        // (one car drawn per task, so the boot screen moves between them: on Direct3D each first
-        // draw finishes its programs, and the whole grid in one draw held the page for seconds)
-        let k = 0;
-        const draw = () => {
-          const prev = R.getRenderTarget();
-          studioUniforms(true);
-          cars.forEach((o, i) => { o.visible = i === k; });
-          try { R.setRenderTarget(S.rt); R.render(S.scene, S.cam); } catch (e) { /* drawn on first show instead */ } finally { studioUniforms(false); R.setRenderTarget(prev); }
-          if (++k < cars.length) { F1.U.later(draw, 0); return; }
-          for (const o of cars) { o.visible = true; S.table.remove(o); }
-          S.car = null;
-          res();
-        };
-        draw();
-      };
-      poll();
-    });
+    S.table.clear();
+    S.table.add(o);
+    o.visible = true;
+    try {
+      R.setRenderTarget(S.rt);
+      return work(o);
+    } finally {
+      R.setRenderTarget(prev);
+      S.table.remove(o);
+      for (const other of others) S.table.add(other);
+      o.visible = shown;
+    }
+  }
+  function drawOnce() {
+    studioUniforms(true);
+    try { S.R.render(S.scene, S.cam); } catch (e) { /* drawn on first show instead */ } finally { studioUniforms(false); }
+  }
+
+  // A car's first picture, drawn a few programs at a time where nobody sees it: on Direct3D a program is only finished at its
+  // first draw, and the menu stood still for 1.7 s when a car first came onto the turntable.
+  const met = new WeakMap();
+  async function firstDraw(o, stopped) {
+    const u = o.userData;
+    if (u.drawn) return;
+    u.drawing = true;
+    await F1.R3FirstUse.learn(S.R, stopped);
+    await F1.R3FirstUse.inPortions(S.R, () => alone(o, drawOnce), stopped, met);
+    u.drawn = !stopped();
+    u.drawing = false;
+  }
+  const left = () => !S.seen;
+  function drawable(o) {
+    if (!ready(o)) return false;
+    if (!o.userData.drawn && !o.userData.drawing) {
+      firstDraw(o, left).catch(() => { o.userData.drawn = true; /* drawn as it is */ });
+    }
+    return !!o.userData.drawn;
+  }
+
+  // Every team's car made and its programs built and drawn once.
+  // One car a task, for the menu to answer between them. `stopped` says that a race is loading: what is not done by then is
+  // done when that car is first seen.
+  const BUILD_WAIT = 30000;
+  async function warm(stopped) {
+    if (!S.scene && !build()) return;
+    const cars = [], t0 = performance.now(), pause = () => new Promise(res => { F1.U.later(res, 0); });
+    for (const team of F1.Data.TEAMS) {
+      const car = await F1.R3.stepG(carForG(team, 0), 8, stopped);
+      if (stopped()) return;
+      cars.push(car);
+    }
+    for (const car of cars) {
+      alone(car, ready);
+      await pause();
+    }
+    for (const car of cars) {
+      while (!stopped() && !alone(car, ready) && performance.now() - t0 < BUILD_WAIT) await F1.U.wait(15);
+      if (stopped()) return;
+      await firstDraw(car, stopped);
+      await pause();
+    }
+  }
+
+  // Team select is open: the teams not looked at yet are made ready behind the one that is, once the next race's own things
+  // are. Not before anybody looks: their programs are a quarter of all the game has, and the default menus show photographs.
+  let warming = false;
+  async function opened(stopped) {
+    if (warming) return;
+    warming = true;
+    await F1.Startup.finished;
+    await warm(stopped);
+    warming = false;
   }
 
   // A photograph of a car on nothing (its own shade under it): RGBA bytes, top row first, w by h. For the menus'
@@ -390,5 +476,5 @@ void main(){
     S.seen = false;
   }
 
-  F1.R3Show = { render, warm, hide, view, photo, VIEW, repaint: () => { S.wallKey = null; } };
+  F1.R3Show = { render, opened, hide, view, photo, VIEW, repaint: () => { S.wallKey = null; } };
 })(typeof window !== 'undefined' ? window : globalThis);

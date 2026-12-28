@@ -150,7 +150,7 @@
   // Fills in a mesh's light, a few hundred vertices a step. toCar: where the mesh was in the car when it was given.
   const STEP_VERTICES = 256;
   function* lightMesh(mesh, table, toCar) {
-    const { aCk, aCkRound, aSky } = mesh.geometry.attributes, light = aCk.array, round = aCkRound.array;
+    const { aCk, aCkRound } = mesh.geometry.attributes, light = aCk.array, round = aCkRound.array, lit = { at: [], inside: [] };
     const turn = new THREE.Matrix3().getNormalMatrix(toCar);
     const heading = Math.atan2(toCar.elements[2], toCar.elements[0]); // of the mesh's own x axis, from the car's
     for (let i = 0; i < aCk.count; i++) {
@@ -162,19 +162,31 @@
       if (!gather(table, _p, _n)) continue;
       for (let c = 0; c < 3; c++) light[i * 4 + c] = Math.round(Math.sqrt(_sum[c]) * inside * BYTE);
       light[i * 4 + 3] = Math.round((1 + (_sum[3] - 1) * inside) * BYTE);
-      if (aSky) clearSelfShade(aSky, i, inside);
+      lit.at.push(i);
+      lit.inside.push(inside);
       turnWave(4, heading);
       turnWave(6, 2 * heading);
       for (let c = 0; c < 4; c++) round[i * 4 + c] = Math.round(THREE.MathUtils.clamp(_sum[4 + c], -1, 1) * SIGNED);
     }
     aCk.needsUpdate = true;
     aCkRound.needsUpdate = true;
-    if (mesh.geometry.attributes.aSky) mesh.geometry.attributes.aSky.needsUpdate = true;
+    litPlaces.set(mesh.geometry, { at: Uint32Array.from(lit.at), inside: Float64Array.from(lit.inside) });
+    const { aSky } = mesh.geometry.attributes;
+    if (!aSky) return;
+    clearSelfShade(mesh.geometry, aSky.array);
+    aSky.needsUpdate = true;
   }
   // The car's own shade (attribute aSky, js/r3-carshade.js) is the same car hiding the same sky as the traced light counts,
   // so where that light holds the shade is taken out: with both, the halo and the cockpit's sides were shaded twice.
-  function clearSelfShade(aSky, i, inside) {
-    for (let c = i * 2; c < i * 2 + 2; c++) aSky.array[c] += Math.round((BYTE - aSky.array[c]) * inside);
+  // Both are made in steps under the menu, and either may be there first: the one that comes second calls this, with the
+  // shade's values, once.
+  const litPlaces = new WeakMap(); // a geometry -> its vertices in the traced light and how far inside the box they lie
+  function clearSelfShade(geometry, shade) {
+    const lit = litPlaces.get(geometry);
+    if (!lit) return;
+    lit.at.forEach((vertex, k) => {
+      for (let c = vertex * 2; c < vertex * 2 + 2; c++) shade[c] += Math.round((BYTE - shade[c]) * lit.inside[k]);
+    });
   }
   // body: a car as js/r3-car.js builds it, at rest. Geometries are shared by the cars of a model: each is done once.
   function light(body) {
@@ -421,5 +433,5 @@
     return m;
   }
 
-  F1.R3CockpitLight = { light, settled, receive };
+  F1.R3CockpitLight = { light, clearSelfShade, settled, receive };
 })(typeof window !== 'undefined' ? window : globalThis);

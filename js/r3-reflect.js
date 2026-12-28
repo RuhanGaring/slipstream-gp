@@ -661,8 +661,8 @@
   // culled and sorted sixty to a hundred and fifty of them six times a frame); in blocks it draws
   // three or four of a dozen.
   const BLOCK = 3;
-  function meshes(data, mat) {
-    const sc = new THREE.Scene();
+  async function meshes(data, mat) {
+    const sc = new THREE.Scene(), pause = pacer(8);
     sc.matrixAutoUpdate = false; sc.matrixWorldAutoUpdate = true;
     const by = new Map();
     for (const t of data.tiles) {
@@ -676,6 +676,7 @@
       L.push(t);
     }
     for (const L of by.values()) {
+      await pause();
       let nv = 0, ni = 0;
       for (const t of L) { nv += t.pos.length / 3; ni += t.idx.length; }
       const pos = new Float32Array(nv * 3), col = new Float32Array(nv * 3), em = new Float32Array(nv * 3), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);

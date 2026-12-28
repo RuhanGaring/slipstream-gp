@@ -2715,7 +2715,7 @@
     if (sessionStorage.getItem('slip_net_tab')) {
       const when = (f, then) => { const w = setInterval(() => { if (f()) { clearInterval(w); then(); } }, 100); };
       when(() => F1.Game && F1.Game.state === 'menu', () => netFiles().then(() => {
-        const s = F1.NetPlay.comeback(); if (s) when(() => window.__game && window.__game.ready, () => { F1.NetPlay.loaded(s); if (F1.Game.state === 'menu' && UI.cur && UI.cur.id === 'title') go('net'); });
+        const s = F1.NetPlay.comeback(); if (s) when(() => F1.Startup.menuUp(), () => { F1.NetPlay.loaded(s); if (F1.Game.state === 'menu' && UI.cur && UI.cur.id === 'title') go('net'); });
       }, () => { netP = null; }));
     }
   } catch (e) { /* no storage */ }

@@ -439,28 +439,14 @@
   let dmgT = null; const DMG = { value: null };
   function damageTex() {
     if (dmgT) return dmgT;
-    const W = 512, H = 256, MM = 1.09, n = W * H, lv = new Float32Array(n).fill(2), px = new Uint8Array(n * 4);
-    let sd = 20261222; const r = () => { sd = (sd + 0x6D2B79F5) | 0; let t = Math.imul(sd ^ (sd >>> 15), 1 | sd); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-    // (value noise that repeats with the texture)
-    const grid = (gx, gy) => { const v = Float32Array.from({ length: gx * gy }, r); return (x, y) => { const fx = x / W * gx, fy = y / H * gy, i = Math.floor(fx), j = Math.floor(fy), s = (fx - i) ** 2 * (3 - 2 * (fx - i)), t = (fy - j) ** 2 * (3 - 2 * (fy - j)), a = (p, q) => v[((q % gy + gy) % gy) * gx + (p % gx + gx) % gx]; return (a(i, j) * (1 - s) + a(i + 1, j) * s) * (1 - t) + (a(i, j + 1) * (1 - s) + a(i + 1, j + 1) * s) * t; }; };
-    const n1 = grid(170, 85), n2 = grid(64, 32), n3 = grid(12, 6), ns = new Float32Array(n);
-    for (let y = 0, k = 0; y < H; y++) for (let x = 0; x < W; x++, k++) { ns[k] = n1(x, y) * 0.55 + n2(x, y) * 0.45; px[k * 4 + 1] = 255 * Math.min(1, Math.max(0, 0.5 + (n1(x, y) * 0.5 + n2(x, y) * 0.3 + r() * 0.2 - 0.5) * 1.6)); px[k * 4 + 3] = 255; }
-    for (let c = 0; c < 105; c++) {
-      const q = r(), R = (6 + 15 * q * q) / MM, b = 0.04 + 0.74 * r(), cx = r() * W, cy = r() * H, p1 = r() * 6.28, p2 = r() * 6.28, p3 = r() * 6.28, st = 0.8 + 0.45 * r(), m = Math.ceil(R * 1.9);
-      for (let j = -m; j <= m; j++) for (let i = -m; i <= m; i++) {
-        const x = (Math.floor(cx) + i + W * 2) % W, y = (Math.floor(cy) + j + H * 2) % H, k = y * W + x, a = Math.atan2(j, i);
-        const d = Math.hypot(i / st, j * st) / R * (1 + 0.09 * Math.sin(a * 2 + p1) + 0.06 * Math.sin(a * 3 + p2) + 0.04 * Math.sin(a * 7 + p3)) + (ns[k] - 0.5) * 0.3;
-        const t = d < 1 ? b + (1 - b) * Math.max(0, (d - 0.25) / 0.75) : 1 + (d - 1) * 1.3; if (t < lv[k]) lv[k] = t;
-      }
-    }
-    for (let c = 0; c < 5200; c++) {
-      const cx = r() * W, cy = r() * H, L = (3 + 8 * r() * r()) / MM, w = 0.9 + 0.8 * r(), tl = (r() - 0.5) * 0.5, bd = (r() - 0.5) * 0.03, h0 = 0.5 + 0.5 * r(), b = Math.min(0.95, Math.max(0.03, 0.15 + 0.55 * r() + 0.75 * (n3(cx, cy) - 0.5))), m = Math.ceil(w * 2.2);
-      for (let j = -Math.ceil(L); j <= L; j++) { const mx = cx + j * tl + j * j * bd, x0 = Math.floor(mx), e = 1 - (j / (L + 1)) ** 2; for (let i = -m; i <= m; i++) {
-        const h = h0 * e * Math.exp(-(((x0 + i - mx) / w) ** 2)), k = ((Math.floor(cy) + j + H * 2) % H) * W + (x0 + i + W * 2) % W, v = 255 * h;
-        if (v > px[k * 4 + 2]) { px[k * 4 + 2] = v; px[k * 4 + 3] = 255 * b; } } }
-    }
-    for (let k = 0; k < n; k++) px[k * 4] = Math.min(255, lv[k] * 127.5);
-    dmgT = new THREE.DataTexture(px, W, H); dmgT.wrapS = dmgT.wrapT = THREE.RepeatWrapping; dmgT.generateMipmaps = true; dmgT.minFilter = THREE.LinearMipmapLinearFilter; dmgT.magFilter = THREE.LinearFilter; dmgT.anisotropy = 4; dmgT.needsUpdate = true;
+    const { w, h } = F1.R3Painters.PICTURES.tyreDamage;
+    dmgT = new THREE.DataTexture(F1.R3Painters.pixels('tyreDamage'), w, h);
+    dmgT.wrapS = dmgT.wrapT = THREE.RepeatWrapping;
+    dmgT.generateMipmaps = true;
+    dmgT.minFilter = THREE.LinearMipmapLinearFilter;
+    dmgT.magFilter = THREE.LinearFilter;
+    dmgT.anisotropy = 4;
+    dmgT.needsUpdate = true;
     dmgT.name = 'tyre damage'; return dmgT;
   }
   // Marbling: rubber picked up off the track and rolled onto the tread (w.marb): slabs of 1 to 6 cm smeared over one

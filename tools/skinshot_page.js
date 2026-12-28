@@ -6,7 +6,7 @@
   const F1 = G.F1, T = G.__T = { ready: false };
   F1.CarModels.loadAll = () => Promise.resolve();
   F1.Offline.sync = () => Promise.resolve(null);
-  if (F1.R3Show) F1.R3Show.warm = () => Promise.resolve();
+  if (F1.R3Show) F1.R3Show.opened = () => Promise.resolve();
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const frame = () => new Promise(r => requestAnimationFrame(r));
   const $ = id => document.getElementById(id);

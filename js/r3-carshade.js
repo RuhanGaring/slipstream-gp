@@ -332,10 +332,39 @@
     depthTest: false, depthWrite: false,
   });
   const selfDone = new Set();
+  // The points a car's shade is traced for: every corner of the geometries `geos` (each with its place in the body's frame),
+  // as two float textures' worth of places and normals, which geometry has which of them, and the car's outline on the ground.
+  function* pointsG(geos) {
+    let V = 0;
+    for (const g of geos.keys()) V += g.attributes.position.count;
+    if (!V) return null;
+    const W = 1024, H = Math.ceil(V / W), P = new Float32Array(W * H * 4), N = new Float32Array(W * H * 4);
+    const v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3();
+    let o = 0;
+    const spans = [];
+    for (const [g, m] of geos) {
+      yield 'car shade points';
+      const A = g.attributes.position, B = g.attributes.normal; nm.getNormalMatrix(m);
+      spans.push([g, o, A.count]);
+      for (let i = 0; i < A.count; i++, o++) {
+        v.fromBufferAttribute(A, i).applyMatrix4(m); n.fromBufferAttribute(B, i).applyMatrix3(nm).normalize();
+        P[o * 4] = v.x; P[o * 4 + 1] = v.y; P[o * 4 + 2] = v.z; P[o * 4 + 3] = 1;
+        N[o * 4] = n.x; N[o * 4 + 1] = n.y; N[o * 4 + 2] = n.z;
+      }
+    }
+    // (the car's outline on the ground, a hand inside its furthest points)
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let i = 0; i < V; i++) { const x = P[i * 4], z = P[i * 4 + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    const foot = [(x0 + x1) / 2, (z0 + z1) / 2, Math.max(0.5, (x1 - x0) / 2 - 0.12), Math.max(0.4, (z1 - z0) / 2 - 0.08)];
+    return { W, H, P, N, spans, foot };
+  }
   // body: the car's body group (js/r3-car.js), at rest. Fills aSky on its bodywork geometries.
-  function bakeSelf(id, body) {
+  const bakeSelf = (id, body) => { for (const it = bakeSelfG(id, body); !it.next().done;); };
+  // The same a few directions at a time (js/render3d.js stepG), for a car made under the menu. cardDoneG: waits, a step at
+  // a time, until the card has drawn what it was sent.
+  const DIRS_A_PIECE = 8;
+  function* bakeSelfG(id, body, cardDoneG) {
     if (!R || selfDone.has(id)) return;
-    selfDone.add(id);
     const bu = body.userData, t0 = performance.now();
     body.updateMatrixWorld(true);
     const inv = new THREE.Matrix4().copy(body.matrixWorld).invert(), rel = o => new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
@@ -349,34 +378,18 @@
     for (const g of bu.lodGroups || []) g.traverse(m => { if (m.isMesh && m.geometry && m.geometry.attributes.normal && !geos.has(m.geometry)) geos.set(m.geometry, rel(m)); });
     if (bu.midG) bu.midG.traverse(m => { if (m.isMesh && m.geometry && m.geometry.attributes.normal && !geos.has(m.geometry)) geos.set(m.geometry, rel(m)); });
     if (bu.farG) bu.farG.traverse(m => { if (m.isMesh && m.geometry && m.geometry.attributes.normal && !geos.has(m.geometry)) geos.set(m.geometry, rel(m)); });
-    let V = 0;
-    for (const g of geos.keys()) V += g.attributes.position.count;
-    if (!V) return;
-    const W = 1024, H = Math.ceil(V / W), P = new Float32Array(W * H * 4), N = new Float32Array(W * H * 4);
-    const v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3();
-    let o = 0;
-    const spans = [];
-    for (const [g, m] of geos) {
-      const A = g.attributes.position, B = g.attributes.normal; nm.getNormalMatrix(m);
-      spans.push([g, o, A.count]);
-      for (let i = 0; i < A.count; i++, o++) {
-        v.fromBufferAttribute(A, i).applyMatrix4(m); n.fromBufferAttribute(B, i).applyMatrix3(nm).normalize();
-        P[o * 4] = v.x; P[o * 4 + 1] = v.y; P[o * 4 + 2] = v.z; P[o * 4 + 3] = 1;
-        N[o * 4] = n.x; N[o * 4 + 1] = n.y; N[o * 4 + 2] = n.z;
-      }
-    }
+    const points = yield* pointsG(geos);
+    if (!points) return;
+    const { W, H, P, N, spans, foot } = points;
     const tex = a => { const t = new THREE.DataTexture(a, W, H, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
-    // (the car's outline on the ground, a hand inside its furthest points)
-    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-    for (let i = 0; i < V; i++) { const x = P[i * 4], z = P[i * 4 + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
-    vtxMat.uniforms.uFoot.value.set((x0 + x1) / 2, (z0 + z1) / 2, Math.max(0.5, (x1 - x0) / 2 - 0.12), Math.max(0.4, (z1 - z0) / 2 - 0.08));
     const tP = tex(P), tN = tex(N);
     const acc = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
     const out8 = new THREE.WebGLRenderTarget(W, H, { type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
     const bytes = new Uint8Array(W * H * 4);
-    withState(() => {
-      R.setRenderTarget(acc); R.setClearColor(BLACK, 0); R.clear(true, false, false);
-      for (const d of SPHD) {
+    // (dirs: the directions of this piece; the target adds them up)
+    const look = dirs => {
+      vtxMat.uniforms.uFoot.value.set(...foot);
+      for (const d of dirs) {
         dcam.position.copy(d).multiplyScalar(CAM); if (Math.abs(d.y) > 0.99) dcam.up.set(1, 0, 0); else dcam.up.set(0, 1, 0);
         dcam.lookAt(0, 0.4, 0.4 * 0); dcam.updateMatrixWorld();
         R.setRenderTarget(depthRT); R.setClearColor(BLACK, 1); R.clear(true, true, false);
@@ -386,16 +399,33 @@
         u.uVP.value.multiplyMatrices(dcam.projectionMatrix, dcam.matrixWorldInverse); u.uV.value.copy(dcam.matrixWorldInverse);
         quad.material = vtxMat; R.setRenderTarget(acc); R.render(qScene, quadCam);
       }
-      ratioMat.uniforms.tA.value = acc.texture; quad.material = ratioMat; R.setRenderTarget(out8); R.render(qScene, quadCam);
-      R.readRenderTargetPixels(out8, 0, 0, W, H, bytes);
+    };
+    try {
+      withState(() => { R.setRenderTarget(acc); R.setClearColor(BLACK, 0); R.clear(true, false, false); });
+      for (let k = 0; k < SPHD.length; k += DIRS_A_PIECE) {
+        yield 'car shade';
+        withState(() => look(SPHD.slice(k, k + DIRS_A_PIECE)));
+      }
+      yield 'car shade';
+      withState(() => {
+        ratioMat.uniforms.tA.value = acc.texture;
+        quad.material = ratioMat;
+        R.setRenderTarget(out8);
+        R.render(qScene, quadCam);
+      });
+      if (cardDoneG) yield* cardDoneG();
+      withState(() => R.readRenderTargetPixels(out8, 0, 0, W, H, bytes));
+    } finally { // (given up half way too: a race was started, js/render3d.js stepG)
       quad.material = accMat;
-    });
+      for (const made of [tP, tN, acc, out8]) made.dispose();
+    }
     for (const [g, o0, cnt] of spans) {
       const a = new Uint8Array(cnt * 2);
       for (let i = 0; i < cnt; i++) { a[i * 2] = bytes[(o0 + i) * 4]; a[i * 2 + 1] = bytes[(o0 + i) * 4 + 1]; }
+      F1.R3CockpitLight.clearSelfShade(g, a);
       g.setAttribute('aSky', new THREE.BufferAttribute(a, 2, true));
     }
-    tP.dispose(); tN.dispose(); acc.dispose(); out8.dispose();
+    selfDone.add(id);
     (G.__selfAOMs || (G.__selfAOMs = {}))[id] = Math.round(performance.now() - t0);
   }
 
@@ -533,5 +563,5 @@
     return rt;
   }
 
-  F1.R3CarShade = { U, GLSL, init, heights, bake, bakeSelf, bakeRoad, bakeRoadG, live, masts, DCARS, rowOf, ROWS, MODEL_ROWS, NX, NZ, SIDES, get atlas() { return atlas; }, X0, X1, Z0, Z1 };
+  F1.R3CarShade = { U, GLSL, init, heights, bake, bakeSelf, bakeSelfG, bakeRoad, bakeRoadG, live, masts, DCARS, rowOf, ROWS, MODEL_ROWS, NX, NZ, SIDES, get atlas() { return atlas; }, X0, X1, Z0, Z1 };
 })(typeof window !== 'undefined' ? window : globalThis);

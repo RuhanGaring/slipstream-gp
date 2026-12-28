@@ -43,7 +43,11 @@
     inputSrc: 'keys', wheelDev: null, padBack: false, // (the devices: js/pads.js, js/controls.js)
   };
   // The only place where the state changes (docs/architecture.md): a breakpoint here shows who left the game in the wrong one.
-  const setState = s => { Game.state = s; };
+  // (the offline copy goes on in the menus alone: downloading and storing beside a race cost it pictures)
+  const setState = s => {
+    Game.state = s;
+    if (F1.Offline) F1.Offline.hold(s !== 'menu');
+  };
   if (Game.settings.wheel) for (const k of ['profiles', 'force', 'seen']) if (!isObj(Game.settings.wheel[k])) Game.settings.wheel[k] = {};
   // graphics presets for the 3D renderer (see Settings > Graphics)
   // (a computer starts the low presets at the screen's own resolution and the dynamic resolution below takes off only what
@@ -822,13 +826,15 @@
   }
   // the same, built a few milliseconds at a time (js/render3d.js setTrackAsync), so a loading
   // screen keeps moving while it is built: built in one go it held the page for seconds
-  function buildWorldAsync(tr) {
+  // stopped (a function): once it says yes the build is given up (R3.stepG)
+  function buildWorldAsync(tr, stopped = () => false) {
     // (the same circuit again, but the graphics settings that are built into it have changed since: built again)
     const again = !!(R3ok && R3.trackStale && R3.trackStale(tr));
     if (Game.world && Game.world.tr === tr && !again) return Promise.resolve();
     if (!R3ok || !R3.setTrackAsync) { buildWorld(tr); return Promise.resolve(); }
-    return Promise.resolve(Render.buildG && R3.stepG ? R3.stepG(Render.buildG(tr, ctx)) : Render.build(tr, ctx))
-      .then(W2 => R3.setTrackAsync(tr, W2).then(() => {
+    return Promise.resolve(Render.buildG && R3.stepG ? R3.stepG(Render.buildG(tr, ctx), 8, stopped) : Render.build(tr, ctx))
+      .then(W2 => W2 && R3.setTrackAsync(tr, W2, stopped).then(() => {
+        if (stopped()) return null;
         if (again || !(Game.world && Game.world.tr === tr)) Game.world = W2;
         return F1.AudioSpace && R3.stepG(F1.AudioSpace.buildG(tr, Game.world)); // (how it echoes along the lap, js/audio.js)
       }));
@@ -902,44 +908,90 @@
     const l = Game.lastRun();
     return l && premade(l.track) ? l.track : Tracks.CIRCUITS[0].id;
   }
-  // Everything a race on that circuit makes on its loading screen, made at boot instead, while the
-  // boot screen is still up (never under a menu: building a circuit holds the page for seconds).
-  // build(): its world, and a stand-in race there with the race's own settings, its cars on the grid;
-  // then warm(): every shader of that scene compiled and drawn once, the reflection copy made, for a
+  // Everything a race on that circuit makes on its loading screen, made at the start instead.
+  // plan(): the circuit's own numbers and a stand-in race there with the race's own settings, its cars on the grid (both hold
+  // the page for tenths of a second: behind the boot screen); then, under the menu and a few milliseconds at a time,
+  // build(): its world, given up when a race starts elsewhere (giveWay); and warm(): every shader of that scene compiled and drawn once, the reflection copy made, for a
   // race with full damage the car models bound to their crash structure, and the circuit's loading
   // scene and a frame of the stand-in race drawn for real, off screen behind the boot screen (the
   // first frames through the whole picture build what nothing else does). The world stays built:
   // launch finds it (buildWorld), and the race's own cars share the stand-ins' materials, shaders
   // and bindings. Nothing is kept of the stand-in race itself.
   const prebuild = {
-    id: null, race: null,
-    build() {
+    id: null, race: null, given: false,
+    async plan() {
       const id = likelyNext(), R = Game.raceDefaults, mode = store.get('slip_mode', null) === 'sim' ? 'sim' : 'arcade';
-      return venueFor(id).then(() => buildWorldAsync(Race.getTrack(id)).catch(e => console.warn('prebuild: stepped build failed, building whole', e))).then(() => {
-        buildWorld(Race.getTrack(id));
-        prebuild.id = id;
-        prebuild.race = Race.create({ track: id, mode, laps: R.laps, difficulty: R.difficulty, team: 0, driver: 0, grid: R.grid, field: R.field });
-      });
+      await trackFor(id);
+      prebuild.id = id;
+      prebuild.race = Race.create({ track: id, mode, laps: R.laps, difficulty: R.difficulty, team: 0, driver: 0, grid: R.grid, field: R.field });
     },
-    warm() {
-      const race = prebuild.race;
-      if (!R3ok || !race) return null;
-      const t0 = performance.now(), pc = R3.precompile(race.cars), R = Game.raceDefaults;
-      const refl = Promise.resolve(R3.prepareReflections ? R3.prepareReflections() : null).catch(() => {}).then(() => U.measure('boot: reflections', t0));
-      const bind = R.damage === 'full' || R.damageArcade === 'full' ? Promise.resolve(F1.R3D && F1.R3D.prebind ? F1.R3D.prebind([...R3.liveCars().values()].map(m => m.userData.body), R.crash === 'beam' ? 'beam' : 'std') : null).catch(() => {}).then(() => U.measure('boot: damage binding', t0)) : null;
-      return Promise.all([pc.then(() => U.measure('boot: circuit shaders', t0)), refl, bind]).then(() => {
-        const t1 = performance.now();
-        try {
-          startLoadScene(prebuild.id, Game.flow.team || 0);
-          load.ready = true; // (its shaders were built just above)
-          for (let k = 0; k < 3; k++) { stepLoadScene(1 / 60); drawLoadScene(1 / 60); }
-          render3d(race, 1 / 60);
-        } catch (e) { console.warn('prebuild frame:', e); }
-        load.on = false; FX.parts.length = 0;
-        clearOverlay();
-        U.measure('boot: first frames', t1);
-        prebuild.race = null;
-      });
+    async build() {
+      const id = prebuild.id, tr = prebuild.race.track;
+      await venueFor(id);
+      if (prebuild.given) return;
+      await buildWorldAsync(tr, () => prebuild.given).catch(e => console.warn('prebuild: stepped build failed, building whole', e));
+      if (!launching) buildWorld(tr); // (else the race that is loading makes its own)
+    },
+    // (a race on that very circuit waits for the build and has it ready)
+    giveWay(id) {
+      if (id !== prebuild.id) prebuild.given = true;
+    },
+    async warm() {
+      const race = prebuild.race, stale = () => launching || Game.world.tr !== race.track; // (a lobby's circuit may stand by now)
+      if (!R3ok || !race || stale()) return null;
+      await R3.prepareSky();
+      await everyCar(race, stale);
+      await R3.stepG(R3.sendTexturesG(), 8, stale);
+      if (stale()) return null;
+      // (before the shaders: each picture's mean colour is read back from the card, and behind a queue of shaders to build
+      // every reading waited; side by side with 235 of them it took 35 s, 2026-12-27)
+      const t0 = performance.now();
+      await Promise.resolve(R3.prepareReflections()).catch(() => {});
+      U.measure('boot: reflections', t0);
+      await U.wait(0);
+      await R3.stepG(R3.farPicturesG(), 8, stale);
+      await R3.stepG(R3.lighterCopiesG(), 8, stale);
+      if (stale()) return null;
+      const t1 = performance.now();
+      await Promise.all([R3.precompile(race.cars), prebuild.bindDamage()]);
+      U.measure('boot: circuit shaders', t1);
+      prebuild.race = null;
+      return prebuild.firstFrames(race, stale);
+    },
+    // (a race with full damage has its car models bound to their crash structure)
+    bindDamage() {
+      const R = Game.raceDefaults, bodies = [...R3.liveCars().values()].map(m => m.userData.body);
+      if (R.damage !== 'full' && R.damageArcade !== 'full') return null;
+      return Promise.resolve(F1.R3D.prebind(bodies, R.crash === 'beam' ? 'beam' : 'std')).catch(() => {});
+    },
+    // (nothing of it is seen: each picture is drawn and wiped within one task, under the menu)
+    async firstFrames(race, stale) {
+      const t0 = performance.now(), loadPicture = () => {
+        stepLoadScene(1 / 60);
+        drawLoadScene(1 / 60);
+        R3.wipe();
+      };
+      const racePicture = () => {
+        render3d(race, 1 / 60);
+        R3.wipe();
+      };
+      const firstOf = picture => F1.R3FirstUse.inPortions(R3.renderer, picture, stale);
+      const begin = () => {
+        startLoadScene(prebuild.id, Game.flow.team || 0);
+        load.ready = true; // (its shaders were built just above)
+      };
+      const cars = () => R3.stepG(R3.makeCarsG(load.cars), 8, stale); // (six of its own)
+      const learn = () => F1.R3FirstUse.learn(R3.renderer, stale);
+      for (const work of [begin, cars, learn, R3.sendSky, () => firstOf(loadPicture), loadPicture, loadPicture, () => firstOf(racePicture)]) {
+        if (stale()) return;
+        try { await work(); } catch (e) { console.warn('prebuild frame:', e); }
+        await U.wait(0);
+      }
+      if (stale()) return;
+      load.on = false;
+      FX.parts.length = 0;
+      clearOverlay();
+      U.measure('boot: first frames', t0);
     },
   };
 
@@ -948,12 +1000,27 @@
   // (netB: the world a multiplayer race is building; given up meanwhile, it finishes, and whatever loads next waits for it,
   // or it would put its circuit in the place of the next one's. netLearn: that race's AI is learning)
   let prepP = null, prepWant = null, netB = null, netLearn = false;
-  const netBusy = () => (prepP || netB ? Promise.all([prepP, netB].map(p => p && p.catch(() => {}))) : null);
+  const netBusy = () => {
+    const under = [prepP, netB, F1.Startup.busy()].filter(Boolean);
+    return under.length ? Promise.all(under.map(p => p.catch(() => {}))) : null;
+  };
   Game.netPrep = id => {
     prepWant = id;
-    const go = async () => { if (prepWant !== id) return false; await venueFor(id); if (prepWant !== id || Game.state !== 'menu') return false; await buildWorldAsync(Race.getTrack(id)); return true; };
-    const p = prepP = (netBusy() || Promise.resolve()).then(go, go), end = () => { if (prepP === p) prepP = null; };
-    p.then(end, end); return p;
+    const go = async () => {
+      if (prepWant !== id) return false;
+      F1.Offline.hold(true);
+      await venueFor(id);
+      if (prepWant !== id || Game.state !== 'menu') return false;
+      await buildWorldAsync(Race.getTrack(id));
+      return true;
+    };
+    const p = prepP = (netBusy() || Promise.resolve()).then(go, go), end = () => {
+      if (prepP !== p) return;
+      prepP = null;
+      F1.Offline.hold(launching || Game.state !== 'menu');
+    };
+    p.then(end, end);
+    return p;
   };
   Game.netPrepStop = () => { prepWant = null; }; // (the session is over: what has not begun is not built)
 
@@ -1394,7 +1461,9 @@
       return;
     }
     launching = true;
-    if (F1.Offline) F1.Offline.hold(true); // (the background download waits for the race: js/offline.js)
+    F1.Startup.standAside();
+    prebuild.giveWay(o.track);
+    if (F1.Offline) F1.Offline.hold(true); // (the background download waits until the menu is back: setState)
     store.set('slip_next', { track: o.track, champ: o.round != null ? (Game.flow.career ? 'career' : 'champ') : null }); // (likelyNext)
     const def = Tracks.byId(o.track);
     if ((def.gen || def.light) && F1.LearnJob) F1.LearnJob.restore(def.id);
@@ -1442,7 +1511,6 @@
           // (loaded in a hidden tab: the race starts when the game is looked at again, not unseen)
           if (document.hidden && !o.net) { const vis = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', vis); setTimeout(goRace, 300); }; document.addEventListener('visibilitychange', vis); return; }
           went = true;
-          if (F1.Offline) F1.Offline.hold(false);
           fade.classList.add('on');
           setTimeout(() => {
             if (gone()) { fade.classList.remove('on'); return; }
@@ -1455,26 +1523,25 @@
         };
         // the circuit's reflection copy (js/r3-reflect.js: made once, then kept by the browser), then
         // straight on as soon as everything is loaded
-        const el = document.querySelector('#scr-loading .ld-learn');
-        const shown = p => { loadAt(0.45 + 0.35 * p); if (!el) return; el.style.setProperty('--p', p); el.textContent = `PREPARING REFLECTIONS  ${Math.round(p * 100)}%`; el.classList.toggle('on', p < 1); };
+        let reflected = false; // (one line for both: the reflections first, then the shaders still missing)
+        const shown = p => { reflected = p >= 1; loadAt(0.45 + 0.35 * p); loadingLine(`PREPARING REFLECTIONS  ${Math.round(p * 100)}%`, p); };
         // (and every shader this circuit and its twenty cars use, compiled here and not on the grid:
         // done on first draw, it was a second of stalls in the race's first frames)
         // (each part's time on the performance timeline, for tools/loadbench.py)
         let tP = performance.now();
         const lap = name => { U.measure('race: ' + name, tP); tP = performance.now(); };
-        // (side by side: the cars' probe programs no longer wait for the copy, see probeTex)
         const t0 = performance.now();
         const refl = Promise.resolve(R3ok && R3.prepareReflections ? R3.prepareReflections(shown) : null).catch(() => {}).then(() => U.measure('race: reflections', t0));
-        const pc = Promise.resolve(R3ok ? R3.precompile(race.cars, race) : null).catch(() => {}).then(() => U.measure('race: shaders', t0));
+        const counted = R3ok ? F1.ShaderCount.watch((text, done, all) => { if (reflected && !gone()) loadingLine(`${text.toUpperCase()}  ${done} / ${all}`, done / all); }) : () => {};
+        const pc = refl.then(() => carsAndShaders(race, gone)).catch(() => {}).then(() => { counted(); loadingLine('', 1); U.measure('race: shaders', t0); });
         Promise.all([refl, pc])
           .then(() => { if (gone()) return null; tP = performance.now(); if (R3ok && R3.probeKeepWarm) R3.probeKeepWarm(); load.ready = true; return settle(); }).catch(() => {})
           // (and no other build of shaders still running, a graphics setting changed just before the start or the automatic
           // quality's step: nothing is drawn until it ends, and the race began behind a black screen for as long as it took)
           .then(async () => { const tb = performance.now(); while (R3ok && R3.building && R3.building() && performance.now() - tb < 150000) await U.wait(30); })
           .then(() => {
-            if (gone()) return null;
             lap('settle');
-            return R3ok && R3.stepG ? R3.stepG(F1.R3Glove.holdsG()) : null;
+            return gone() ? null : unpackGloves();
           })
           .then(() => (gone() ? null : firstFrames(race))).catch(e => console.warn('first pictures', e))
           .then(() => { if (gone()) return; lap('first pictures'); shown(1); loadAt(1); if (o.net) o.net.loaded(race, simLink).then(goRace, () => {}); else U.later(goRace, 300); });
@@ -1486,17 +1553,15 @@
       if (F1.LearnJob && F1.LearnJob.stopDeep) F1.LearnJob.stopDeep(); // (a deep training would take the race's threads; the best plan so far is kept)
       const st = (def.gen || def.light || def.imported) && F1.LearnJob ? F1.LearnJob.status(def.id) : null;
       if (st && st.state !== 'done' && !(o.net && !o.net.host)) { // (a guest's machine drives no AI)
-        const el = document.querySelector('#scr-loading .ld-learn');
         const show = s => {
-          if (s.id === def.id) loadAt(0.3 + 0.12 * (s.p || 0));
-          if (!el || s.id !== def.id) return;
-          el.style.setProperty('--p', s.p || 0);
-          el.textContent = `AI DRIVERS LEARNING THE CIRCUIT  ${Math.round((s.p || 0) * 100)}%`;
-          el.classList.add('on');
+          if (s.id !== def.id) return;
+          const p = s.p || 0;
+          loadAt(0.3 + 0.12 * p);
+          loadingLine(`AI DRIVERS LEARNING THE CIRCUIT  ${Math.round(p * 100)}%`, Math.min(p, 0.99));
         };
         const off = F1.LearnJob.onChange(show);
         show(F1.LearnJob.status(def.id));
-        const go = () => { netLearn = false; off(); if (el) el.classList.remove('on'); U.later(build, 60); };
+        const go = () => { netLearn = false; off(); loadingLine('', 1); U.later(build, 60); };
         netLearn = !!o.net;
         // (a run that failed goes again; only after three does the race go ahead without it, as the
         // alternative is a loading screen that never ends)
@@ -1509,6 +1574,7 @@
     };
     U.later(() => {
       showLoading();
+      showStart();
       // (two frames, so the card is painted, and the fade and the card's slide-in done, then the heavy
       // part, once the venue's sky and light probe are in)
       // (the circuit's numbers and map go up as soon as it is built; its world is built behind them
@@ -1533,7 +1599,6 @@
         if (gone()) return;
         console.warn('circuit could not be loaded', err);
         launching = false;
-        if (F1.Offline) F1.Offline.hold(false);
         Game.quitToMenu();
         if (err && err.code === 'gone') UIm.go('acImport', { gone: err.message }); // (an imported track the browser has cleared)
       });
@@ -1562,23 +1627,28 @@
     Game.settleMs = Math.round(performance.now() - t0);
     settleTok = { n: settled };
   }
+  // The race's cars, and the safety car of a race that has one: they stand in the scene before its shaders are asked for. The
+  // safety car's three held the first pictures of an early race for 2 s. (Its model is a download of its own: on a slow
+  // line the race goes on without it, and it joins later)
+  const SAFETY_CAR_WAIT = 5000; // ms
+  function everyCar(race, gone) {
+    const safetyCar = race.sc && Promise.race([R3.scLoadFile(), U.wait(SAFETY_CAR_WAIT)]);
+    return Promise.all([R3.stepG(R3.makeCarsG(race.cars), 8, gone), safetyCar]);
+  }
+  // Behind the loading screen, once the reflections' copy is there: made beside the shaders on a first visit it took 35 s and
+  // not 5, each of its pictures read back from the card behind a queue of shaders to build
+  async function carsAndShaders(race, gone) {
+    if (!R3ok) return;
+    await everyCar(race, gone);
+    if (!gone()) await R3.precompile(race.cars, race);
+  }
+  // (js/r3-glove.js: the holds of every car's gloves, one a step)
+  const unpackGloves = () => (R3ok ? R3.stepG(F1.R3Glove.holdsG()) : null);
   // The race's first pictures, drawn behind the loading screen and finished by the graphics card before it goes. The first
   // one still sends textures and buffers to the card and builds whatever the preparation above has missed; drawn after the
   // loading screen was gone, the page stood on its black fade for as long as that took (8 seconds on Low in the rain at
   // night). The race itself stands still meanwhile: it only runs once Game.state is 'race'. Drawn until two in a row are
   // there and the last came quickly, eight at most.
-  const cardDone = async () => {
-    const gl = R3.renderer.getContext();
-    if (!gl.fenceSync) return;
-    const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t0 = performance.now();
-    gl.flush();
-    while (s && performance.now() - t0 < 60000) {
-      await U.wait(8);
-      const r = gl.clientWaitSync(s, 0, 0);
-      if (r !== gl.TIMEOUT_EXPIRED) break; // (done, or the context is lost)
-    }
-    gl.deleteSync(s);
-  };
   async function firstFrames(race) {
     if (!R3ok || !R3.renderer) return;
     load.hold = true; // (the loading scene is drawn no more: tick)
@@ -1593,7 +1663,7 @@
         while (R3.building() && performance.now() - t1 < 150000) await U.wait(30);
         log.push([Math.round(performance.now() - t0), 'built']); k = 0; continue;
       }
-      await cardDone();
+      await F1.R3FirstUse.cardDone(R3.renderer);
       log.push([Math.round(t1 - t0), Math.round(performance.now() - t1)]);
       if (mirrorTries > 0) {
         mirrorTries = await R3.mirrorsWarm() ? 0 : mirrorTries - 1;
@@ -1602,6 +1672,22 @@
       }
       if (++k >= 2 && performance.now() - t0 < 120) break;
     }
+  }
+  // the line with its bar on the loading screen, p from 0 to 1; gone at 1
+  function loadingLine(text, p) {
+    const el = document.querySelector('#scr-loading .ld-learn');
+    if (!el) return;
+    el.style.setProperty('--p', p);
+    el.textContent = text;
+    el.classList.toggle('on', p < 1);
+  }
+  // what the start of the game still has under way when a race is started right after the menu came up: the race waits for it
+  function showStart() {
+    const part = F1.Startup.progress();
+    if (!part) { loadingLine('', 1); return; }
+    const { text, done, all } = part, share = all ? Math.min(done / all, 0.99) : 0;
+    loadingLine(text.toUpperCase() + (all ? `  ${done} / ${all}` : ''), share);
+    U.later(showStart, 100);
   }
   // how far the loading is, for the picture behind it
   const loadAt = p => { if (F1.MenuBg) F1.MenuBg.progress(p); };
@@ -1620,7 +1706,7 @@
   Game.eyes = on => { Game.spectate = on; }; // (a player of a room who has finished watches the others, js/netplay.js)
   Game.launchNet = o => { if (Game.state === 'race' || Game.state === 'results') { setBlur(false); if (F1.Viewer) F1.Viewer.stop(); mouse.off(); Audio.stopRace(); } launch(o); };
   // (a multiplayer race that is given up while it loads: its thread goes, and what waited for it goes on)
-  Game.launchStop = () => { launching = false; load.on = false; if (netLearn) { netLearn = false; F1.LearnJob.cancel(); } if (simLink && simLink.race === Game.pendingRace && simLink.race !== Game.race) { simLink.close(); simLink = null; } if (F1.Offline) F1.Offline.hold(false); };
+  Game.launchStop = () => { launching = false; load.on = false; if (netLearn) { netLearn = false; F1.LearnJob.cancel(); } if (simLink && simLink.race === Game.pendingRace && simLink.race !== Game.race) { simLink.close(); simLink = null; } if (F1.Offline) F1.Offline.hold(Game.state !== 'menu'); };
   // What was driven in a race that is left before its end counts in the profile too.
   function countDriven() {
     const race = Game.race;
@@ -1917,18 +2003,6 @@
   let last = performance.now();
   let perf = { frames: 0, t: 0, fps: 0 };
   let booted = 0;
-  // What the menu does not need comes in the background once it is up: the other venues' skies and
-  // light probes (js/r3-textures.js), then the rest of the offline copy (js/offline.js; a race
-  // loading meanwhile has the network to itself, launch holds it).
-  let offlineRest = null;
-  function offlineLater() {
-    const rest = offlineRest;
-    offlineRest = null;
-    setTimeout(() => {
-      Promise.resolve(R3ok && F1.R3T && F1.R3T.venuesLater ? F1.R3T.venuesLater() : null).catch(() => {})
-        .then(() => rest && rest()).catch(e => console.warn('offline download:', e));
-    }, 2000);
-  }
   let frameFails = 0;
   // Asks the race's own thread (W, js/simworker.js) for n steps, with the player's controls for each. Gives how many it took: none
   // while the last answer is still on its way
@@ -1968,10 +2042,9 @@
     }
     CPU.last = performance.now() - w0;
     if (PF) PF.frameEnd();
-    // the boot screen (index.html) goes once the first frames are on screen (the very first
-    // one also compiles every shader, so it is slow)
+    // the boot screen (index.html) goes once the first frames are on screen
     if (booted < 3 && G.__bootLog) G.__bootLog.push(['frame ' + (booted + 1), Math.round(performance.now()), R3ok && R3.renderer ? R3.renderer.info.programs.length : 0]);
-    if (booted < 3 && ++booted === 3) { if (G.__bootDone) G.__bootDone(); if (G.__game) G.__game.ready = true; offlineLater(); }
+    if (booted < 3 && ++booted === 3) { if (G.__bootDone) G.__bootDone(); F1.Startup.menuShown(); }
     if (booted < 3) firstPics(); else requestAnimationFrame(frame);
   }
   // (the first three pictures end the loading screen, and a hidden page is given none: opened in a tab behind another, the
@@ -2299,11 +2372,18 @@
 
   function saveSettings() { store.set('slip_settings', Game.settings); }
   Game.saveSettings = saveSettings;
+  // The chosen graphics into force; while the start still builds its circuit, once that stands: changed under way, one half
+  // of it would be built for the old level and one for the new
+  function applyGraphics() {
+    if (!R3ok) return;
+    const under = F1.Startup.busy();
+    if (under) under.then(() => R3.setQuality(autoGfx())); else R3.setQuality(autoGfx());
+  }
   Game.applySettings = () => {
     const s = Game.settings;
     Audio.setVolumes({ master: Game.muted ? 0 : s.master, sfx: s.sfx, music: s.music });
     if (Audio.setEngineMode) Audio.setEngineMode(s.engineSound);
-    if (R3ok) R3.setQuality(autoGfx());
+    applyGraphics();
     document.documentElement.style.setProperty('--hud-k', s.hudSize || 1);
     document.body.classList.toggle('line-safe', s.lineSafe === true);
     if (R3ok) R3.linePalette(s.lineSafe === true);
@@ -2319,87 +2399,27 @@
     const v = F1.Skin ? F1.Skin.showroom(id) : id === 'team' || id === 'driver' ? {} : null;
     if (Game.state === 'menu') sh.className = v ? 'on show' : 'on';
     if (F1.R3Show && F1.Skin && (F1.Skin.active || Game.showView)) { Game.showView = F1.Skin.active; F1.R3Show.view(F1.Skin.active ? v : null); }
+    if (v && id === 'team' && R3ok) F1.R3Show.opened(() => Game.state !== 'menu');
     if (!v) Game.showcase(null);
     else if (id !== 'team' && id !== 'driver') { const L = Game.lastRun && Game.lastRun(); Game.showcase(v.team != null ? v.team : L ? L.team : Game.flow.team || 0, v.driver != null ? v.driver : L ? L.driver : 0); }
   };
 
   // ---------- boot ----------
-  // in steps, each in its own task, so the boot screen shows what is happening before the next
-  // step holds the page (building the first circuit and its 3D world takes a few seconds)
-  {
-    const boot = (p, t, n) => { if (G.__boot) G.__boot(p, t, n); };
-    const MB = b => (b / 1048576).toFixed(1);
-    let carsP = null;
-    // The shaders counted on the boot screen, "84 / 212": built, of all of them. The number in all is known
-    // only once every one is asked for; until then the last start's number stands in, or on a first start
-    // the number so far. Then each is drawn once (on Direct3D it is only finished then), counted in
-    // batches. Returns what ends the counting.
-    const countShaders = () => {
-      if (!R3ok || !R3.shaderCount) return () => {};
-      const last = +store.get('slip_shaders', 0) || 0;
-      let on = true, p = 0.95, drawing = false;
-      const show = () => {
-        if (!on) return;
-        const c = R3.shaderCount(), all = Math.max(c.made, c.listed ? 0 : last);
-        drawing = drawing || (c.draws > 0 && c.ready >= c.made);
-        if (drawing) boot(p = Math.max(p, 0.97 + 0.02 * c.drawn / c.draws), 'Finishing shaders', c.drawn + ' / ' + c.draws);
-        else if (all) boot(p = Math.max(p, 0.95 + 0.02 * c.ready / all), 'Compiling shaders', c.ready + ' / ' + all);
-        U.later(show, 100);
-      };
-      show();
-      return () => { on = false; store.set('slip_shaders', R3.shaderCount().made); };
-    };
-    const steps = [
-      // the game's files against the offline cache (js/offline.js): changed code is fetched now,
-      // everything else in the background once the menu is up (offlineRest)
-      [0.88, 'Checking game files', () => F1.Offline.sync((done, total, left) => {
-        boot(0.88 * done / Math.max(1, total), left ? 'Updating the game' : 'Game files ready', MB(done) + ' / ' + MB(total) + ' MB');
-      }).then(r => {
-        // new code was downloaded: run it (once; the cache now holds it)
-        // (sessionStorage can be blocked; the game still runs)
-        try {
-          if (r && r.codeChanged && !sessionStorage.getItem('sgpReloaded')) { sessionStorage.setItem('sgpReloaded', '1'); location.reload(); return new Promise(() => {}); }
-          sessionStorage.removeItem('sgpReloaded');
-        } catch (e) { /* no session storage */ }
-        offlineRest = r && r.rest;
-      }, () => {})],
-      // GPU-compressed photo textures where the browser can take them, else the JPEG copies
-      // (and the EZ-Tree models, js/r3-eztree.js, and the kit's assets, js/r3-kit.js, fetched alongside:
-      // the circuit is built with them)
-      [0.885, 'Preparing textures', () => (R3ok && F1.R3T && F1.R3T.ready ? Promise.all([F1.R3T.ready(R3.renderer), F1.R3EzTree ? F1.R3EzTree.load() : null, F1.Kit ? F1.Kit.load() : null]) : null)],
-      // the cars load (fetched, unpacked and decoded off the page) while the menus and the likely
-      // circuit are built; the shaders wait for them
-      [0.89, 'Preparing the cars', () => { const t0 = performance.now(); carsP = F1.CarModels.loadAll([...new Set(F1.Data.TEAMS.map(t => t.car).filter(Boolean))]).then(() => U.measure('boot: cars', t0)); }],
-      [0.9, 'Preparing the menus', () => { HUD.init(); UIm.init(); setState('menu'); return F1.Skin ? F1.Skin.ready.then(() => F1.Skin.start()) : null; }],
-      // the sound, built here behind the loading screen (about 0.3 s: its rooms' echoes and their
-      // reverbs); it waits, paused, for the first click or key, which then only starts it. Built on
-      // that click it was a 0.3 s freeze, in the race when the race was the first thing touched
-      [0.905, 'Preparing the sound', () => { try { Audio.init(); } catch (e) { console.warn('audio init:', e); } }],
-      // (the player's graphics level is set before: until 2026-12-25 it came a step later, so this circuit was built for the
-      // presets above Low for everybody, and the first race on Low, Potato or Rock ran with High's scenery. With no circuit
-      // standing yet it only sets the values; no shaders are built)
-      [0.91, 'Building the circuit', () => { if (R3ok) R3.setQuality(autoGfx()); return prebuild.build(); }],
-      [0.93, 'Preparing the scene', () => { document.getElementById('shade').className = 'on'; UIm.go('title'); Game.applySettings(); }],
-      // the team select showroom's cars and the likely circuit's whole scene, their shaders compiled
-      // by the GPU in the background while this screen keeps moving
-      [0.95, 'Compiling shaders', () => { const done = countShaders(); return carsP.then(() => Promise.all([prebuild.warm(), R3ok && F1.R3Show ? F1.R3Show.warm() : null])).finally(done); }],
-      [0.99, 'Almost there', () => firstPics()],
-    ];
-    G.__bootLog = [['scripts', Math.round(performance.now())]]; // how long each step took (ms since the page opened)
-    const run = k => {
-      if (k >= steps.length) return;
-      boot(steps[k][0], steps[k][1]);
-      U.later(() => {
-        // a step may hand back a promise (the shader compile); the next waits for it
-        const t0 = performance.now();
-        Promise.resolve().then(steps[k][2]).then(() => { U.measure('boot: ' + steps[k][1], t0); G.__bootLog.push([steps[k][1], Math.round(performance.now()), R3ok && R3.renderer ? R3.renderer.info.programs.length : 0]); run(k + 1); }).catch(err => {
-          console.error(err);
-          boot(steps[k][0], 'Could not start. Reload the page to try again.');
-        });
-      }, 40);
-    };
-    run(0);
-  }
+  F1.Startup.begin({
+    renderer: R3ok ? R3.renderer : null,
+    state: () => Game.state,
+    circuit: prebuild,
+    pictures: firstPics,
+    menus() {
+      HUD.init(); UIm.init(); setState('menu');
+      return F1.Skin ? F1.Skin.ready.then(() => F1.Skin.start()) : null;
+    },
+    title() {
+      document.getElementById('shade').className = 'on';
+      UIm.go('title');
+      Game.applySettings();
+    },
+  });
 
   // test hook: drive the game from automation even when rAF is throttled
   window.__game = {
