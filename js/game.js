@@ -1533,7 +1533,7 @@
         const t0 = performance.now();
         const refl = Promise.resolve(R3ok && R3.prepareReflections ? R3.prepareReflections(shown) : null).catch(() => {}).then(() => U.measure('race: reflections', t0));
         const counted = R3ok ? F1.ShaderCount.watch((text, done, all) => { if (reflected && !gone()) loadingLine(`${text.toUpperCase()}  ${done} / ${all}`, done / all); }) : () => {};
-        const pc = refl.then(() => carsAndShaders(race, gone)).catch(() => {}).then(() => { counted(); loadingLine('', 1); U.measure('race: shaders', t0); });
+        const pc = refl.then(() => { reflected = true; return carsAndShaders(race, gone); }).catch(() => {}).then(() => { counted(); loadingLine('', 1); U.measure('race: shaders', t0); });
         Promise.all([refl, pc])
           .then(() => { if (gone()) return null; tP = performance.now(); if (R3ok && R3.probeKeepWarm) R3.probeKeepWarm(); load.ready = true; return settle(); }).catch(() => {})
           // (and no other build of shaders still running, a graphics setting changed just before the start or the automatic
