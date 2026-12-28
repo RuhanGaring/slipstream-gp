@@ -26,7 +26,7 @@
   //                  stands before it with its shade and a reflection of strength `mirror` (0 to 1)
   const VIEW = { pos: [-3.1, 2.75, 11.9], at: [0, 0.5, 0], fov: 29, ang: null, spin: SPIN, shift: null, room: ROOM, glow: 1, ring: 1, exp: 1.15, vignette: 0.55, paint: null, mirror: 0.13, shade: 1 };
   let V = Object.assign({}, VIEW);
-  const S = { R: null, scene: null, cam: null, table: null, back: null, floor: null, rt: null, out: null, outCam: null, cars: new Map(), car: null, ang: 2.35, glow: new THREE.Color(), seen: false };
+  const S = { R: null, scene: null, cam: null, table: null, back: null, floor: null, rt: null, out: null, outCam: null, cars: new Map(), car: null, making: '', ang: 2.35, glow: new THREE.Color(), seen: false };
 
   const BACK_VS = 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
   const BACK_FS = `
@@ -191,6 +191,19 @@ void main(){
     S.cars.set(key, o);
     return o;
   }
+  // What stands on the turntable for this team and driver: their car, or, while it is still being made, whatever stood there
+  // before (nothing, when the models themselves are still loading: the menu is up before they are, js/startup.js)
+  const FAR_BOX = new THREE.Vector4(1e9, 1e9, 1, 1), nobody = new THREE.Object3D();
+  nobody.userData.box = FAR_BOX;
+  function carOrLast(team, driver) {
+    const key = team.id + '|' + driver;
+    if (S.cars.has(key)) return S.cars.get(key);
+    if (S.making !== key && (!team.car || F1.CarModels.has(team.car))) {
+      S.making = key;
+      F1.R3.stepG(carForG(team, driver)).catch(e => console.error('showroom car', e));
+    }
+    return S.car || nobody;
+  }
   // A car is drawn once every program it needs is built. They are built off the main thread where
   // the browser allows (the materials are shared with the race, whose night or tunnel versions change
   // them), so the screen never waits on the compiler: a car still being built shows a moment later.
@@ -214,7 +227,7 @@ void main(){
   // The patched car shaders (js/r3-shaders.js) read the race's shared uniforms: the floodlights,
   // the tunnel, fog, wet paint, the occlusion boxes of the cars near the race camera. While the
   // studio is drawn they hold studio values; the race's own come back after.
-  const FAR_BOX = new THREE.Vector4(1e9, 1e9, 1, 1), HALO = new THREE.Vector2(0, 0.4);
+  const HALO = new THREE.Vector2(0, 0.4);
   let swaps = null;
   function studioUniforms(on) {
     if (!swaps) {
@@ -304,7 +317,7 @@ void main(){
     const R = S.R;
     if (F1.R3.busy) return;
     size();
-    const want = carFor(team, driver);
+    const want = carOrLast(team, driver);
     if (S.car !== want) { if (S.car) S.table.remove(S.car); S.car = want; S.table.add(want); }
     // the turntable turns; the team's colour comes up on the wall and the ring
     dt = Math.min(dt, 0.1);
@@ -319,7 +332,9 @@ void main(){
     R.toneMapping = THREE.NoToneMapping;
     R.setRenderTarget(S.rt);
     want.visible = true;
-    want.visible = F1.R3Show.shown = ready(want); // (shown: the car really stands there; until then a skin may keep its photograph)
+    want.visible = want !== nobody && ready(want);
+    // (shown: the car asked for really stands there; until then a skin may keep its photograph)
+    F1.R3Show.shown = want.visible && want === S.cars.get(team.id + '|' + driver);
     const cut = !!V.paint, o = S.out.material.uniforms;
     if (cut) wall(S.rt.width, S.rt.height, team, driver);
     drawCar(cut, want.visible);

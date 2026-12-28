@@ -1523,11 +1523,10 @@
         // (each part's time on the performance timeline, for tools/loadbench.py)
         let tP = performance.now();
         const lap = name => { U.measure('race: ' + name, tP); tP = performance.now(); };
-        // (side by side: the cars' probe programs no longer wait for the copy, see probeTex)
         const t0 = performance.now();
         const refl = Promise.resolve(R3ok && R3.prepareReflections ? R3.prepareReflections(shown) : null).catch(() => {}).then(() => U.measure('race: reflections', t0));
         const counted = R3ok ? F1.ShaderCount.watch((text, done, all) => { if (reflected && !gone()) say(`${text.toUpperCase()}  ${done} / ${all}`, done / all); }) : () => {};
-        const pc = Promise.resolve(R3ok ? R3.precompile(race.cars, race) : null).catch(() => {}).then(() => { counted(); say('', 1); U.measure('race: shaders', t0); });
+        const pc = refl.then(() => carsAndShaders(race, gone)).catch(() => {}).then(() => { counted(); say('', 1); U.measure('race: shaders', t0); });
         Promise.all([refl, pc])
           .then(() => { if (gone()) return null; tP = performance.now(); if (R3ok && R3.probeKeepWarm) R3.probeKeepWarm(); load.ready = true; return settle(); }).catch(() => {})
           // (and no other build of shaders still running, a graphics setting changed just before the start or the automatic
@@ -1621,6 +1620,13 @@
     }
     Game.settleMs = Math.round(performance.now() - t0);
     settleTok = { n: settled };
+  }
+  // Behind the loading screen, once the reflections' copy is there: made beside the shaders on a first visit it took 35 s and
+  // not 5, each of its pictures read back from the card behind a queue of shaders to build
+  async function carsAndShaders(race, gone) {
+    if (!R3ok) return;
+    await R3.stepG(R3.makeCarsG(race.cars), 8, gone);
+    if (!gone()) await R3.precompile(race.cars, race);
   }
   // (js/r3-glove.js: the holds of every car's gloves, one a step)
   const unpackGloves = () => (R3ok ? R3.stepG(F1.R3Glove.holdsG()) : null);
