@@ -12877,6 +12877,9 @@ void main() {
     // (with post off the smoke, spray and sparks go to the screen as they are: exposed like the rest, or they hung dark in the rain and at night)
     '#include <tonemapping_fragment>', '#include <colorspace_fragment>', '}'].join('\n');
   const FXU0 = () => { const P = F1.R3Post && F1.R3Post.FXU; return { tDepth: P ? P.tDepth : { value: null }, uLogFar: P ? P.uLogFar : { value: 0 }, uFxRes: P ? P.uFxRes : { value: new THREE.Vector2(1, 1) } }; };
+  // (the sparks are drawn into the scene itself: with MSAA off its depth is the texture being written,
+  // and the browser drops a draw that has it bound to read)
+  const NO_DEPTH = { tDepth: { value: null }, uLogFar: { value: 0 }, uFxRes: { value: new THREE.Vector2(1, 1) } };
   const STREAK = { FX_STREAK: 1, FX_LONGEST: '240.0', FX_THINNEST: '1.5' }; // (pixels)
   // One draw of many particles: puffs of smoke, or sparks, which are streaks of light
   function pointsLayer(n, sparks) {
@@ -12888,7 +12891,7 @@ void main() {
     else g.setAttribute('seed', new THREE.BufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage));
     const m = new THREE.ShaderMaterial({
       defines: sparks ? STREAK : {},
-      uniforms: Object.assign({ uTfTex: F1.R3S.U.uTfTex, scale: { value: 500 }, gain: { value: 1 }, uFxSoft: { value: 0 }, uSunDir: F1.R3S.U.uSunDir, uSunF: { value: 0 } }, FXU0()), vertexShader: PT_VS, fragmentShader: PT_FS,
+      uniforms: Object.assign({ uTfTex: F1.R3S.U.uTfTex, scale: { value: 500 }, gain: { value: 1 }, uFxSoft: { value: 0 }, uSunDir: F1.R3S.U.uSunDir, uSunF: { value: 0 } }, sparks ? NO_DEPTH : FXU0()), vertexShader: PT_VS, fragmentShader: PT_FS,
       transparent: true, depthWrite: false, blending: sparks ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     const p = new THREE.Points(g, m);
