@@ -245,7 +245,7 @@
   // Every screen: the page's tag (what you are in) and its title in the sheet's corner
   S['*'] = (scr, ctx) => {
     const el = scr.el;
-    if (!$(el, '.tg-tag') && !['main', 'title', 'loading'].includes(ctx.id)) {
+    if (!$(el, '.tg-tag') && !['main', 'title', 'loading', 'gpucard'].includes(ctx.id)) {
       const c = $(el, '.crumbs'), t = c ? words(c.textContent) : ''; if (c) c.remove();
       el.prepend(tag(t || TAGS[ctx.id] || 'Slipstream'));
     }
@@ -637,7 +637,7 @@
     g.fillStyle = '#fff'; g.fillRect(w - 5 * u, hh / 2 - bh * 1.9, 5 * u, bh * 3.8);
   };
   const tyre = (g, w, hh, u, d) => {
-    const v = d.value(), T = v === 'auto' ? ['S', 'M', 'H'] : [v], C = { S: '#ff4a3f', M: '#ffd21f', H: '#fff', I: '#37d06f', W: '#5b9bff' }, R = Math.min(hh * 0.44, w / (T.length * 2.4));
+    const v = d.value(), T = v === 'auto' || v === 'ask' ? ['S', 'M', 'H'] : [v], C = { S: '#ff4a3f', M: '#ffd21f', H: '#fff', I: '#37d06f', W: '#5b9bff' }, R = Math.min(hh * 0.44, w / (T.length * 2.4));
     T.forEach((c, i) => { const x = w / 2 + (i - (T.length - 1) / 2) * R * 2.3, y = hh / 2; g.fillStyle = '#0b0b0c'; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); g.strokeStyle = C[c]; g.lineWidth = R * 0.12; for (const a of [0.35, Math.PI + 0.35]) { g.beginPath(); g.arc(x, y, R * 0.76, a, a + Math.PI - 0.7); g.stroke(); } g.fillStyle = '#2f2f33'; g.beginPath(); g.arc(x, y, R * 0.52, 0, 7); g.fill(); label(g, c, x, y + R * 0.03, u, { s: R * 0.62 / u, w: 850, c: C[c], a: 'center', b: 'middle' }); });
   };
   // a corner with the coloured line through it, in the order the row's own sentence gives

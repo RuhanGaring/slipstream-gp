@@ -41,7 +41,8 @@
           <div class="hd-dash"><div class="hd-rev">${'<i></i>'.repeat(15)}</div><div class="hd-gear"><canvas></canvas><b data-k="gear"></b></div>
             <div class="hd-spd"><b data-k="speed"></b><small data-k="unit"></small></div><div class="hd-ped"><i class="t"><u></u></i><i class="b"><u></u></i></div>
             <div class="hd-ers"><span class="er-l" data-k="ersw"></span><b data-k="ers"></b><i><u></u></i></div></div></div>
-        <div class="hd-pit"><h3>Pit stop</h3><p data-k="advice"></p><div class="pt-row"></div><small data-k="pithint"></small></div>
+        <div class="hd-pit"><h3 data-k="pittitle"></h3><p data-k="advice"></p><div class="pt-row"></div>
+          <small data-k="pithint"></small></div>
         <div class="hd-mouse"><small data-k="msw"></small><div><s></s><u></u><i></i></div></div><div class="hd-spot l"></div><div class="hd-spot r"></div>`;
       const q = s => box.querySelector(s), qq = s => [...box.querySelectorAll(s)];
       E = { box, tl: q('.hd-tl'), tower: q('.hd-tower'), map: q('.hd-map'), hints: q('.hd-hints'), sec: qq('.hd-sec i'), lights: q('.hd-lights'), lamp: qq('.hd-lights i'), flag: q('.hd-flag'), msgs: q('.hd-msgs'), bigBox: q('.hd-big'),
@@ -142,7 +143,9 @@
     },
     pit(o) {
       E.pit.classList.toggle('on', !!o); E.box.classList.toggle('pitting', !!o); if (!o) return;
-      const S = F1.HUD.set; S.html(E.k.advice, o.advice); S.text(E.k.pithint, o.hint);
+      const S = F1.HUD.set;
+      S.text(E.k.pittitle, o.title);
+      S.html(E.k.advice, o.advice); S.text(E.k.pithint, o.hint);
       S.html(E.pitRow, o.tyres.map((c, i) => `<b data-c="${c}" class="${c === o.sel ? 'sel' : ''}"><i class="cmp c-${c}">${c}</i><span>${cname(c)[0] + cname(c).slice(1).toLowerCase()}</span></b>`).join(''));
     },
     mouse(o) {

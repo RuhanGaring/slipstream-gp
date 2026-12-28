@@ -30,7 +30,7 @@
             <div class="h-bat" data-k="bat"><div class="l"><span data-k="batl"></span><b data-k="soc"></b></div><div class="m"><i data-k="fill"></i></div><small data-k="batn"></small></div>
             <div class="h-tyr"><canvas></canvas><div><b data-k="comp"></b><span data-k="wear"></span><span data-k="hurt"></span></div></div></div></div>
         <div class="h-map hp"><canvas></canvas></div>
-        <div class="h-pit hp"><h3>Pit stop</h3><p data-k="adv"></p><div class="ty"></div><p class="hint" data-k="pith"></p></div>
+        <div class="h-pit hp"><h3 data-k="pittitle"></h3><p data-k="adv"></p><div class="ty"></div><p class="hint" data-k="pith"></p></div>
         <div class="h-hint hp"></div>
         <div class="h-mouse hp"><div><i class="dz"></i><i class="o"></i><i class="r"></i></div><span data-k="mm"></span></div>`;
       const q = s => $(s, b);
@@ -91,7 +91,9 @@
     },
     pit(o) {
       e.pit.classList.toggle('on', !!o); box.classList.toggle('pitting', !!o); if (!o) return;
-      const S1 = HS(); S1.html(e.adv, o.advice); S1.text(e.pith, o.hint);
+      const S1 = HS();
+      S1.text(e.pittitle, o.title);
+      S1.html(e.adv, o.advice); S1.text(e.pith, o.hint);
       S1.html(e.pitRow, o.tyres.map(c => `<div data-c="${c}" class="c-${c}${c === o.sel ? ' sel' : ''}"><i></i><u>${low(F1.Car.COMPOUNDS[c].name)}</u></div>`).join(''));
     },
     mouse(o) { const { on, style, text } = HS(); on(e.mouse, 'on', !!o); if (!o) return; style(e.dz, 'width', o.dead * 100 + '%'); style(e.mr, 'left', (50 + o.raw * 50).toFixed(1) + '%'); style(e.mo, 'left', (o.out < 0 ? 50 + o.out * 50 : 50).toFixed(1) + '%'); style(e.mo, 'width', (Math.abs(o.out) * 50).toFixed(1) + '%'); text(e.mm, o.locked ? 'Mouse steering' : 'Mouse steering, cursor mode'); },

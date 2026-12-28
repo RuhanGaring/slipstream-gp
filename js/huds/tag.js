@@ -32,7 +32,7 @@
           <div class="cells"><div class="c bat"><small data-k="batl"></small><p><b data-k="soc"></b><i>%</i></p><u><s></s></u></div><div class="c ped"><u><s class="b"></s></u><u><s class="t"></s></u></div>
           <div class="mid"><canvas class="lamps"></canvas><div class="c gear"><b data-k="gear"></b></div><div class="c spd"><b data-k="speed"></b><i data-k="unit"></i></div><div class="c rev"><b data-k="rpm"></b><i>rpm</i></div></div>
           <div class="c tyr"><canvas class="car"></canvas><div><b data-k="tname"></b><p><b data-k="wear"></b><i>% worn</i></p><p><b data-k="temp"></b><i data-k="ideal"></i></p><p class="nt" data-k="note"></p></div></div><div class="c fuel"><small>Fuel</small><p><b data-k="fuel"></b><i>kg</i></p></div></div></div>
-        <div class="h-pit"><div class="top"><b>Pit stop</b><p data-k="advice"></p></div><div class="ch"></div><small data-k="pithint"></small></div>
+        <div class="h-pit"><div class="top"><b data-k="pittitle"></b><p data-k="advice"></p></div><div class="ch"></div><small data-k="pithint"></small></div>
         <div class="h-mouse"><u></u><i></i><s></s><small data-k="mode"></small></div><div class="h-spot l"></div><div class="h-spot r"></div>`;
       const q = s => $(box, s);
       e = { box, t: {}, tw: q('.h-tw'), tl: q('.h-tl'), tr: q('.h-tr'), sq: q('.h-sq'), sec: $$(box, '.sec i'), dl: q('.dl'), law: q('.law'), flag: q('.h-flag'), lights: q('.h-lights'), lamp: $$(box, '.h-lights i'), bigBox: q('.h-big'), msgs: q('.h-msgs'), map: q('.h-map'),
@@ -133,7 +133,9 @@
     map(m, draw) { const s = parseFloat(e.map.style.width); draw(e.map, s, { edge: '#131314', line: '#fff', start: RED, me: RED, meEdge: '#fff', meW: 2, lineW: Math.max(2.5, 4.5 * px), edgeW: Math.max(5, 9 * px), meR: Math.max(3.5, 7 * px), carR: Math.max(2, 4 * px) }); },
     pit(o) {
       e.pit.classList.toggle('on', !!o); e.box.classList.toggle('pits', !!o); if (!o) return;
-      const S = F1.HUD.set; S.html(e.t.advice, o.advice); S.text(e.t.pithint, o.hint);
+      const S = F1.HUD.set;
+      S.text(e.t.pittitle, o.title);
+      S.html(e.t.advice, o.advice); S.text(e.t.pithint, o.hint);
       S.html(e.pitCh, o.tyres.map(c => `<b data-c="${c}" class="${c === o.sel ? 'sel' : ''}"><i class="c-${c}">${c}</i>${COMP[c] || c}</b>`).join(''));
     },
     mouse(o) {

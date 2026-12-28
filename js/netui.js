@@ -167,7 +167,7 @@
     const chip = (q, fly) => E('span', 'mp-chip', { vars: team(q.team), 'data-fly': fly }, String(T[q.team].drivers[q.driver][3]));
     const K = { report: s => M() && s.pub && M().people(s).some(x => !x.can) && btn('repo', 'Report a driver', () => { V.rep = V.repDone = null; go('report'); }), muted: s => !!(M() && s.pub && M().muted()), E, it, btn, field, say, p, team, car, map, chip, icon, about, names, V, T, snd, draw: () => P.draw(), X, word };
     async function copy(text, tag) {
-      let ok = false; try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { const i = document.createElement('input'); i.value = text; i.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(i); i.select(); try { ok = document.execCommand('copy'); } catch (x) { /* neither way */ } i.remove(); }
+      const ok = await F1.U.copyText(text);
       V.copied = ok ? tag : ''; V.err = ok ? '' : ERR.copy; P.draw(); clearTimeout(copy.t); copy.t = setTimeout(() => { V.copied = ''; P.draw(); }, 4000);
     }
     // (the browser may ask whether the page may read what was copied; Ctrl V anywhere on the page always works)
@@ -429,6 +429,24 @@
     Object.assign(P, { secs, signal, kinds, lobby });
   }
 
+  // The tyre a simulation race is started on. This is the only place to pick it: the grid cannot wait for one player
+  // (js/tyrepanel.js).
+  function tyreRow({ it, draw }, session) {
+    if (session && session.set.mode === 'arcade') return null;
+    const { raceDefaults } = F1.Game, IDS = ['auto', ...F1.TyrePanel.TYRES], at = Math.max(0, IDS.indexOf(raceDefaults.roomTyre));
+    const turn = by => {
+      raceDefaults.roomTyre = IDS[(at + by + IDS.length) % IDS.length];
+      F1.Game.saveRace();
+      draw();
+    };
+    const say = 'Auto: your engineer picks, with rain tyres on a wet grid';
+    const row = E('div', 'mp-opt', { key: 'tyre' },
+      E('span', 'mp-on', 'Starting tyre', E('small', '', say)),
+      E('span', 'mp-ov', icon('left', 'ar-l'), E('b', '', at ? F1.Car.COMPOUNDS[IDS[at]].name : 'AUTO'), icon('right', 'ar-r')));
+    const press = ev => turn(ev && ev.target.closest && ev.target.closest('.ar-l') ? -1 : 1);
+    return it(row, 'tyre', press, { left: () => turn(-1), right: () => turn(1) });
+  }
+
   // circuits, car, kinds of race, open races, decisions and reports
   function otherPages(P) {
     const { it, map, go, head, flag, p, S, myCar, T, team, snd, mine, car, myName, btn, secs, signal, told, host, hostOpen, error, root, over, say,
@@ -440,8 +458,8 @@
     }
     function carView() {
       const s = S(), c = myCar(), used = new Map(s ? s.list().filter(q => q.id !== s.me).map(q => [q.team * 2 + q.driver, q.name]) : []), look = V.look !== '' && +V.look >= 0 ? +V.look : c.team * 2 + c.driver, t = T[look >> 1];
-      return [head('Your car'), E('main', 'mp-main mp-cars', { key: 'cars' }, T.map((x, k) => E('div', 'mp-team', { key: x.id, vars: team(k) }, E('i'), E('b', '', x.name), x.drivers.map((d, j) => { const n = k * 2 + j, by = used.get(n), my = c.team === k && c.driver === j; return it(E('div', 'mp-num' + (my ? ' on' : '') + (by ? ' off' : ''), E('b', '', String(d[3])), E('small', '', by || (my ? 'Yours' : ''))), 'n' + n, () => { if (by) { snd('back'); return; } mine({ team: k, driver: j }); if (s) go(''); else { V.look = n; P.draw(); } }, { first: my, focus: () => { if (V.look !== n) { V.look = n; P.draw(); } } }); })))),
-        E('aside', 'mp-side mp-me mp-me-big', { key: 'me', vars: team(look >> 1) }, car(look >> 1, 'front34'), E('div', 'mp-trk-t', E('h2', '', t.name), p('mp-trk-p', used.has(look) ? `Number ${t.drivers[look & 1][3]} is taken by ${used.get(look)}.` : `Number ${t.drivers[look & 1][3]}, ${t.engine}. Rating ${t.rating}.`)), myName(), E('div', 'mp-row', btn('back', s ? 'Back to the lobby' : 'Done', () => go(''))))];
+      return [head('Your car and tyres'), E('main', 'mp-main mp-cars', { key: 'cars' }, T.map((x, k) => E('div', 'mp-team', { key: x.id, vars: team(k) }, E('i'), E('b', '', x.name), x.drivers.map((d, j) => { const n = k * 2 + j, by = used.get(n), my = c.team === k && c.driver === j; return it(E('div', 'mp-num' + (my ? ' on' : '') + (by ? ' off' : ''), E('b', '', String(d[3])), E('small', '', by || (my ? 'Yours' : ''))), 'n' + n, () => { if (by) { snd('back'); return; } mine({ team: k, driver: j }); if (s) go(''); else { V.look = n; P.draw(); } }, { first: my, focus: () => { if (V.look !== n) { V.look = n; P.draw(); } } }); })))),
+        E('aside', 'mp-side mp-me mp-me-big', { key: 'me', vars: team(look >> 1) }, car(look >> 1, 'front34'), E('div', 'mp-trk-t', E('h2', '', t.name), p('mp-trk-p', used.has(look) ? `Number ${t.drivers[look & 1][3]} is taken by ${used.get(look)}.` : `Number ${t.drivers[look & 1][3]}, ${t.engine}. Rating ${t.rating}.`)), myName(), tyreRow(P, s), E('div', 'mp-row', btn('back', s ? 'Back to the lobby' : 'Done', () => go(''))))];
     }
     // ----- open races: a board of what is on, and what to do -----
     const LAPS = { short: 'Up to 3 laps', medium: '4 to 8 laps', long: '9 laps or more' };

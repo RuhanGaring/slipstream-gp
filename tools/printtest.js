@@ -9,9 +9,10 @@ let failed = 0; const say = (ok, name, text) => { if (!ok) failed++; console.log
 
 // ---------- a player's own settings, out of the game's own code ----------
 const G = src('game.js'), UI = src('ui.js'), cutOut = (from, to) => { const a = G.indexOf(from), b = G.indexOf(to, a); if (a < 0 || b < 0) throw new Error('js/game.js has no "' + from + '" any more'); return G.slice(a, b + to.length); };
-const make = new Function('Game', 'Tracks', 'F1', 'trackHour', cutOut('  function wxCfg(', '\n  }\n') + cutOut('  function cfgFromFlow(', '\n  }\n') + 'return cfgFromFlow;');
-const KEYS = new Set([...cutOut('  function wxCfg(', '\n  }\n').matchAll(/\bR\.(\w+)/g), ...cutOut('  function cfgFromFlow(', '\n  }\n').matchAll(/\bR\.(\w+)/g), ...UI.matchAll(/\bR\.(\w+) = v/g), ...cutOut("raceDefaults: kept('slip_race', {", '}').matchAll(/(\w+):/g)].map(m => m[1])); KEYS.delete('assign'); KEYS.delete('raceDefaults');
-const ODD = { weather: ['rain', 'heavy', 'mixed', 'sunny'], tod: [5.5, 12, 23], safetyCar: ['always', 'on', 'off'], damage: ['full', false, true], damageArcade: ['full', 'off'], crash: ['beam', 'std'], compound: ['S', 'H', 'W'], difficulty: [0, 4, 5], laps: [50, 7, 1], grid: ['back', 1, 'random'], field: [2, 20, 5], collisions: ['off', 'strict'] }, ANY = [0, 1, 2, true, false, 0.2, 0.9, 'x', null, 40];
+const RACE_CFG = ['wxCfg', 'startTyre', 'cfgFromFlow'].map(name => cutOut(`  function ${name}(`, '\n  }\n')).join('');
+const make = new Function('Game', 'Tracks', 'F1', 'trackHour', cutOut('  const isTrial = ', ';\n') + RACE_CFG + 'return cfgFromFlow;');
+const KEYS = new Set([...RACE_CFG.matchAll(/\bR\.(\w+)/g), ...UI.matchAll(/\bR\.(\w+) = v/g), ...cutOut("raceDefaults: kept('slip_race', {", '}').matchAll(/(\w+):/g)].map(m => m[1])); KEYS.delete('assign'); KEYS.delete('raceDefaults');
+const ODD = { weather: ['rain', 'heavy', 'mixed', 'sunny'], tod: [5.5, 12, 23], safetyCar: ['always', 'on', 'off'], damage: ['full', false, true], damageArcade: ['full', 'off'], crash: ['beam', 'std'], compound: ['S', 'H', 'W'], roomTyre: ['S', 'M', 'I'], absL: [0, 3, 10], tcL: [0, 3, 10], difficulty: [0, 4, 5], laps: [50, 7, 1], grid: ['back', 1, 'random'], field: [2, 20, 5], collisions: ['off', 'strict'] }, ANY = [0, 1, 2, true, false, 0.2, 0.9, 'x', null, 40];
 function player(seed) {
   const r = U.rng(seed), one = a => a[Math.floor(r() * a.length)], R = {}; for (const k of KEYS) R[k] = one(ODD[k] || ANY);
   const D = Object.fromEntries(C.TUNE.map(t => [t.id, t.def])), V = Object.fromEntries(C.TUNE.map(t => [t.id, t.min + r() * (t.max - t.min)])); D.physPower = 1; V.physPower = 0.8 + r();

@@ -1419,7 +1419,9 @@
     // the MGU-K's torque, referred to the crank (C5.2.11), caps its power at this engine speed (W, at the shaft)
     const omegaE = Math.max(rpm, 3000) * 2 * Math.PI / 60, kTorqueW = E2.ktMax * omegaE;
     if (c.ssLock && kmh >= E2.ssV) c.ssLock = 0; // (C5.2.12: deployment from a standing start only from 50 km/h)
-    const EM = ERS_MODES[c.ersMode || 0];
+    // (c.fullBattery, a time trial: the store never runs down, so nothing is saved or metered, whatever the mode; what
+    // slows the car off the pedal stays as it is with a battery that has room)
+    const endless = !!c.fullBattery, EM = ERS_MODES[endless ? 0 : c.ersMode || 0];
     // (the engine's torque lags the pedal: iceUp rising, iceDn falling; a gearshift's cut is the ignition's, not this)
     if (c.v2) c.iceLvl += (throttle - c.iceLvl) * Math.min(1, dt / (throttle > c.iceLvl ? E2.iceUp : E2.iceDn));
     else c.iceLvl = throttle;
@@ -1441,7 +1443,8 @@
       const safe = eAbove > 0 ? Math.sqrt(E2.plFree * E2.plFree + 2 * rate * eAbove) : 0;
       const val = c.kVal = tr.brkNext ? 1e6 * tr.brkNext[c.loc.i] / (m * Math.pow(Math.max(5, speed), 3)) : 1e9;
       const starved = !c.overtake && c.soc < EM.clip && kmh > E2.sclipV;
-      const want = c.overtake || (val >= EM.dv && !starved) ? Math.min(sp.kMax * kScale * budget * cut, safe) : 0;
+      const most = endless ? sp.kMax * kScale : Math.min(sp.kMax * kScale * budget * cut, safe);
+      const want = endless || c.overtake || (val >= EM.dv && !starved) ? most : 0;
       // The power-limited rules (C5.12.4 to C5.12.7): flat out above plV the ceiling may only come down at their
       // pace (a first step of at most plStep held plHold, then plRate, free under plFree); off the pedal or slower it
       // follows the management at once. Overtake may raise it (C5.12.5); in a gearshift it may drop at once.
@@ -1504,7 +1507,8 @@
       const liftHarvest = Math.min(sp.kMax * kScale / ETA, LIFT_GRIP * rearGrip * speed) * EM.lift * U.clamp((kmh - E2.liftV) / E2.liftV, 0, 1) * U.clamp((1 - sideUse) / E2.liftSide, 0, 1);
       // (under braking the MGU-K takes all it can, up to its full power: brake-by-wire takes it out of
       // what the rear brakes were asked for, so the braking itself is the same)
-      const want = (brake > 0.05 ? sp.kMax * kScale / ETA : liftHarvest) * (c.soc < 1 && (c.lapHarv || 0) < harvestCap(c, tr) ? 1 : 0);
+      const room = endless || (c.soc < 1 && (c.lapHarv || 0) < harvestCap(c, tr));
+      const want = !room ? 0 : brake > 0.05 ? sp.kMax * kScale / ETA : liftHarvest;
       // (under braking only as much as the rear brakes were asked for: ABS trims the friction brakes,
       // which is what stops a rear lock, and the regen comes out of what they would have done)
       const Tdem = brake > 0.05 ? sp.brakeMax * brake * (1 - bias) * sp.R * Math.min(W[2].bmod, W[3].bmod) : 1e9;
@@ -1518,10 +1522,10 @@
     // battery
     // deploying drains the battery; clipping and regeneration charge it at ETA (at most kMax at the battery)
     const inP = Math.min(sp.kMax * kScale, ((Pk < 0 ? -Pk : 0) + regenP) * ETA);
-    c.soc = U.clamp(c.soc + ((Pk > 0 ? -Pk : 0) + inP) * dt / sp.battery, 0, 1);
+    c.soc = endless ? 1 : U.clamp(c.soc + ((Pk > 0 ? -Pk : 0) + inP) * dt / sp.battery, 0, 1);
     // energy recovered this lap (at the battery, as the rules count it), against the circuit's allowance
     if (c.harvLap !== c.lap) { c.harvLap = c.lap; c.lapHarv = 0; }
-    c.lapHarv += inP * dt;
+    if (!endless) c.lapHarv += inP * dt;
     if (c.overtake) c.otLap = c.lap; // (Overtake mode on this lap: its extra allowance)
     c.harvCap = harvestCap(c, tr); // (read by the HUD)
     c.deploy = Pk > 0 ? Pk / sp.kMax : 0; c.harvest = regenP > 0 || Pk < 0 ? 1 : 0;

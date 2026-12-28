@@ -340,11 +340,20 @@
   const S = {};
   const INVITED = { test: () => /[#&]join=/.test(location.hash) || /[?&]room=/i.test(location.search) }, VER = (/\?v=\w+/.exec((document.currentScript && document.currentScript.src) || '') || [''])[0]; // (js/net.js: an invitation's link or a room's; this build's stamp)
 
+  const afterTitle = () => (INVITED.test() ? 'net' : F1.Game.firstRun() ? 'welcome' : 'main');
+  // (a word about the graphics card, for those whose browser leaves it idle)
+  S.gpucard = ({ notice }) => F1.GpuCard.screen({ h, foot }, notice, () => go(afterTitle()));
+  function leaveTitle() {
+    const notice = F1.GpuCard.notice();
+    if (notice) go('gpucard', { notice });
+    else go(afterTitle());
+  }
+
   S.title = () => {
     const el = h('div');
     el.innerHTML = `<div class="stage"><div class="brand"><span class="w1">SLIPSTREAM</span><span class="w2">GRAND PRIX</span></div><div class="press">${F1.Game.mobile && F1.Game.mobile() ? 'TAP TO START' : [...(navigator.getGamepads ? navigator.getGamepads() : [])].some(g => g) ? 'PRESS ENTER OR A' : 'PRESS ENTER'}</div></div>
       <div class="legal">A fictional championship: teams, drivers and circuits are original. 2026 car models by Dave Love SketchFab (@Tyler_Dave), CC BY 4.0, modified; safety car: "CarConcept" by Eric Chadwick, Darmstadt Graphics Group (Khronos glTF sample assets), CC BY 4.0, modified; liveries and logos belong to their owners, no affiliation. Textures and skies: Poly Haven, ambientCG (CC0). Spa terrain: Copernicus DEM GLO-30, (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; map data (c) OpenStreetMap contributors, ODbL. See CREDITS.md.</div>`;
-    return { el, items: [], pad: { PadStart: 'Enter' }, onKey: c => { if (c === 'Enter' || c === 'Space' || c === 'NumpadEnter') { Audio.init(); Audio.ui.select(); F1.Game.menuMusic(); go(INVITED.test() ? 'net' : F1.Game.firstRun() ? 'welcome' : 'main'); return true; } return false; }, click: true };
+    return { el, items: [], pad: { PadStart: 'Enter' }, onKey: c => { if (c === 'Enter' || c === 'Space' || c === 'NumpadEnter') { Audio.init(); Audio.ui.select(); F1.Game.menuMusic(); leaveTitle(); return true; } return false; }, click: true };
   };
 
   // The home hub: a few tabs along the top (Q and E, or LB and RB, switch them), each with a
@@ -623,6 +632,11 @@
   }
   // a circuit of the player's own from the generator: not one of the default ones, which are generated maps too
   const isGen = id => /^gen2?-/.test(id || '') && !F1.Tracks.isDefault(id);
+  // the player's best lap on a circuit in what the menus are set to: a time trial or a race, and its handling
+  function bestFor(id) {
+    const { flow } = F1.Game;
+    return F1.Game.bestLap(id, flow.mode, flow.kind === 'tt');
+  }
   const statCells = (tr, best) => `<div><b>${(tr.L / 1000).toFixed(3)}<small>KM</small></b><span>Circuit length</span></div><div><b>${tr.apexes.length}</b><span>Corners</span></div><div><b>${tr.drs.length}</b><span>Overtake zones</span></div><div><b>${best ? U.fmtTime(best) : 'NO TIME'}</b><span>Your best</span></div>`;
 
   // the first time only: what kind of driver is this? Each answer sets up the game and starts a race
@@ -660,13 +674,15 @@
     const top = h('div', 'pf-stats', stat(P.races, 'Races') + stat(P.wins, 'Wins') + stat(P.podiums, 'Podiums') + stat(P.fastest, 'Fastest laps') + stat(P.laps, 'Laps') + stat(Math.round(P.km).toLocaleString(), 'Km driven') + stat(won + ' / ' + T.length, 'Trophies'));
     wrap.appendChild(top);
     const two = h('div', 'pf-two');
+    // (in the order of the table's columns)
+    const lapsOn = id => [false, true].flatMap(trial => ['arcade', 'sim'].map(mode => F1.Game.bestLap(id, mode, trial)));
     // (the circuits offered, then any the game has dropped where the player has a record)
-    const dropped = F1.Tracks.DEFS.concat(F1.Tracks.REAL).filter(d => F1.Tracks.isOld(d.id) && (P.tracks[d.id] || F1.Game.bestLap(d.id, 'arcade') || F1.Game.bestLap(d.id, 'sim')));
+    const dropped = F1.Tracks.DEFS.concat(F1.Tracks.REAL).filter(d => F1.Tracks.isOld(d.id) && (P.tracks[d.id] || lapsOn(d.id).some(Boolean)));
     const rows = F1.Tracks.list().concat(dropped).map(d => {
-      const r = P.tracks[d.id] || {}, a = F1.Game.bestLap(d.id, 'arcade'), s = F1.Game.bestLap(d.id, 'sim');
-      return `<tr><td>${esc(d.name)}</td><td>${r.races || 0}</td><td>${r.best ? 'P' + r.best : '-'}</td><td>${a ? U.fmtTime(a) : '-'}</td><td>${s ? U.fmtTime(s) : '-'}</td></tr>`;
+      const r = P.tracks[d.id] || {}, laps = lapsOn(d.id).map(t => `<td>${t ? U.fmtTime(t) : '-'}</td>`).join('');
+      return `<tr><td>${esc(d.name)}</td><td>${r.races || 0}</td><td>${r.best ? 'P' + r.best : '-'}</td>${laps}</tr>`;
     }).join('');
-    const tbl = h('div', 'pf-tbl', `<table class="res"><tr><th>CIRCUIT</th><th>RACES</th><th>BEST</th><th>ARCADE LAP</th><th>SIM LAP</th></tr>${rows}</table>`);
+    const tbl = h('div', 'pf-tbl', `<table class="res laps"><tr><th>CIRCUIT</th><th>RACES</th><th>BEST</th><th>ARCADE LAP</th><th>SIM LAP</th><th>ARCADE TRIAL</th><th>SIM TRIAL</th></tr>${rows}</table>`);
     const tro = h('div', 'pf-tro', T.map(t => `<div class="${P.trophies[t[0]] ? 'got' : ''}"><b>${t[1]}</b><span>${t[2]}</span></div>`).join(''));
     two.appendChild(tbl); two.appendChild(tro);
     wrap.appendChild(two);
@@ -741,7 +757,7 @@
         el: e,
         onFocus: () => {
           const tr = peek(d.id);
-          setInfo(d.name, `${flag(d.flag)}<span>${esc(d.country.toUpperCase())}</span><span class="dot"></span><span>${d.imported ? 'IMPORTED TRACK' : `${F1.Tracks.kindName(d).toUpperCase()}</span><span class="dot nof"></span><span class="nof">CIRCUIT ${k + 1} OF ${nOurs}`}</span>`, d.blurb, statCells(tr, F1.Game.bestLap(d.id, flow.mode)));
+          setInfo(d.name, `${flag(d.flag)}<span>${esc(d.country.toUpperCase())}</span><span class="dot"></span><span>${d.imported ? 'IMPORTED TRACK' : `${F1.Tracks.kindName(d).toUpperCase()}</span><span class="dot nof"></span><span class="nof">CIRCUIT ${k + 1} OF ${nOurs}`}</span>`, d.blurb, statCells(tr, bestFor(d.id)));
           requestAnimationFrame(() => drawTrackMap(cv, tr, { corners: true, w: 6, pad: 30 }));
         },
         activate: () => { flow.track = d.id; go(flow.kind === 'spectate' ? 'setup' : 'team'); },
@@ -1007,7 +1023,7 @@
       map.classList.remove('busy');
       nameEl.textContent = def.name;
       subEl.textContent = `${def.country}  /  ${M.label(flow.genStyle, def.id)}  /  SEED ${flow.genSeed}${hour != null && (hour >= 20 || hour < 5) ? '  /  NIGHT RACE' : ''}`.toUpperCase();
-      const best = F1.Game.bestLap(def.id, flow.mode);
+      const best = bestFor(def.id);
       statsEl.innerHTML = `<div><b>${(tr.L / 1000).toFixed(3)} km</b><span>LENGTH</span></div><div><b>${tr.apexes.length}</b><span>CORNERS</span></div><div><b>${tr.drs.length}</b><span>OVERTAKE ZONES</span></div><div><b>${best ? U.fmtTime(best) : 'None yet'}</b><span>YOUR BEST LAP</span></div>`;
       requestAnimationFrame(() => drawTrackMap(cv, tr, { corners: true, num: 21 }));
     };
@@ -1149,7 +1165,7 @@
     const del = () => { const m = cur(); if (m) { genDelete(m.id); go('genSaved'); } };
     const trainIt = () => { const m = cur(); if (m && !naming && F1.TrainLab) { F1.GenMenu.hold(flow, m); F1.LearnJob.restore(m.id); F1.TrainLab.open(m.id, { onClose: () => go('genSaved') }); } };
     maps.forEach(m => {
-      const best = F1.Game.bestLap(m.id, flow.mode);
+      const best = bestFor(m.id);
       const e = h('div', 'gx-card', `<canvas></canvas><b></b><small>${F1.GenMenu.label(m.style, m.id)}  /  SEED ${esc(m.seed)}</small><small>${m.km.toFixed(2)} KM  /  ${m.corners} CORNERS  /  ${best ? U.fmtTime(best) : 'NOT RACED'}</small><small class="gx-ai">${(() => { F1.LearnJob.restore(m.id); const di = F1.LearnJob.deepInfo(m.id); return di && !di.partial && !di.none ? 'AI: FULLY TRAINED' : di ? 'AI: PART TRAINED' : F1.LearnJob.status(m.id).state === 'done' ? 'AI: QUICK LEARNED' : 'AI: NOT TRAINED'; })()}</small>`);
       e.querySelector('b').textContent = m.name;
       grid.appendChild(e);
@@ -1264,7 +1280,7 @@
     const r = h('h2', 'acx-h'); r.textContent = list.length ? 'Your imported tracks' : 'Nothing imported yet'; right.appendChild(r);
     const busy = AX.step === 'reading' || AX.step === 'working', box = h('div', 'acx-list'); right.appendChild(box);
     if (!busy) list.forEach(e => {
-      const d = e.def, best = F1.Game.bestLap(d.id, flow.mode), w = row(d.name, [(e.lite.L / 1000).toFixed(2) + ' km', e.lite.apexes.length + ' corners', mb(e.bytes), best ? U.fmtTime(best) : 'not raced'].join(', '), () => race(d.id), { to: box });
+      const d = e.def, best = bestFor(d.id), w = row(d.name, [(e.lite.L / 1000).toFixed(2) + ' km', e.lite.apexes.length + ' corners', mb(e.bytes), best ? U.fmtTime(best) : 'not raced'].join(', '), () => race(d.id), { to: box });
       w.classList.add('acx-k'); const c = h('canvas'); w.prepend(c); const bar = h('div', 'acx-a'); w.appendChild(bar);
       const b = (text, fn) => { const q = h('button', '', ''); q.type = 'button'; q.textContent = text; q.addEventListener('click', ev => { ev.stopPropagation(); fn(q); }); bar.appendChild(q); return q; };
       const own = items[items.length - 1].keys = {};
@@ -1388,6 +1404,16 @@
   const cloudOf = R => (R.cloudLv == null ? 0.75 : R.cloudLv), rainOf = R => (R.rainLv == null ? (R.weather === 'heavy' ? 0.8 : R.weather === 'light' ? 0.4 : 0.6) : R.rainLv);
   // (arcade and simulation keep their own damage setting and racing line)
   const damageOf = (R, x) => (!x.sim ? R.damageArcade || 'off' : R.damage === true ? 'limited' : R.damage === false ? 'off' : R.damage || 'full');
+  // the starting tyre: picked on the grid ('ask'), left to the engineer ('auto'), or always the same. A time trial and a race
+  // one only watches have nothing to ask, and a time trial is dry
+  const SLICKS = ['S', 'M', 'H'];
+  const tyreName = v => ({ ask: 'On the grid', auto: 'Auto' })[v] || F1.Car.COMPOUNDS[v].name.toLowerCase();
+  const startTyre = (R, x) => (x.watch || x.tt) && !SLICKS.includes(R.compound) ? 'auto' : R.compound;
+  function tyreSay(x) {
+    if (x.watch) return `For the car of ${x.driver} only. The other teams choose for themselves`;
+    if (x.tt) return 'Auto is the medium tyre';
+    return 'On the grid: you pick before every start, and the race waits for you. Auto: your engineer picks';
+  }
   const hasOriginal = x => x.kind !== 'champ' && !!F1.ACImport && F1.ACImport.canOriginal(x.track);
   const SETUP = [
     { id: 'race', name: 'Race', on: x => !x.tt, rows: [
@@ -1419,7 +1445,10 @@
       { ...OPT.tod, get: R => (R.tod == null ? 'track' : R.tod), set: (R, v) => { R.tod = v; } },
     ] },
     { id: 'car', name: 'Car', on: x => x.sim, rows: [
-      { name: 'Starting tyre', say: x => (x.watch ? `For the car of ${x.driver} only. The other teams choose for themselves` : x.tt ? 'Auto is the medium tyre' : 'Auto is the choice of your engineer, with rain tyres on a wet grid'), of: ['auto', 'S', 'M', 'H'], get: R => R.compound, set: (R, v) => { R.compound = v; }, text: v => (v === 'auto' ? 'AUTO' : F1.Car.COMPOUNDS[v].name) },
+      {
+        name: 'Starting tyre', say: tyreSay, of: x => (x.watch || x.tt ? ['auto', ...SLICKS] : ['ask', 'auto', ...F1.TyrePanel.TYRES]),
+        get: startTyre, set: (R, v) => { R.compound = v; }, text: v => tyreName(v).toUpperCase(),
+      },
       { name: 'Car setup', say: 'Default is the balanced setup the AI drivers use. Custom is your own', on: x => !x.watch, of: [false, true], get: R => !!R.setupOn, set: (R, v) => { R.setupOn = v; }, text: v => (v ? 'CUSTOM' : 'DEFAULT') },
       { name: 'Edit car setup', say: 'Wings, differential, geometry, suspension, brakes, tyres', on: x => !x.watch, needs: R => !!R.setupOn, open: 'carsetup' },
     ] },
@@ -1534,7 +1563,7 @@
           ${kind === 'weekend' || kind === 'champ' ? `<div><span>Format</span><b>${{ race: 'Race only', quali: 'Qualifying, race', full: 'Practice, qualifying, race' }[kind === 'champ' ? R.chFmt || 'race' : R.wkFmt || 'full']}</b></div>` : ''}
           ${!x.tt ? `<div><span>Distance</span><b>${R.laps} laps</b></div><div><span>${x.watch ? 'Field' : 'Opponents'}</span><b>${x.watch ? R.field : R.field - 1}, ${Data.DIFFICULTY[R.difficulty].name.toLowerCase()}</b></div>` : ''}
           <div><span>Weather</span><b>${wx}</b></div>
-          ${sim && !x.watch ? `<div><span>Tyre</span><b class="c-${R.compound}">${R.compound === 'auto' ? 'auto' : F1.Car.COMPOUNDS[R.compound].name.toLowerCase()}</b></div><div><span>Car setup</span><b>${R.setupOn ? 'Custom' : 'Default'}</b></div>` : ''}
+          ${sim && !x.watch ? `<div><span>Tyre</span><b class="c-${startTyre(R, x)}">${tyreName(startTyre(R, x))}</b></div><div><span>Car setup</span><b>${R.setupOn ? 'Custom' : 'Default'}</b></div>` : ''}
         </div>`;
       Skin.part('raceinfo', info, { kind, track: def, team: t, driver: flow.driver || 0, options: R, sim });
       const cv = info.querySelector('canvas');
@@ -2456,7 +2485,7 @@
     const wrap = h('div', 'menu-wrap stage');
     const race = o.race, p = race.player, tr = race.track, valid = p.lapTimes.filter(l => l.valid), secs = p.bestSecs || [];
     const ideal = secs.every(s => isFinite(s)) ? secs[0] + secs[1] + secs[2] : null;
-    const pb = F1.Game.bestLap(tr.id, race.handling);
+    const pb = F1.Game.bestLap(tr.id, race.handling, race.trial);
     const wrecked = F1.Game.wrecked, unwreck = wrecked && F1.Game.canUnwreck();
     const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
     const title = wrecked ? 'RETIRED' : 'SESSION COMPLETE';
