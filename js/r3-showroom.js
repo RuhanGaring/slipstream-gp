@@ -365,9 +365,9 @@ void main(){
     try { S.R.render(S.scene, S.cam); } catch (e) { /* drawn on first show instead */ } finally { studioUniforms(false); }
   }
 
-  // Under the menu, once it is up: every team's car made and its programs built and drawn once (on Direct3D a program is
-  // only finished at its first draw), so that team select waits on nothing. One car a task, for the menu to answer between
-  // them. `stopped` says that a race is loading: what is not done by then is done when the showroom is first seen.
+  // Every team's car made and its programs built and drawn once (on Direct3D a program is only finished at its first draw).
+  // One car a task, for the menu to answer between them. `stopped` says that a race is loading: what is not done by then is
+  // done when that car is first seen.
   const BUILD_WAIT = 30000;
   async function warm(stopped) {
     if (!S.scene && !build()) return;
@@ -381,13 +381,25 @@ void main(){
       alone(car, ready);
       await pause();
     }
+    const met = new WeakMap();
     for (const car of cars) {
       while (!stopped() && !alone(car, ready) && performance.now() - t0 < BUILD_WAIT) await F1.U.wait(15);
       if (stopped()) return;
       await F1.R3FirstUse.learn(S.R, stopped);
-      await F1.R3FirstUse.inPortions(S.R, () => alone(car, drawOnce), stopped);
+      await F1.R3FirstUse.inPortions(S.R, () => alone(car, drawOnce), stopped, met);
       await pause();
     }
+  }
+
+  // Team select is open: the teams not looked at yet are made ready behind the one that is, once the next race's own things
+  // are. Not before anybody looks: their programs are a quarter of all the game has, and the default menus show photographs.
+  let warming = false;
+  async function opened(stopped) {
+    if (warming) return;
+    warming = true;
+    await F1.Startup.finished;
+    await warm(stopped);
+    warming = false;
   }
 
   // A photograph of a car on nothing (its own shade under it): RGBA bytes, top row first, w by h. For the menus'
@@ -427,5 +439,5 @@ void main(){
     S.seen = false;
   }
 
-  F1.R3Show = { render, warm, hide, view, photo, VIEW, repaint: () => { S.wallKey = null; } };
+  F1.R3Show = { render, opened, hide, view, photo, VIEW, repaint: () => { S.wallKey = null; } };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -2375,6 +2375,7 @@
     const v = F1.Skin ? F1.Skin.showroom(id) : id === 'team' || id === 'driver' ? {} : null;
     if (Game.state === 'menu') sh.className = v ? 'on show' : 'on';
     if (F1.R3Show && F1.Skin && (F1.Skin.active || Game.showView)) { Game.showView = F1.Skin.active; F1.R3Show.view(F1.Skin.active ? v : null); }
+    if (v && id === 'team' && R3ok) F1.R3Show.opened(() => Game.state !== 'menu');
     if (!v) Game.showcase(null);
     else if (id !== 'team' && id !== 'driver') { const L = Game.lastRun && Game.lastRun(); Game.showcase(v.team != null ? v.team : L ? L.team : Game.flow.team || 0, v.driver != null ? v.driver : L ? L.driver : 0); }
   };

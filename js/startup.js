@@ -16,6 +16,8 @@
   let up = false;           // the menu is on the screen
   let aside = false;        // a race is loading: what is not begun yet is left out
   let unbreakable = null;   // the part under way that a race has to wait for
+  let finish = null;        // ends `finished`
+  const finished = new Promise(resolve => { finish = resolve; }); // the next race's things are ready, or left to the race itself
 
   // The game's files against the offline cache (js/offline.js): changed code is fetched now and the page opened again with
   // it, once; all else comes in the background later.
@@ -91,7 +93,6 @@
     { name: 'textures and cars', line: 'Loading textures and cars', work: loadPictures, needed: true, whole: true },
     { name: 'circuit', line: 'Building the circuit', work: game.circuit.build, whole: true },
     { name: 'shaders', work: () => (game.renderer ? countedShaders(game.circuit.warm) : null) },
-    { name: 'showroom', work: () => (game.renderer ? F1.R3Show.warm(() => aside) : null) },
     { name: 'skies', work: () => (game.renderer ? F1.R3T.venuesLater() : null) },
   ];
 
@@ -108,13 +109,14 @@
       log(name);
     }
     making('');
+    finish();
     if (G.__game) G.__game.ready = true;
     await U.wait(IDLE_BEFORE_DOWNLOAD);
     if (downloadRest) downloadRest().catch(e => console.warn('offline download:', e));
   }
 
   F1.Startup = {
-    begin, menuShown,
+    begin, menuShown, finished,
     menuUp: () => up,
     standAside() {
       aside = true;
