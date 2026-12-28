@@ -96,6 +96,23 @@
     G.__later = U.later; // (three's compileAsync polls with it: js/vendor/three.min.js)
   }
 
+  // text into the clipboard; whether it got there. (where the browser refuses the newer way: by selecting it in a field)
+  U.copyText = async text => {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) { /* refused, or not there: the older way */ }
+    const field = document.createElement('input');
+    field.value = text;
+    field.style.cssText = 'position:fixed;opacity:0';
+    document.body.appendChild(field);
+    field.select();
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch (e) { /* neither way */ }
+    field.remove();
+    return copied;
+  };
+
   // a named span of the loading on the browser's performance timeline (tools/loadbench.py reads them)
   U.measure = (name, start, end) => {
     try { performance.measure(name, { start, end: end == null ? performance.now() : end }); } catch (e) { /* no User Timing here */ }

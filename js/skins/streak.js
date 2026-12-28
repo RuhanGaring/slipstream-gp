@@ -614,7 +614,7 @@
   const FIGS = {
     Themes: look,
     'Time of day': SKY, Weather: SKY, 'Cloud cover': (g, w, hh) => sky(g, w, hh, Object.assign({}, RS(), { weather: 'cloudy' })), 'Rain intensity': (g, w, hh) => sky(g, w, hh, Object.assign({}, RS(), { weather: 'rain' })),
-    'Grid position': GRID, 'Grid size': GRID, 'Starting tyre': (g, w, hh, v) => tyres(g, w, hh, v === 'auto' ? ['S', 'M', 'H'] : [v]), 'Mandatory pit stop': (g, w, hh, v) => tyres(g, w, hh, v ? ['S', 'M'] : ['M']), Damage: hurt,
+    'Grid position': GRID, 'Grid size': GRID, 'Starting tyre': (g, w, hh, v) => tyres(g, w, hh, v === 'auto' || v === 'ask' ? ['S', 'M', 'H'] : [v]), 'Mandatory pit stop': (g, w, hh, v) => tyres(g, w, hh, v ? ['S', 'M'] : ['M']), Damage: hurt,
     ABS: aid('brake'), 'Traction control': aid('exit'), 'Steering limiter': aid('steer'), 'Brake help': help2('brake'), 'Steering help': help2('all'), 'Racing line': (g, w, hh, v) => corner(g, w, hh, { guide: v, safe: ST().lineSafe === true }), 'Colour-safe guide': (g, w, hh, v) => corner(g, w, hh, { guide: 'full', safe: v }),
     'Master volume': audio(-1), 'Effects volume': audio(1), 'Music volume': audio(2), 'Engine sound': (g, w, hh, v) => waves(g, w, hh, [1], 0, v === 'recorded'),
     Camera: (g, w, hh, v) => camera(g, w, hh, v, ST().zoom || 1), 'Camera zoom': (g, w, hh, v) => camera(g, w, hh, ST().camera || 'chase', v), 'T-cam forward / back': offs('tcam', 0), 'T-cam up / down': offs('tcam', 1), 'T-cam left / right': (g, w, hh, v) => onPhoto(g, w, hh, 'front', [], [390 - v * 200, 20]), 'Cockpit camera forward / back': offs('cockpit', 0), 'Cockpit camera up / down': offs('cockpit', 1), 'Cockpit camera left / right': (g, w, hh, v) => onPhoto(g, w, hh, 'front', [], [390 - v * 220, 92]),

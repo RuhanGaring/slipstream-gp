@@ -112,9 +112,23 @@
   const qrows = (cut, practice) => race().order.map((c, k) => ({ pos: k + 1, out: cut && k >= cut, name: c.driver.first + ' ' + c.driver.last, team: c.team, t: k === 19 ? null : 81.402 + k * 0.137, me: c.isPlayer }));
   // (the generator: one map of the marina, taken once it stands; gen-build is the wait for one)
   const made = details => (F1.GenMenu ? { genStyle: 'bay', genSeed: 1, genAny: false, genId: null, genSets: {}, genDetails: details } : { genStyle: 'classic', genSeed: 7 });
+  // the notice about the graphics card, as on this chip and in this browser
+  function graphics(renderer, agent) {
+    localStorage.setItem('slip_card', 'NVIDIA GeForce RTX 3060 Laptop GPU');
+    go('gpucard', { notice: F1.GpuCard.notice(agent, renderer) });
+  }
   T.screens = {
     title: () => go('title'),
     welcome: () => { saves(false); go('welcome'); },
+    // multiplayer: the player's own car and tyres
+    netcar: async () => {
+      const mine = () => document.querySelector('.mp-pick');
+      go('net');
+      for (let k = 0; k < 100 && !mine(); k++) await wait(100);
+      mine().click();
+    },
+    gpuoff: () => graphics('swiftshader', 'Firefox/'),
+    gpuidle: () => graphics('ANGLE (Intel, Intel(R) UHD Graphics (0x00009BC4) Direct3D11, D3D11)', 'Windows Edg/'),
     'main-new': () => { saves(false); main(0); },
     'main-home': () => { saves(true); main(0); },
     'main-race': () => { saves(true); main(1); },
@@ -168,7 +182,7 @@
   T.open = async name => {
     settle(); F1.Game.race = null; F1.Game.state = 'menu'; shade('on');
     F1.UI.UI.setTab = null;
-    T.screens[name]();
+    await T.screens[name]();
     await frame(); await frame(); await wait(name === 'track' ? 1500 : name.startsWith('gen') || name.startsWith('main') ? 700 : 430);
     if (/^gen(-details|-any)?$/.test(name)) { const t = performance.now(); while (performance.now() - t < 45000 && document.querySelector('#scr-gen .gx-map.busy')) await wait(200); await wait(900); }
     if (name === 'loading') { const el = document.querySelector('#scr-loading'); if (el) el.classList.remove('ready'); }
@@ -214,6 +228,14 @@
     blue: r => { const c = r.order[0]; c.dist = r.player.dist + r.track.L * 0.98; c.loc.s = (r.player.loc.s - 40 + r.track.L) % r.track.L; run(0.1); },
     safety: r => { r.sc = { state: 'out' }; run(null); },
     pit: r => { run(0.2); press('KeyP'); run(0.2, 4); },
+    // the starting tyre, before the lights
+    tyres: r => {
+      r.phase = 'grid';
+      r.green = false;
+      F1.Game.tyres.askStart();
+      F1.Game.tyres.waits();
+      run(0.2, 4);
+    },
     boxing: r => { r.player.brain.pit = { phase: 'approach' }; r.player.limiter = true; r.player.speed = 22.2; run(0.2); },
     messages: r => { run(-0.1); F1.HUD.message('TRACK LIMITS', 'yellow', 'STRIKE 2 OF 3', 9); F1.HUD.message('5 SECOND PENALTY', 'red', 'TRACK LIMITS', 9); F1.HUD.message('FASTEST LAP', 'purple', '1:22.018', 9); },
     damage: r => { const p = r.player; p.dm = F1.Damage && F1.Damage.create ? p.dm : p.dm; if (p.dm) { p.dm.p.fwL = 0.62; p.dm.off.fwR = true; p.dm.puncture[1] = true; } else p.wingDmg = 0.62; p.wheels.forEach((w, k) => { w.wear = [0.71, 0.86, 0.55, 0.6][k]; w.temp = [128, 141, 118, 84][k]; w.blister = 0.4; }); run(1.9); },
@@ -241,7 +263,7 @@
     r.cars.forEach((c, k) => Object.assign(c, kept.car[k])); Object.assign(r, { order: kept.order, laps: kept.laps, fastest: kept.fastest });
     if (kept.off) { const [a, b, c] = JSON.parse(kept.off); p.dm.p = a; p.dm.off = b; p.dm.puncture = c; }
     Object.assign(r, { phase: 'race', green: true, lightsOn: 0, startTime: kept.start, sc: kept.sc, mode: 'sim' });
-    F1.Game.pitMenu = false; $('pitpanel').classList.remove('show'); $('msteer').classList.remove('show'); $('hint').classList.remove('on'); $('fb').classList.remove('on'); document.body.classList.remove('rewinding'); G.__game.Game.mouse.on = false;
+    F1.Game.tyres.forget(); F1.Game.pitMenu = false; $('pitpanel').classList.remove('show'); $('msteer').classList.remove('show'); $('hint').classList.remove('on'); $('fb').classList.remove('on'); document.body.classList.remove('rewinding'); G.__game.Game.mouse.on = false;
     if (F1.HUD.mouse) F1.HUD.mouse(null);
     if (F1.HUD.pit) F1.HUD.pit(null);
     $('center-big').classList.remove('show');

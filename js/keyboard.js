@@ -150,7 +150,7 @@
       // spectating: the viewer has the keys; Esc pauses as in a race
       if (Game.spectate) this.viewerKey(code, code === 'Escape', this.act.pause);
       else if (this.raceKeys.has(code)) this.raceKeys.get(code)(Game.race, Game.race.player);
-      else if (Game.pitMenu) this.act.pitKey(code);
+      else if (Game.pitMenu) Game.tyres.key(code);
     }
 
     makeRaceKeys() {
@@ -174,7 +174,7 @@
 
     pitStrategy(race) {
       if (!race.sim) this.act.pause();
-      else if (race.mode !== 'tt') this.act.pitStrategy();
+      else if (race.mode !== 'tt') this.game.tyres.pitKey();
     }
 
     toggleHud() {
@@ -198,7 +198,7 @@
 
     // energy mode: balanced, hotlap (spend it all), charge (harvest for later)
     nextEnergyMode(race, p) {
-      if (!race.sim || p.finished || p.retired) return;
+      if (!race.sim || p.fullBattery || p.finished || p.retired) return;
       const modes = Car.ERS_MODES, mode = ((p.ersMode || 0) + 1) % modes.length;
       p.ersMode = mode;
       this.act.simAct('set', p, ['ersMode'], mode);

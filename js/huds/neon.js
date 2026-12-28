@@ -108,7 +108,7 @@
         <div class="hd-o"><b data-k="ot"></b><b data-k="tell"></b></div>
         <div class="hd"><canvas></canvas><div class="hd-s"><b data-k="speed"></b><span data-k="unit"></span></div><div class="hd-g"><b data-k="gear"></b></div><div class="hd-r"><b data-k="rpm"></b><span data-k="xm"></span></div><div class="hd-e"><b data-k="soc"></b><span data-k="mode"></span></div></div>
         <div class="hy"><div class="hy-c">${[0, 1, 2, 3].map(k => `<div class="w${k}"><i><u></u></i><b></b></div>`).join('')}${CAR}<div class="hy-t"><b data-k="tyre"></b><span data-k="tlaps"></span><span data-k="ttemp"></span><span data-k="fuel"></span></div></div><div class="hy-d" data-k="dmg"></div><div class="hy-p" data-k="open"></div></div>
-        <div class="hp"><h3>Pit stop</h3><p data-k="advice"></p><div class="hp-t"></div><small data-k="pithint"></small></div>
+        <div class="hp"><h3 data-k="pittitle"></h3><p data-k="advice"></p><div class="hp-t"></div><small data-k="pithint"></small></div>
         <div class="hu"><i class="hu-z"></i><i class="hu-r"></i><i class="hu-o"></i><span data-k="mm"></span></div>
         <div class="hs l"><i></i></div><div class="hs r"><i></i></div>`;
       const s = x => q(box, x), t = {};
@@ -211,6 +211,7 @@
     },
     pit(o) {
       const e = N.e, S = F1.HUD.set; S.on(e.pit, 'on', !!o); S.on(e.box, 'pitting', !!o); if (!o) return;
+      S.text(e.t.pittitle, o.title);
       S.html(e.t.advice, o.advice.replace('ENGINEER: ', 'Engineer: ')); S.text(e.t.pithint, nice(o.hint));
       S.html(e.row, o.tyres.map(c => `<div data-c="${c}" class="${c === o.sel ? 'f' : ''}"><i style="--c:${TY[c]}">${c}</i>${TNAME[c]}</div>`).join(''));
     },
