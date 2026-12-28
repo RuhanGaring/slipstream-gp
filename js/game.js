@@ -1574,6 +1574,7 @@
     };
     U.later(() => {
       showLoading();
+      loadingLine('', 1);
       showStart();
       // (two frames, so the card is painted, and the fade and the card's slide-in done, then the heavy
       // part, once the venue's sky and light probe are in)
@@ -1583,8 +1584,10 @@
       (busy ? busy.then(() => gone() ? null : venueFor(def.id)) : venueFor(def.id)).then(() => gone() ? null : afterPaint(() => {
         if (gone()) return;
         const tL = performance.now();
-        if (UIm.loadingTrack) UIm.loadingTrack(Race.getTrack(def.id));
-        const built = buildWorldAsync(Race.getTrack(def.id)).catch(e => console.warn('stepped build failed, building whole', e));
+        const tr = Race.getTrack(def.id);
+        if (UIm.loadingTrack) UIm.loadingTrack(tr);
+        if (!Game.world || Game.world.tr !== tr) loadingLine('BUILDING THE CIRCUIT', 0);
+        const built = buildWorldAsync(tr).catch(e => console.warn('stepped build failed, building whole', e));
         if (o.net) { netB = built; built.then(() => { if (netB === built) netB = null; }); }
         built.then(() => {
           if (gone()) return;
@@ -1684,7 +1687,7 @@
   // what the start of the game still has under way when a race is started right after the menu came up: the race waits for it
   function showStart() {
     const part = F1.Startup.progress();
-    if (!part) { loadingLine('', 1); return; }
+    if (!part) return;
     const { text, done, all } = part, share = all ? Math.min(done / all, 0.99) : 0;
     loadingLine(text.toUpperCase() + (all ? `  ${done} / ${all}` : ''), share);
     U.later(showStart, 100);
