@@ -642,6 +642,20 @@
       // (the clear coat's own highlight and reflection too: on the paint they are most of the gloss)
       .replace('#include <aomap_fragment>', '  reflectedLight.directSpecular *= uBdA.x; reflectedLight.indirectSpecular *= uBdA.y; reflectedLight.directDiffuse *= uBdC.x; reflectedLight.indirectDiffuse *= uBdC.y;\n#ifdef USE_CLEARCOAT\n  clearcoatSpecularDirect *= uBdA.x; clearcoatSpecularIndirect *= uBdA.y;\n#endif\n#include <aomap_fragment>');
   }
+  // A team running another's car in its own colours: the base colour's hue turned, its luma kept. The angle is a uniform
+  // (cosine, sine; 1, 0 leaves the paint alone), so that every team's car is drawn by the same programs.
+  const HUE_TURN = [
+    '  if (uHue.x < 1.0) {',
+    '    const mat3 toY = mat3(0.299, 0.596, 0.211, 0.587, -0.274, -0.523, 0.114, -0.322, 0.312);',
+    '    const mat3 toR = mat3(1.0, 1.0, 1.0, 0.956, -0.272, -1.106, 0.621, -0.647, 1.703);',
+    '    vec3 yiq = toY * diffuseColor.rgb;',
+    '    yiq.yz = vec2(yiq.y * uHue.x - yiq.z * uHue.y, yiq.y * uHue.y + yiq.z * uHue.x);',
+    '    diffuseColor.rgb = max(toR * yiq, 0.0);',
+    '  }'].join('\n');
+  function hueTurn(sh, turn) {
+    sh.uniforms.uHue = { value: turn };
+    sh.fragmentShader = 'uniform vec2 uHue;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + HUE_TURN);
+  }
   const DECAL = /decal/i;
   function carMat(o, C, hue, BU) {
     const T = i => (i >= 0 ? C.tex[i] : null), kind = surface(o.n);
@@ -662,10 +676,10 @@
       if (DECAL.test(o.n)) m.forceSinglePass = true;
     }
     m.name = o.n;
-    const a = (hue * Math.PI) / 180, turn = hue && p.map;
+    const a = (hue * Math.PI) / 180, turn = new THREE.Vector2(+Math.cos(a).toFixed(5), +Math.sin(a).toFixed(5));
     const isBody = kind !== 'tyre' && kind !== 'rim' && kind !== 'disc';
     const isGlass = kind === 'mirror';
-    m.userData.patchKey = (!isBody ? 'w' + kind : 'ck' + (kind === 'paint' ? 'p' : isGlass ? 'm' : '')) + (turn ? '_hue' + hue : '');
+    m.userData.patchKey = (!isBody ? 'w' + kind : 'ck' + (kind === 'paint' ? 'p' : isGlass ? 'm' : ''));
     // (no sheen: on rubber it lit every tyre's silhouette as a pale rim, against its own shadow most of all)
     // (rubber reflects as any dielectric does, F0 about 0.04: the model's halved specular left the
     // tyres without the satin sheen that rolls over a real slick's shoulder)
@@ -677,15 +691,7 @@
       // out half white paper. It gets the dust alone)
       if (isGlass && F1.R3Dirt) F1.R3Dirt.bodyDust(sh);
       if (kind === 'tyre') tyrePatch(sh, null);
-      // a team running this car in its own colours: the base colour's hue turned (luma kept)
-      if (turn) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', [
-        '#include <map_fragment>',
-        '  { const mat3 toY = mat3(0.299, 0.596, 0.211, 0.587, -0.274, -0.523, 0.114, -0.322, 0.312);',
-        '    const mat3 toR = mat3(1.0, 1.0, 1.0, 0.956, -0.272, -1.106, 0.621, -0.647, 1.703);',
-        `    vec3 yiq = toY * diffuseColor.rgb; float c = ${Math.cos(a).toFixed(5)}, s = ${Math.sin(a).toFixed(5)};`,
-        '    yiq.yz = vec2(yiq.y * c - yiq.z * s, yiq.y * s + yiq.z * c);',
-        '    diffuseColor.rgb = max(toR * yiq, 0.0); }',
-      ].join('\n'));
+      if (p.map) hueTurn(sh, turn);
     };
     return isBody ? F1.R3CockpitLight.receive(m) : m;
   }
@@ -1067,7 +1073,7 @@
     return { F: new Set(F), x, y };
   }
   // The halo's centre pillar, foot and all (2026-12-13), cut out of the full-detail body the same way, so the
-  // driver's view can lose it whole (Settings: Halo, js/r3-shaders.js HALO_PILLAR) and not by boxes, which left
+  // driver's view can lose it whole (Settings: Halo, js/r3-shaders.js HALO_CUT) and not by boxes, which left
   // its curved foot on the dash. The halo's islands: high (above 0.88 m) and not below 0.6 m, from about the
   // driver's back to no further than 1.35 m, within 0.45 m of the centre line (some models build the pillar
   // alone, some the whole halo in one or two pieces), and the narrow pieces on the pillar itself, its decals
@@ -1196,16 +1202,21 @@
       p.G.computeBoundingSphere();
     }
   }
-  // a material's copy for the pillar: the same in every way but the HALO_PILLAR define
+  // a material's copy for the pillar: the same in every way, and by the same program, but for uPillar
+  const PILLAR = { value: 1 };
   function pillarMat(MD, m) {
     const pm = MD.pillarMats || (MD.pillarMats = new Map());
     if (pm.has(m)) return pm.get(m);
     const src = MD.mats[m], ud = src.userData; src.userData = {};
     const c = src.clone(); src.userData = ud;
     c.userData = Object.assign({}, ud);
-    for (const k of ['defaultAttributeValues', 'onBeforeRender', 'onBeforeCompile']) c[k] = src[k];
+    for (const k of ['defaultAttributeValues', 'onBeforeRender']) c[k] = src[k];
+    c.onBeforeCompile = (sh, renderer) => {
+      src.onBeforeCompile(sh, renderer);
+      sh.uniforms.uPillar = PILLAR;
+    };
     if (src.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey) c.customProgramCacheKey = src.customProgramCacheKey;
-    c.defines = Object.assign({}, src.defines, { HALO_PILLAR: '' });
+    c.userData.pillar = true;
     pm.set(m, c);
     return c;
   }
@@ -1299,7 +1310,7 @@
     u.haloShOff = off;
     const sb = u.shBody;
     if (sb) for (const q of sb.halo) q.castShadow = !off;
-    if (u.lodGroups) for (const q of u.lodGroups[0].children) if (q.isMesh && q.material && q.material.defines && 'HALO_PILLAR' in q.material.defines && (!sb || !sb.on)) q.castShadow = !off;
+    if (u.lodGroups) for (const q of u.lodGroups[0].children) if (q.isMesh && q.material && q.material.userData.pillar && (!sb || !sb.on)) q.castShadow = !off;
   }
   // Shadow casters that hang from one moving frame (the steering wheel's spin, the wing flap's
   // hinge), merged the way shadowBody merges the body: the parent's direct children that cast and

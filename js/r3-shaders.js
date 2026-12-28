@@ -126,6 +126,7 @@
     // the halo seen from the driver's seat (Settings: Halo): x 0 shown, 2 hidden (y unused). Set only
     // for the onboard cameras (render3d).
     uHalo: { value: new THREE.Vector2(0, 0.4) },
+    uPillar: { value: 0 }, // (1 on the halo pillar's own draws, js/r3-car.js pillarMat)
     uFieldK: { value: 0.7 },
     // the gravel's coarse stones, clumps and raked relief (groundRunWear 'G'): 1 on, 0 the old trap (G.__aliveOff), set per circuit
     uGravelK: { value: 1 }, uGrain: { get value() { return grainTex(); } }, uGrainK: { value: 1.6 }, // (js: the stones' specks, a texture made once; their contrast)
@@ -694,29 +695,26 @@
     '  }'].join('\n');
   // The halo from the driver's seat, when the player asks for it gone (Settings: Halo): cut only within
   // arm's reach of the camera, so every other car keeps its halo. The centre pillar, foot and all, is its own
-  // draw on the full-detail body (HALO_PILLAR, js/r3-car.js splitHalo) and goes whole; the hoop's sides round
+  // draw on the full-detail body (uPillar, js/r3-car.js splitHalo) and goes whole; the hoop's sides round
   // the cockpit opening and its top go by their place in the car's own frame (much the same on every model),
   // as does the pillar on the lower detail levels.
   const HALO_CUT = [
     '  if (uHalo.x > 1.5 && length(vViewPosition) < 1.7) {',
-    '#ifdef HALO_PILLAR',
-    '    discard;',
-    '#else',
+    '    if (uPillar > 0.5) discard;',
     '    vec3 hp = vHaloP; float az = abs(hp.z), py = 0.97 - 0.69 * (hp.x - 0.75);',
     // (all of the car above 0.8 m ahead of the driver's head; beside and behind it only the hoop's
     // sides, so the airbox and the driver's own helmet stay; and the pillar down toward the nose)
     '    float hoop = step(0.8, hp.y) * step(0.1, hp.x) * step(hp.x, 1.3) * max(step(0.5, hp.x), step(0.15, az) * step(az, 0.45));',
     '    float front = step(0.55, hp.x) * step(hp.x, 1.2) * step(az, 0.09) * step(max(0.75, py - 0.08), hp.y);',
     '    if (hoop + front > 0.5) discard;',
-    '#endif',
     '  }'].join('\n');
   // (the scale also carries the car's row in the soft-body texture, three per row: fade + 3 x row)
   function patchLodFade(sh) {
-    sh.uniforms.uLodJit = U.uLodJit; sh.uniforms.uHalo = U.uHalo;
+    sh.uniforms.uLodJit = U.uLodJit; sh.uniforms.uHalo = U.uHalo; sh.uniforms.uPillar = U.uPillar;
     sh.vertexShader = 'varying float vLodF; varying vec3 vHaloP; varying vec3 vHaloN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vHaloP = position; vHaloN = normal;\n  { float lodS = length(normalMatrix[0]) - 1.0; vLodF = lodS - 3.0 * floor(lodS / 3.0 + 0.25); }');
     // (only where the shader has the view position: the lit materials)
     const halo = /varying vec3 vViewPosition/.test(sh.fragmentShader) ? '\n' + HALO_CUT : '';
-    sh.fragmentShader = 'varying float vLodF; varying vec3 vHaloP; varying vec3 vHaloN; uniform float uLodJit; uniform vec2 uHalo;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + LOD_CUT + halo);
+    sh.fragmentShader = 'varying float vLodF; varying vec3 vHaloP; varying vec3 vHaloN; uniform float uLodJit; uniform vec2 uHalo; uniform float uPillar;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + LOD_CUT + halo);
   }
 
   // Crash damage on the GPU. Every body vertex is tied to the two nearest pieces of the car's
