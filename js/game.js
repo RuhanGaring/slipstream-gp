@@ -1719,6 +1719,7 @@
     if (retireT > t) retireT = 0;
     evIdx = 0;
     acc = 0;
+    mouse.centre();
     snapPoses(race);
   }
 
