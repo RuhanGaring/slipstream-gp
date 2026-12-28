@@ -340,8 +340,10 @@
       // (the light materials have the gain from the corners, and it fades out where the sun shines)
       #ifdef R3_LITE
         float ckLift = vCkShown.x;
-        vec3 ckBlue = uCkSky * (vCkShown.y * (1.0 - r3Lit) * max(0.0, 1.0 - 2.0 * vRoofK));
-        reflectedLight.indirectDiffuse *= 1.0 + ckBlue * vCkShown.z;
+        float ckMore = vCkShown.y * (1.0 - r3Lit) * max(0.0, 1.0 - 2.0 * vRoofK);
+        vec3 ckBlue = uCkSky * ckMore;
+        vec3 ckPale = mix(vec3(1.0), uCkSky, ckPaler(diffuseColor.rgb));
+        reflectedLight.indirectDiffuse *= 1.0 + ckPale * (ckMore * vCkShown.z);
         reflectedLight.indirectSpecular *= 1.0 + ckBlue;
         #ifdef USE_CLEARCOAT
           clearcoatSpecularIndirect *= 1.0 + ckBlue;
