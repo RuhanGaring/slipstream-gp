@@ -125,6 +125,7 @@ void main(){
     const R = S.R = F1.R3 && F1.R3.renderer;
     if (!R || !F1.R3.showCarG) return false;
     const sc = S.scene = new THREE.Scene();
+    sc.userData.ofPicture = true; // (js/r3-firstuse.js)
     sc.environment = studioEnv(R);
     sc.add(new THREE.HemisphereLight('#dfe6f0', '#101114', 0.55));
     const dir = (c, k, x, y, z) => { const l = new THREE.DirectionalLight(c, k); l.position.set(x, y, z); sc.add(l, l.target); };

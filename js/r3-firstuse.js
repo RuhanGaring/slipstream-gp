@@ -3,6 +3,10 @@
 //   cardDone    waits, the page free, until the graphics card has done all it was sent
 //   learn       has three ask about every program that is built, while the card has nothing else to do
 //   inPortions  draws a picture nobody sees a few new programs at a time
+//
+// Only draws of the picture itself are ever left out: its scenes carry userData.ofPicture. Whatever else is drawn on the way (a
+// texture's mean colour, a filtered sky, a car seen from afar) has a scene of its own, is often kept for good, and is drawn whole.
+// What is taken from the picture's own scene and kept has to ask partial() and wait for a whole picture.
 (function (G) {
   'use strict';
   const F1 = G.F1 = G.F1 || {};
@@ -60,9 +64,8 @@
     const real = renderer.renderBufferDirect;
     let at = 0, fresh = 0, next = -1, end = Infinity;
     renderer.renderBufferDirect = function (camera, scene, geometry, material, object) {
-      // (what three turns into another map on the way, a sky into a cube, is a render without a scene. It is made once and
-      // kept: with faces left out the sky stayed black)
-      if (scene && !scene.isScene) {
+      // (shadow maps are drawn without a scene: they are the picture's)
+      if (scene && !scene.userData.ofPicture) {
         real.apply(this, arguments);
         return;
       }
