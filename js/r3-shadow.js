@@ -438,17 +438,19 @@
     '#endif',
   ].join('\n');
   // Low's sun at a place of the shadow map: one look, with its hard edge. A material that is seen from a hand's breadth
-  // (R3_SOFT_SUN: the gloves) takes four round the place, and an edge there is some two centimetres soft.
+  // (R3_SOFT_SUN: the gloves) takes four two centimetres round the place. Its own steps in the coarse map would cut the light
+  // there, so the looks stand off it, up to one and a half texels nearer the sun, no two alike: an edge fades in four steps.
   const LITE_SUN = `
 uniform highp sampler2DShadow r3ShMap;
 float r3LiteSun( vec3 at ) {
   #ifdef R3_SOFT_SUN
-    at.z -= r3Pcss.y / r3Pcss.x; // (one texel nearer the sun, or the hand's own steps in the coarse map cut its light)
-    vec2 across = vec2( 0.01 / ( r3Pcss.y * float( textureSize( r3ShMap, 0 ).x ) ), 0.0 ), along = across.yx;
-    return 0.25 * ( textureLod( r3ShMap, at + vec3( across + 0.4 * along, 0.0 ), 0.0 )
-      + textureLod( r3ShMap, at - vec3( across + 0.4 * along, 0.0 ), 0.0 )
-      + textureLod( r3ShMap, at + vec3( along - 0.4 * across, 0.0 ), 0.0 )
-      + textureLod( r3ShMap, at - vec3( along - 0.4 * across, 0.0 ), 0.0 ) );
+    float texel = r3Pcss.y / r3Pcss.x;
+    vec2 across = vec2( 0.02 / ( r3Pcss.y * float( textureSize( r3ShMap, 0 ).x ) ), 0.0 ), along = across.yx;
+    vec2 a = across + 0.4 * along, b = along - 0.4 * across;
+    return 0.25 * ( textureLod( r3ShMap, at + vec3( a, -0.5 * texel ), 0.0 )
+      + textureLod( r3ShMap, at - vec3( a, 1.5 * texel ), 0.0 )
+      + textureLod( r3ShMap, at + vec3( b, 0.0 ), 0.0 )
+      + textureLod( r3ShMap, at - vec3( b, 1.0 * texel ), 0.0 ) );
   #else
     return textureLod( r3ShMap, at, 0.0 );
   #endif

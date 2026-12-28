@@ -233,5 +233,6 @@ async function main() {
   write(traced);
 }
 
-if (isMainThread) main();
+// (the game's scripts leave timers behind, which would keep the finished process alive)
+if (isMainThread) main().then(() => process.exit());
 else parentPort.postMessage(new Car(workerData.teamId, workerData.texels).trace());

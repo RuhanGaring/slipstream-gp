@@ -150,7 +150,7 @@
   // Fills in a mesh's light, a few hundred vertices a step. toCar: where the mesh was in the car when it was given.
   const STEP_VERTICES = 256;
   function* lightMesh(mesh, table, toCar) {
-    const { aCk, aCkRound } = mesh.geometry.attributes, light = aCk.array, round = aCkRound.array;
+    const { aCk, aCkRound, aSky } = mesh.geometry.attributes, light = aCk.array, round = aCkRound.array;
     const turn = new THREE.Matrix3().getNormalMatrix(toCar);
     const heading = Math.atan2(toCar.elements[2], toCar.elements[0]); // of the mesh's own x axis, from the car's
     for (let i = 0; i < aCk.count; i++) {
@@ -162,12 +162,19 @@
       if (!gather(table, _p, _n)) continue;
       for (let c = 0; c < 3; c++) light[i * 4 + c] = Math.round(Math.sqrt(_sum[c]) * inside * BYTE);
       light[i * 4 + 3] = Math.round((1 + (_sum[3] - 1) * inside) * BYTE);
+      if (aSky) clearSelfShade(aSky, i, inside);
       turnWave(4, heading);
       turnWave(6, 2 * heading);
       for (let c = 0; c < 4; c++) round[i * 4 + c] = Math.round(THREE.MathUtils.clamp(_sum[4 + c], -1, 1) * SIGNED);
     }
     aCk.needsUpdate = true;
     aCkRound.needsUpdate = true;
+    if (mesh.geometry.attributes.aSky) mesh.geometry.attributes.aSky.needsUpdate = true;
+  }
+  // The car's own shade (attribute aSky, js/r3-carshade.js) is the same car hiding the same sky as the traced light counts,
+  // so where that light holds the shade is taken out: with both, the halo and the cockpit's sides were shaded twice.
+  function clearSelfShade(aSky, i, inside) {
+    for (let c = i * 2; c < i * 2 + 2; c++) aSky.array[c] += Math.round((BYTE - aSky.array[c]) * inside);
   }
   // body: a car as js/r3-car.js builds it, at rest. Geometries are shared by the cars of a model: each is done once.
   function light(body) {
@@ -204,12 +211,44 @@
   }
 
   // ---------- the shader ----------
+  // (how much lighter than it is the cockpit's shade is shown, for both stages)
+  const SHOWN = `
+    uniform float uCkShown;
+    uniform float uCkNight;
+    uniform float uCkFlat;
+    uniform float uCkCloud;
+    uniform float uCkBounce;
+    uniform vec3 uCkSky;
+
+    // An onboard camera shows such shade lighter than it is against the sunlit road: its picture is flatter in the dark than
+    // the game's. The more shut in a place is, the more it gets, up to uCkShown; in the open nothing. Under the floodlights
+    // it goes up to uCkNight, which keeps a night cockpit as light as it was.
+    float ckLifted(float open) {
+      float most = mix(uCkShown, uCkNight, uFloodOn);
+      return most / (1.0 + (most - 1.0) * open);
+    }
+
+    // An onboard camera's picture has less between sun and shade than the game's: it shows a glove in shade at 0.1 to 0.2 of
+    // one in the sun, where the game's stood at 0.06. How much light the shade gains for it: got is a place's light as a
+    // share of the light outside, open its share of the sky. The more light a place has the less it gains, one in the sun next to
+    // nothing, and where the car opens to all of the sky nothing, as the bodywork outside. Nor does it hold in a tunnel or a
+    // gallery or by night (uCkFlat), where the camera has no daylight to balance.
+    float ckGain(float got, float open) {
+      const float DIM = 0.3;
+      float gain = max(0.0, 1.0 - got) / (1.0 + got / DIM);
+      return uCkFlat * gain * min(1.0, 2.0 - 2.0 * open);
+    }
+  `;
   const VERTEX_HEAD = `
     attribute vec4 aCk;
     attribute vec4 aCkRound;
     varying vec4 vCk;
     varying float vCkRound;
     uniform vec3 uSunDir;
+    #ifdef R3_LITE
+      varying vec3 vCkShown;
+      uniform vec3 uSunCol;
+    #endif
   `;
   // (the car's heading from the mesh's x axis: it lies level in every mesh, the steering wheel's too)
   const VERTEX_LIGHT = `
@@ -219,14 +258,41 @@
     float ckCos = dot(ckAlong, ckSun), ckSin = ckAlong.x * ckSun.y - ckAlong.y * ckSun.x;
     vec4 ckWaves = vec4(ckCos, ckSin, ckCos * ckCos - ckSin * ckSin, 2.0 * ckCos * ckSin);
     vCkRound = 1.0 + ${STEEPEST.toFixed(1)} * dot(aCkRound, ckWaves);
+    // (the light materials work lift and gain out at the corners, for a place out of the sun: its light is the bounce and
+    // the sky's, which is about SKY of a clear day's sun. As the bounce may be red, all the light it gains goes to the sky's
+    // part, which is gained that much more)
+    #ifdef R3_LITE
+    {
+      const float SKY = 0.16, LEAST = 0.01;
+      float lift = ckLifted(vCk.a), cloudy = uCkCloud / max(uCkCloud + uSunCol.g, 1e-6);
+      float bounce = dot(vCk.rgb * vCk.rgb, vec3(1.0 / 3.0)) * BRIGHTEST * uCkBounce * lift * max(0.0, vCkRound) * (1.0 - cloudy);
+      float sky = mix(SKY, 1.0, cloudy) * vCk.a * lift;
+      vCkShown = vec3(lift, ckGain(bounce + sky, vCk.a), (bounce + sky) / max(sky, LEAST));
+    }
+    #endif
   `;
   const FRAGMENT_HEAD = `
     varying vec4 vCk;
     varying float vCkRound;
-    uniform float uCkBounce;
-    uniform float uCkShown;
-    uniform float uCkNight;
+    #ifdef R3_LITE
+      varying vec3 vCkShown;
+    #endif
     uniform float uCkVeil;
+
+    // Light with a gain on top. What it gains is skylight: it has the sky's colour in place of the light's own, so carbon and
+    // white cloth turn blue in the shade of a clear day and red cloth stays red. Whatever the paint, the gain is as bright
+    // as it would be without the colour. blue: how much of the sky's colour it has.
+    const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+    vec3 ckGained(vec3 light, vec3 paint, float gain, float blue) {
+      vec3 sky = paint * mix(vec3(1.0), uCkSky, blue);
+      return light + sky * gain * dot(light, LUMA) / dot(sky, LUMA);
+    }
+    // (white cloth shows the colour of its light far stronger than carbon, whose picture is mostly gloss and haze: with all
+    // of it a white suit in deep shade looked like blue jeans)
+    float ckPaler(vec3 paint) {
+      const float WHITE_LESS = 2.5;
+      return 1.0 / (1.0 + WHITE_LESS * dot(paint, LUMA));
+    }
 
     // How much sun the cockpit as a whole is in, 0 behind a building or in a tunnel: the sun's shadow map is asked past
     // the car's own parts, which the trace has counted.
@@ -240,16 +306,21 @@
           return vViewPosition.z < r3ShadowEnd ? textureLod(r3ShMap, at, 0.0) : 1.0 - vRoofK;
         #else
           if (vViewPosition.z < r3Casc[0].z) {
-            const float SPREAD = 0.25; // metres
+            // (looks on a disc, turned at every pixel and frame as r3Pcf does: the shade of a fence or of leaves is a
+            // pattern as fine as the map, and looks that stand still drew the map's squares all over the cockpit)
+            const float SPREAD = 0.4; // metres
+            const int LOOKS = 8;
+            float turn = r3Ign(gl_FragCoord.xy + r3ShFrame * 5.588238) * 6.2831853;
             vec3 at = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w;
             at.z -= PAST_CAR / r3Pcss.x;
             vec2 aside = SPREAD / (r3Pcss.y * directionalLightShadows[0].shadowMapSize);
             float lit = 0.0;
-            for (int i = 0; i < 4; i++) {
-              vec2 corner = vec2(i < 2 ? -1.0 : 1.0, i == 0 || i == 2 ? -1.0 : 1.0);
-              lit += step(at.z, unpackRGBAToDepth(textureLod(directionalShadowMap[0], at.xy + corner * aside, 0.0)));
+            for (int i = 0; i < LOOKS; i++) {
+              float angle = turn + float(i) * 2.3999632;
+              vec2 look = vec2(cos(angle), sin(angle)) * sqrt((float(i) + 0.5) / float(LOOKS)) * aside;
+              lit += step(at.z, unpackRGBAToDepth(textureLod(directionalShadowMap[0], at.xy + look, 0.0)));
             }
-            return lit / 4.0;
+            return lit / float(LOOKS);
           }
           #if NUM_DIR_LIGHT_SHADOWS > 1
             // (the maps further out hold the scenery only)
@@ -266,16 +337,25 @@
   const SUM = 'vec3 totalDiffuse = reflectedLight.directDiffuse';
   const FRAGMENT_LIGHT = `
     {
-      // (an onboard camera shows such shade lighter than it is against the sunlit road: its picture is flatter in the dark
-      // than the game's. The more shut in a place is, the more it gets, up to uCkShown; in the open nothing.
-      // Under the floodlights it goes up to uCkNight, which keeps a night cockpit as light as it was)
-      float ckMost = mix(uCkShown, uCkNight, uFloodOn);
-      float ckLift = ckMost / (1.0 + (ckMost - 1.0) * vCk.a), ckSky = vCk.a * ckLift;
+      // (the light materials have the gain from the corners, and it fades out where the sun shines)
+      #ifdef R3_LITE
+        float ckLift = vCkShown.x;
+        vec3 ckBlue = uCkSky * (vCkShown.y * (1.0 - r3Lit) * max(0.0, 1.0 - 2.0 * vRoofK));
+        reflectedLight.indirectDiffuse *= 1.0 + ckBlue * vCkShown.z;
+        reflectedLight.indirectSpecular *= 1.0 + ckBlue;
+        #ifdef USE_CLEARCOAT
+          clearcoatSpecularIndirect *= 1.0 + ckBlue;
+        #endif
+      #else
+        float ckLift = ckLifted(vCk.a);
+      #endif
+      float ckSky = vCk.a * ckLift;
       reflectedLight.indirectDiffuse *= ckSky;
       reflectedLight.indirectSpecular *= ckSky;
       #ifdef USE_CLEARCOAT
         clearcoatSpecularIndirect *= ckSky;
       #endif
+      vec3 ckHaze = vec3(0.0);
       #if NUM_DIR_LIGHTS > 0
         vec3 ckBounce = vCk.rgb * vCk.rgb * BRIGHTEST * uCkBounce * ckLift;
         if (ckBounce.r + ckBounce.g + ckBounce.b > 0.0) {
@@ -284,15 +364,33 @@
           float ckInto = max(0.0, vCkRound) * mix(ckLit, max(ckLit, 0.55), uFloodOn) * r3FloodK();
           // (a satin surface also mirrors the lit parts, the more the flatter it is seen, and spread so wide that it adds
           // like matt light)
-          vec3 ckMirrored = EnvironmentBRDF(
-            normal, normalize(vViewPosition), material.specularColor, material.specularF90, material.roughness);
+          #ifdef R3_LITE
+            vec3 ckMirrored = material.specularColor + 0.02; // (about as much, and free)
+          #else
+            vec3 ckMirrored = EnvironmentBRDF(
+              normal, normalize(vViewPosition), material.specularColor, material.specularF90, material.roughness);
+          #endif
           reflectedLight.indirectDiffuse += ckBounce * ckInto * ckSun.color * BRDF_Lambert(diffuseColor.rgb + ckMirrored);
           // (the bright picture round the cockpit scatters in the camera's glass: in no real frame is a dark corner quite
           // black. By night the floodlit road is a small part of it)
           vec3 ckRound = (irradiance + iblIrradiance) * (1.0 - vRoofK) + uTunIrr * vTunK + ckSun.color * ckLit * (1.0 - uFloodOn);
-          reflectedLight.indirectSpecular += ckRound * RECIPROCAL_PI * uCkVeil * (1.0 - vCk.a);
+          ckHaze = ckRound * RECIPROCAL_PI * uCkVeil * (1.0 - vCk.a);
         }
       #endif
+      #ifndef R3_LITE
+        const float GLOSS = 0.02; // (what even a black part sends back)
+        vec3 ckFull = BRDF_Lambert(diffuseColor.rgb + GLOSS) * (uSunCol + uCkCloud);
+        vec3 ckGot = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
+        float ckMore = ckGain((ckGot.r + ckGot.g + ckGot.b) / max(ckFull.r + ckFull.g + ckFull.b, 1e-6), vCk.a);
+        ckMore *= 1.0 - smoothstep(0.0, 0.5, vRoofK);
+        reflectedLight.indirectDiffuse = ckGained(
+          reflectedLight.indirectDiffuse, diffuseColor.rgb + 1e-5, ckMore, ckPaler(diffuseColor.rgb));
+        reflectedLight.indirectSpecular = ckGained(reflectedLight.indirectSpecular, vec3(1.0), ckMore, 1.0);
+        #ifdef USE_CLEARCOAT
+          clearcoatSpecularIndirect = ckGained(clearcoatSpecularIndirect, vec3(1.0), ckMore, 1.0);
+        #endif
+      #endif
+      reflectedLight.indirectSpecular += ckHaze;
     }
     ${SUM}`;
   // The scene's alpha tells the screen's ambient occlusion how much of the light it may not touch, the sun's direct share
@@ -301,9 +399,11 @@
   const SHARE_LEFT_OPEN = '1.0 - vCk.a * r3Ind / max(r3Dir + r3Ind, 1e-5)';
   function patch(shader) {
     const constants = `const float BRIGHTEST = ${F1.Assets.cockpitLight.brightest.toFixed(3)};\n`;
-    shader.vertexShader = VERTEX_HEAD + shader.vertexShader.replace('#include <begin_vertex>', VERTEX_LIGHT);
+    shader.vertexShader = shader.vertexShader
+      .replace('void main() {', constants + SHOWN + VERTEX_HEAD + 'void main() {')
+      .replace('#include <begin_vertex>', VERTEX_LIGHT);
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', constants + FRAGMENT_HEAD + 'void main() {')
+      .replace('void main() {', constants + SHOWN + FRAGMENT_HEAD + 'void main() {')
       .replace(SUM, FRAGMENT_LIGHT)
       .replace(DIRECT_SHARE, SHARE_LEFT_OPEN);
   }
