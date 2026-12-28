@@ -955,20 +955,17 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     '  #include <colorspace_fragment>',
     '}'].join('\n');
 
-  // The potato preset (integrated GPUs) also changes things fixed when the WebGL context is
-  // made: no canvas MSAA, and a plain depth buffer instead of the logarithmic one (which writes
-  // gl_FragDepth and so turns off early depth rejection for every pixel). Read straight from the
-  // saved settings, since the renderer is built before the game loads them; switching it reloads.
-  // Rock (the slowest phones) goes further: the far plane comes in to 1.6 km, with the fog
-  // thickened to meet it, so whole tiles of trees and scenery are culled before they are drawn.
-  let POT = false, ROCK = false;
+  // The plain depth buffer (integrated GPUs) also changes things fixed when the WebGL context is
+  // made: no canvas MSAA, and never the logarithmic depth (which writes gl_FragDepth and so turns
+  // off early depth rejection for every pixel). Read straight from the saved settings, since the
+  // renderer is built before the game loads them; switching it reloads.
+  let PLAIN = false;
   try {
-    const gx = JSON.parse(localStorage.getItem('slip_settings') || '{}').gfx;
-    // a first start on a phone or tablet is on potato (js/game.js picks the same preset)
-    const pr = gx ? (gx.boot != null ? gx.boot : gx.preset) : typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 'potato' : '';
-    ROCK = pr === 'rock'; POT = ROCK || pr === 'potato';
+    const saved = JSON.parse(localStorage.getItem('slip_settings') || '{}').gfx, coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+    PLAIN = F1.GfxDetail.savedDepth(saved, coarse) === 'plain';
   } catch (e) { /* no storage */ }
-  const FAR = ROCK ? 1600 : POT ? 3000 : 14000; // the starting far plane; GFX.viewDist moves it (setView)
+  const PLAIN_FAR = 3000; // (m: further out a plain depth buffer cannot tell one surface from the next)
+  const FAR = PLAIN ? PLAIN_FAR : 14000; // the starting far plane; GFX.viewDist moves it (setView)
   // Perspective drawing runs reversed (GL depth 1 near, 0 at infinity): the clip range goes to 0..1
   // and every vertex shader ends by setting z to the camera's near distance. Depth tests, clears and
   // polygon offsets are turned round at the GL calls, so three.js and the materials need no changes.
@@ -1014,8 +1011,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     // precision from the cockpit to the far hills with no gl_FragDepth, so the GPU's early depth test
     // works and hidden pixels are never shaded. Without it the logarithmic buffer is the fallback.
     let hasClip = false;
-    try { const t = document.createElement('canvas').getContext('webgl2'); hasClip = !POT && !!t && !!t.getExtension('EXT_clip_control'); const lc = t && t.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); } catch (e) { /* none */ }
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: !POT && GFX.post === false, stencil: false, powerPreference: 'high-performance', logarithmicDepthBuffer: !POT && !hasClip, preserveDrawingBuffer: false });
+    try { const t = document.createElement('canvas').getContext('webgl2'); hasClip = !PLAIN && !!t && !!t.getExtension('EXT_clip_control'); const lc = t && t.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); } catch (e) { /* none */ }
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: !PLAIN && GFX.post === false, stencil: false, powerPreference: 'high-performance', logarithmicDepthBuffer: !PLAIN && !hasClip, preserveDrawingBuffer: false });
     // The graphics driver took the context away (out of video memory, a driver reset, the laptop changing
     // graphics cards). The cars' decoded pictures are let go once they are on the GPU, so the scene cannot be
     // put back as it stood: the race holds, and a notice offers the reload. The next start is told, and
@@ -1186,7 +1183,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       G.__noUniShare = () => { for (const k in F1.R3S.U) delete F1.R3S.U[k].r3s; }; // debug: back to three's own uploads
     }
     if (F1.R3CarShade) F1.R3CarShade.init(renderer);
-    if (hasClip || POT) {
+    if (hasClip || PLAIN) {
       const isSky = m => m === skyMat || m === deckMat || m.name === 'BackgroundCubeMaterial';
       F1.R3DrawOrder.init({ renderer, scene, isSky, farDepth: hasClip ? 0 : 1 });
     }
@@ -1204,7 +1201,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     });
     skyMesh = new THREE.Mesh(new THREE.SphereGeometry(9000, 32, 16), skyMat);
     skyMesh.renderOrder = -10; skyMesh.frustumCulled = false;
-    if (POT) skyMesh.scale.setScalar(FAR / 9000 * 0.75); // inside the shorter far plane (setView keeps it there)
+    if (PLAIN) skyMesh.scale.setScalar(FAR / 9000 * 0.75); // inside the shorter far plane (setView keeps it there)
     scene.add(skyMesh);
     deckMat = new THREE.ShaderMaterial({
       uniforms: { cover: { value: 0 }, grad: { value: 0 }, time: { value: 0 }, rain: { value: 0 }, lit: { value: col('#c8ccd2') }, base: { value: col('#8a9098') }, haze: { value: col('#b8c0c8') }, sunDir: { value: V(0, 1, 0) } },
@@ -1232,7 +1229,7 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   function resize(w, h, dpr) {
     if (!renderer) return;
     if (compiling) { heldSize = [w, h, dpr]; return; }
-    W = w; H = h; rawDpr = dpr; DPR = Math.min(GFX.dprCap || (GFX.lite ? 1 : 2), dpr || 1);
+    W = w; H = h; rawDpr = dpr; DPR = Math.min(GFX.dprCap || 2, dpr || 1);
     // a pixel budget: a 4K screen at 200 per cent is 8 million pixels through everything. Render
     // scale above 1 is the player asking for more, and gets it
     if (GFX.scale <= 1) DPR = Math.min(DPR, Math.max(0.5, Math.sqrt(2.6e6 / Math.max(1, w * h))));
@@ -1250,7 +1247,8 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
 
   // ---------- graphics quality ----------
-  const GFX = { scenery: 'full', viewDist: 14000, dprCap: 2, aniso: 8, trees: 1, treeDist: 0, boards: true, backdrop: true, grass: true, carNear: 34, carFar: 130, carDraw: 0, post: true, scale: 1, msaa: 4, shadows: 'high', ssao: true, bloom: true, shafts: true, motion: true, lens: true, tone: 'agx', ev: 0, aniso: 16 };
+  const DETAIL = F1.GfxDetail;
+  const GFX = { ...DETAIL.PRESETS.high, scenery: 'full', viewDist: 14000, dprCap: 2, aniso: 8, trees: 1, treeDist: 0, boards: true, backdrop: true, grass: true, carNear: 34, carFar: 130, carDraw: 0, post: true, scale: 1, msaa: 4, shadows: 'high', ssao: true, bloom: true, shafts: true, motion: true, lens: true, tone: 'agx', ev: 0, aniso: 16 };
   // Only post on/off and the shadow setup change which shader programs the scene needs; every
   // other setting is a uniform or a render target size. When the programs do change they are
   // built with compileAsync (parallel, off the main thread where the driver allows) while the
@@ -1284,21 +1282,24 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   }
   function setQuality(g) {
     Object.assign(GFX, g);
-    // the tier the context was made for wins while it runs (changing it restarts the game)
-    GFX.potato = GFX.potato || POT; GFX.rock = ROCK;
     F1.R3Post.setQuality({ on: GFX.post, taa: !!GFX.taa, fxaa: !!GFX.fxaa, wheelBlur: GFX.wheelBlur !== false, lensRain: GFX.lensRain !== false, carShade: GFX.carShade, scale: GFX.scale, msaa: GFX.msaa, ssao: GFX.ssao, aoSamples: GFX.aoSamples || 10, aoK: GFX.aoStrength != null ? GFX.aoStrength : 0.85, bloom: GFX.bloom, bloomK: GFX.bloomK || 0.06, shafts: GFX.shafts, shaftK: GFX.shaftK != null ? GFX.shaftK : 0.45, motion: GFX.motion, shutter: GFX.shutter || 180, lens: GFX.lens, grain: GFX.grain !== false, tone: GFX.tone, agxK: GFX.agxContrast || 0, lensDist: GFX.lensDist !== false, flare: GFX.flare !== false, halation: GFX.halation !== false, onboardCam: GFX.onboardCam || 'broadcast' });
     if (!renderer) return;
     renderer.shadowMap.enabled = GFX.shadows !== 'off';
-    F1.R3DrawOrder.skyLast(!!GFX.lite);
-    F1.R3S.setLite(!!GFX.lite); if (F1.Kit) F1.Kit.lodK = GFX.rock ? 0.16 : GFX.potato ? 0.2 : GFX.lite ? 0.27 : 1; if (F1.R3EzTree) F1.R3EzTree.setLite(!!GFX.lite);
-    F1.R3Shadow.setQuality(GFX.shadows, { res: GFX.shadowRes, dist: GFX.shadowDist, soft: GFX.shadowSoft, oneSlice: GFX.lite });
+    F1.R3DrawOrder.skyLast(GFX.materials === 'simple');
+    F1.R3S.setLite(GFX.materials === 'simple');
+    if (F1.Kit) F1.Kit.lodK = DETAIL.KIT_LOD[GFX.trackside];
+    if (F1.R3EzTree) F1.R3EzTree.setLite(GFX.treeModels === 'simple');
+    U_CROWDN.value = GFX.crowdDist;
+    F1.R3Shadow.setQuality(GFX.shadows, {
+      res: GFX.shadowRes, dist: GFX.shadowDist, soft: GFX.shadowSoft, oneSlice: GFX.materials === 'simple',
+    });
     renderer.shadowMap.needsUpdate = true;
     if (state.grass) { state.grass.visible = grassOn(); F1.R3Grass.setQuality(state.grass, grassQ()); }
     if (state.wx) state.wx.density = GFX.rainK;
     applyScenery();
     setView();
     applyAniso(scene);
-    const key = (GFX.post ? 'p' : 'n') + (GFX.lite ? 'l' : '') + F1.R3Shadow.casters();
+    const key = (GFX.post ? 'p' : 'n') + (GFX.materials === 'simple' ? 'l' : '') + (GFX.treeModels === 'simple' ? 't' : '') + F1.R3Shadow.casters();
     if (key !== progKey) {
       const first = !progKey;
       progKey = key;
@@ -1363,20 +1364,22 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
       if (o.userData.cat === 'boards') o.visible = GFX.boards !== false;
     }
     if (root.userData.treeLod) for (const e of root.userData.treeLod) e.isNear = null; // (treeLod sets them again)
-    // the forests on the ranges (forestG): their share by the preset (GFX.forest overrides), out to the view
-    if (F1.R3Forest && root.userData.forest) { const pr = GFX.rock ? 'rock' : GFX.potato ? 'potato' : GFX.lite ? 'low' : GFX.preset === 'medium' || (!GFX.ssao && !['high', 'ultra', 'low'].includes(GFX.preset)) ? 'medium' : 'high', FF = { rock: 0, potato: 2500, low: 3500, medium: 4500, high: 7000 };
-      F1.R3Forest.setQuality(root, GFX.forest != null ? GFX.forest : F1.R3Forest.SHARE[pr], Math.min(root.userData.forest.ext, FF[pr], (camera ? camera.far : 14000) * 0.9)); }
+    // the forests on the ranges (forestG), out to the view
+    if (F1.R3Forest && root.userData.forest) {
+      const woods = DETAIL.FORESTS[GFX.forests];
+      F1.R3Forest.setQuality(root, woods.share, Math.min(root.userData.forest.ext, woods.far, (camera ? camera.far : 14000) * 0.9));
+    }
     if (root.userData.backdropMesh) root.userData.backdropMesh.visible = GFX.backdrop !== false && camera.far > root.userData.backdrop.R + 200;
   }
 
-  const grassOn = () => (GFX.grass != null ? !!GFX.grass : !GFX.lite);
+  const grassOn = () => !!GFX.grass;
   const grassQ = () => ({ density: GFX.grassDensity || 0.85, near: GFX.grassLod || 13, far: GFX.grassDist || 120 });
   // View distance: the far plane, with the sky dome kept inside it and the fog thickened to
-  // hide its edge (about 90 per cent at the far plane). Potato and rock draw with a plain
-  // depth buffer, which loses precision far out, so they keep within 3 km.
+  // hide its edge (about 90 per cent at the far plane). A plain depth buffer loses precision
+  // far out, so there it keeps within 3 km.
   function setView() {
     if (!camera) return;
-    const far = Math.max(800, Math.min(POT ? 3000 : 20000, GFX.viewDist || FAR));
+    const far = Math.max(800, Math.min(PLAIN ? PLAIN_FAR : 20000, GFX.viewDist || FAR));
     if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
     skyMesh.scale.setScalar(Math.min(1, far / 9000 * 0.75));
     if (deckMesh) deckMesh.scale.copy(skyMesh.scale);
@@ -2408,7 +2411,7 @@ void main() {
     let standFit = null;
     const litBays = (tr.__standBays || []).concat(tr.__pitBays || [], tr.__landRooms || []);
     if (litBays.length && F1.Kit && F1.Kit.standLights && !G.__noStandLights) {
-      const L = F1.Kit.standLights(litBays, { lite: !!GFX.lite });
+      const L = F1.Kit.standLights(litBays, { lite: GFX.trackside !== 'full' });
       if (L.tris) {
         const uLamp = { value: lampMat.color }, uRoom = { value: new THREE.Color(0, 0, 0) }, uScale = { value: 600 };
         const lm = new THREE.ShaderMaterial({ fog: false, uniforms: { uLamp, uRoom },
@@ -2440,7 +2443,7 @@ void main() {
     if (TR) {
       const fw = 0.54, fh = 0.28, L = TR.heads, hg = new THREE.PlaneGeometry(fw, fh).translate(0, 0, 0.09), hm = lampMat; gGlow = []; gAim = []; nLamp = L.length;
       hm.onBeforeCompile = sh => { sh.uniforms.uHead = uHead; sh.vertexShader = 'uniform float uHead;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n  transformed *= smoothstep(1.6, 3.0, 0.6 * uHead / max(0.1, distance((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, cameraPosition)));\n#endif'); };
-      const box = GFX.lite ? null : new THREE.InstancedMesh(headBox(), frameMat, nLamp), lm = new THREE.InstancedMesh(hg, hm, nLamp);
+      const box = GFX.trackside !== 'full' ? null : new THREE.InstancedMesh(headBox(), frameMat, nLamp), lm = new THREE.InstancedMesh(hg, hm, nLamp);
       o.scale.set(1, 1, 1);
       L.forEach((h, j) => { o.position.set(h[0], h[1], h[2]); o.lookAt(h[3], h[4], h[5]); o.updateMatrix(); lm.setMatrixAt(j, o.matrix); if (box) box.setMatrixAt(j, o.matrix); _ga.set(0, 0, 1).transformDirection(o.matrix); gAim.push(_ga.x, _ga.y, _ga.z); gGlow.push(h[0] + _ga.x * 0.15, h[1] + _ga.y * 0.15, h[2] + _ga.z * 0.15); });
       lampR *= n * cols * rows * lw * lh / (nLamp * fw * fh); lamp = lm; solid.length = 0; solid.push(TR.mesh, lm); if (box) solid.push(box);
@@ -2495,7 +2498,7 @@ void main() {
     for (const m of G.__noGlare ? solid : solid.concat(glare)) { m.frustumCulled = false; m.matrixAutoUpdate = false; m.updateMatrix(); grp.add(m); }
     grp.matrixAutoUpdate = false; grp.updateMatrix();
     root.add(grp); grp.updateMatrixWorld(true);
-    root.userData.flood = { standFit, lampR, ampK, bakeMs, pool, aim: new Float32Array(aim), towerGrid, lampPos: new Float32Array(glow), grp, lamp, lampMat, glareMat, tex, box: new THREE.Vector4(x0, z0, 1 / (cw / k), 1 / (ch / k)), n: nLamp, cityTex: tr.gen2 && (tr.gen2.big || townNight(tr)) && F1.CityFloor ? F1.CityFloor.lightMap(tr, [x0, z0, cw / k, ch / k], !!GFX.lite, { D: A.data, w: cw, h: ch, k, x0, z0 }, townNight(tr)) : null, hgt: new THREE.Vector3(hmin, hr, city ? 9 : 26), lampK: city ? 9 : 14, city };
+    root.userData.flood = { standFit, lampR, ampK, bakeMs, pool, aim: new Float32Array(aim), towerGrid, lampPos: new Float32Array(glow), grp, lamp, lampMat, glareMat, tex, box: new THREE.Vector4(x0, z0, 1 / (cw / k), 1 / (ch / k)), n: nLamp, cityTex: tr.gen2 && (tr.gen2.big || townNight(tr)) && F1.CityFloor ? F1.CityFloor.lightMap(tr, [x0, z0, cw / k, ch / k], DETAIL.plainCity(GFX), { D: A.data, w: cw, h: ch, k, x0, z0 }, townNight(tr)) : null, hgt: new THREE.Vector3(hmin, hr, city ? 9 : 26), lampK: city ? 9 : 14, city };
     return root.userData.flood;
   }
   // (leaving: the circuit is being left, so its sky probe is not built again: applyLook makes the next one's)
@@ -2884,10 +2887,10 @@ void main() {
     return (tex.userData.grey = t);
   }
   function hazeSky(tex, k) {
-    const hk = k + '|' + SV('skyHiKnee', 1.2) + '|' + SV('skyHiMax', 2.2);
+    const hk = k + '|' + SV('skyHiKnee', 1.2) + '|' + SV('skyHiMax', 2.2) + '|' + GFX.skySize;
     if (tex.userData.haze && tex.userData.hazeK === hk) return tex.userData.haze;
     if (tex.userData.haze) tex.userData.haze.dispose();
-    const im = tex.image, w = Math.min(GFX && (GFX.preset === 'ultra' || GFX.preset === 'high') ? 4096 : 2048, im.width), h = w >> 1, c = document.createElement('canvas'); c.width = w; c.height = h;
+    const im = tex.image, w = Math.min(GFX.skySize, im.width), h = w >> 1, c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, w, h);
     const hz0 = Math.ceil(h / 2), id = g.getImageData(0, 0, w, hz0), d = id.data, LIN = new Float32Array(256);
     for (let i = 0; i < 256; i++) { const v = i / 255; LIN[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
@@ -3009,12 +3012,12 @@ void main() {
     if (m.userData) for (const k in m.userData) { const u = m.userData[k]; if (u && typeof u === 'object' && !u.isTexture) look(u); }
   }
   // Circuits kept ready after they are left (Restart, or the same circuit again, then starts at once): the
-  // last few used, as long as their GPU buffers and textures fit in CACHE_MB together. A circuit with its
+  // last few used, as long as their GPU buffers and textures fit in GFX.trackCache megabytes together. A circuit with its
   // terrain, forests and town holds 450 to 870 MB (measured 2026-12-18); four kept filled a 6 GB card, and
   // the browser then stalled for 10 to 100 s at a time moving memory in and out (an owner's log: loads and
   // the menu frozen while the page itself was idle). The circuit in use is always kept, whatever it holds.
   const KEEP_TRACKS = 4;
-  let CACHE_MB = 700; G.__cacheMB = v => { CACHE_MB = v; }; // (tests)
+  let testCacheMB = null; G.__cacheMB = v => { testCacheMB = v; }; // (tests)
   // what a built circuit holds on the GPU, estimated from its buffers' and textures' sizes (those dropBuilt frees)
   function gpuMB(b) {
     const shared = new Set(Object.values(MATS)), geos = new Set(), texs = new Set();
@@ -3036,8 +3039,8 @@ void main() {
   }
   // the oldest circuits let go until the rest fit (the one in use, id, never)
   function trimCache(id) {
-    // (phones and the low preset, often integrated graphics that share the computer's memory: none kept, or one small one)
-    const cap = POT ? 0 : GFX && GFX.preset === 'low' ? 250 : CACHE_MB;
+    // (GFX.trackCache: phones and integrated graphics, which share the computer's memory, keep none, or one small one)
+    const cap = testCacheMB != null ? testCacheMB : GFX.trackCache;
     let spare = 0, n = 1;
     for (const k of [...state.cache.keys()].reverse()) {
       if (k === id) continue;
@@ -3303,10 +3306,13 @@ void main() {
     // (and the stones a car throws, the dust on it: the mean of spillTex's stones, the same tint)
     { const t = new THREE.Color().setRGB(0.597, 0.503, 0.402); if (M.gravel.userData.spillK) t.multiply(M.gravel.userData.spillK); F1.R3Dirt.look(tr, t); }
   }
-  // A circuit stands as it was built for Low or for the presets above. Raced twice in a row with the graphics changed between, it was
+  // A circuit stands as it was built for the settings of its day. Raced twice in a row with the graphics changed between, it was
   // taken as it stood until 2026-12-24: High without its crowds, rock and trees after a race on Low, Low with all of them after High
   // (and an imported one for its own scenery or for the game's)
-  const madeFor = tr => (GFX.lite ? 'light' : 'full') + (tr.def.imported && F1.R3AC && F1.R3AC.wants(tr.id) ? ', original scenery' : '');
+  function madeFor(tr) {
+    const isTown = !!(tr.gen2 && (tr.gen2.city || tr.gen2.big)), ownScenery = !!(tr.def.imported && F1.R3AC && F1.R3AC.wants(tr.id));
+    return DETAIL.builtFor(GFX, isTown) + (ownScenery ? ', original scenery, pictures ' + GFX.imported : '');
+  }
   const trackStale = tr => { const b = state.cache.get(tr.id); return !!(b && b.tr === tr && b.madeFor !== madeFor(tr)); };
   function* setTrackG(tr, W2) {
     materials();
@@ -3316,8 +3322,8 @@ void main() {
     leaveCircuit();
     let built = state.cache.get(tr.id);
     if (built && built.tr !== tr) { if (state.root === built.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
-    // (built for the lite presets, lighter and without its crowds, or for the others: built again when the graphics have
-    // crossed that line since, not taken as it is; and so when the scenery chosen for an imported one has changed)
+    // (built again, not taken as it is, when settings that are built into it have changed since: js/gfx-detail.js builtFor;
+    // and so when the scenery chosen for an imported one has)
     if (built && built.madeFor !== madeFor(tr)) { if (state.root === built.root) { scene.remove(state.root); state.root = null; state.tr = null; } dropBuilt(built); state.cache.delete(tr.id); built = null; }
     if (!built) { const made = madeFor(tr); built = yield* buildTrackG(tr, W2); built.madeFor = made; }
     if (state.tr === tr) return; // (built whole meanwhile)
@@ -3331,7 +3337,7 @@ void main() {
     // the circuit's traced sky shade on the road, made once per built circuit (not on the
     // phone presets, which have no post-processing and little time to spare while loading)
     yield 'setTrack bake';
-    if (!built.roadSky && !built.imported && F1.R3CarShade && !POT && GFX.post !== false && GFX.roadShade !== false) built.roadSky = (F1.R3CarShade.bakeRoadG ? yield* F1.R3CarShade.bakeRoadG(tr, built.root) : F1.R3CarShade.bakeRoad(tr, built.root)) || null;
+    if (!built.roadSky && !built.imported && F1.R3CarShade && GFX.post !== false && GFX.roadShade !== false) built.roadSky = (F1.R3CarShade.bakeRoadG ? yield* F1.R3CarShade.bakeRoadG(tr, built.root) : F1.R3CarShade.bakeRoad(tr, built.root)) || null;
     { const RS = built.roadSky, S3 = F1.R3S.U; S3.uRoadShadeOn.value = RS ? 1 : 0; if (RS) { S3.uRoadShade.value = RS.tex; S3.uRoadShadeP.value.set(RS.L, RS.d0, RS.dw); }
       // (a harbour town's circuit is its own streets: as light as the side streets beside it, its
       // racing line only faintly rubbered; the barriers alone mark it out)
@@ -3935,7 +3941,7 @@ void main() {
     let water = null;
     if (W2.water) {
       const wy = W2.water.y;
-      const g = F1.CityFloor ? F1.CityFloor.sea(span + 9000, 6000, !!GFX.lite, 2990) : new THREE.PlaneGeometry(span + 9000, 6000).rotateX(-Math.PI / 2); // (its near edge is the quay: the net's narrow cells lie there)
+      const g = F1.CityFloor ? F1.CityFloor.sea(span + 9000, 6000, GFX.materials === 'simple', 2990) : new THREE.PlaneGeometry(span + 9000, 6000).rotateX(-Math.PI / 2); // (its near edge is the quay: the net's narrow cells lie there)
       g.translate(cx, SEA, wy - 3000);
       water = add(g, M.water, { sea: true });
       const qh = Math.max(3, tr.H(cx, wy) + 1.5);
@@ -4887,7 +4893,7 @@ void main() {
         if (o.lift) for (const p of pts) p.y += o.lift;
         // (a big city's lap is walled and fenced on both sides all the way: at the kit's 150 m a piece the fences alone were
         // 110 to 160 draws of one view)
-        if (tr.def && tr.def.big && !o.chunk) { o.chunk = GFX.lite ? 450 : 260; if (/^debris_fence/.test(asset)) o.farLite = 450; }
+        if (tr.def && tr.def.big && !o.chunk) { o.chunk = GFX.trackside !== 'full' ? 450 : 260; if (/^debris_fence/.test(asset)) o.farLite = 450; }
         yield* F1.Kit.runG(root, asset, pts, o);
       }
       add((yield* geoOf(conc)), M.concrete, { cast: true }); add((yield* geoOf(ad)), M.adwall, { cast: true }); add((yield* geoOf(hoard)), M.adwall, { cast: true });
@@ -5175,8 +5181,8 @@ void main() {
       }
       for (const kd in srA) if (srA[kd].k) add((yield* geoOf(srA[kd])), kd === 'service' || !F1.R3Site ? M.service : F1.R3Site.roadMat(kd, { THREE, T, std, noTile: F1.R3S.noTile }), { receive: true, far: kd === 'service' ? 900 : 1500 });
     }
-    if (tr.s12) { const gy = (x, z) => { const L = Tracks.locate(tr, x, z), k = L.i, side = L.d > 0 ? 1 : 0, ad = Math.abs(L.d); if (VG && VG.E[side][k] === VG.E[side][k] && ad >= VG.E[side][k] && ad <= VG.out[side][k]) return VG.at(k, side, ad, x, z, 0); return Tracks.groundAt(tr, x, z); }; yield* F1.R3Surround.ground(tr, { THREE, T, std, gy, noTile: F1.R3S.noTile, lite: !!GFX.lite, dark: M.dark }, add); }
-    if (tr.plan && F1.R3Site) yield* F1.R3Site.houses(tr, W2, add, { THREE, Batch, mat, col, geoOf, lite: !!GFX.lite, pave: M.pitlane, vcol: M.vcol, glass: M.planGlass || (M.planGlass = std({ vertexColors: true, roughness: 0.18, metalness: 0.2 })), pal: TOWN_PAL[townReg(tr.def.look || tr.id, Tracks.lookOf(tr) === 'rimal')], std, posts: M.dark, ad: k => { const key = 'adwall' + k; return M[key] || (M[key] = F1.R3S.wear.barrier(std({ map: adTexture(k), roughness: 0.5, side: THREE.DoubleSide, normalMap: M.adwall.normalMap }))); } });
+    if (tr.s12) { const gy = (x, z) => { const L = Tracks.locate(tr, x, z), k = L.i, side = L.d > 0 ? 1 : 0, ad = Math.abs(L.d); if (VG && VG.E[side][k] === VG.E[side][k] && ad >= VG.E[side][k] && ad <= VG.out[side][k]) return VG.at(k, side, ad, x, z, 0); return Tracks.groundAt(tr, x, z); }; yield* F1.R3Surround.ground(tr, { THREE, T, std, gy, noTile: F1.R3S.noTile, lite: GFX.countryside === 'simple', dark: M.dark }, add); }
+    if (tr.plan && F1.R3Site) yield* F1.R3Site.houses(tr, W2, add, { THREE, Batch, mat, col, geoOf, lite: GFX.countryside === 'simple', pave: M.pitlane, vcol: M.vcol, glass: M.planGlass || (M.planGlass = std({ vertexColors: true, roughness: 0.18, metalness: 0.2 })), pal: TOWN_PAL[townReg(tr.def.look || tr.id, Tracks.lookOf(tr) === 'rimal')], std, posts: M.dark, ad: k => { const key = 'adwall' + k; return M[key] || (M[key] = F1.R3S.wear.barrier(std({ map: adTexture(k), roughness: 0.5, side: THREE.DoubleSide, normalMap: M.adwall.normalMap }))); } });
 
     // pit complex: garages, pit building
     yield 'b3035';
@@ -5483,10 +5489,9 @@ void main() {
       // The seated crowd on the kit stands (2026-12-18): a person on each seat from the impostor pages
       // (crowdImps: the 18 seated figures, mirrored at random, so 36 looks, lit by the scene through their
       // baked normals), some seats empty, a few people standing at their seat, the fill per stand; near
-      // only (U_CROWDN metres by the preset), the painted rows past that (crowdCardMat). Without the pages
-      // or on the lite presets the painted rows stay everywhere.
+      // only (U_CROWDN, GFX.crowdDist metres), the painted rows past that (crowdCardMat). Without the pages
+      // the painted rows stay everywhere.
       const SEATI = KS && crowdImpOK() && !G.__noSeatCrowd ? crowdImps() : null, crowdKV = SEATI ? [0, 1, 2, 3].map(() => new Batch(false)) : null;
-      if (SEATI) U_CROWDN.value = GFX.shadows === 'ultra' ? 120 : GFX.shadows === 'high' ? 90 : 60;
       // (full: how full the stand is, 0 to 1, where its item says so, else about nine seats in ten)
       const seatCrowd = (rows, b, sx, base, ry, seed, pc, full) => {
         const rs = U.rng(seed), f0 = 0.8 + rs() * 0.17, fill = full == null ? f0 : full, P = new THREE.Vector3(), face = ry + Math.PI;
@@ -7050,8 +7055,8 @@ void main() {
     return t;
   }
 
-  // (the lamps of a harbour town that has them, js/r3-harbour.js: not on Low and below, which stay as light as they were)
-  const townNight = tr => (F1.R3Harbour && !GFX.lite ? F1.R3Harbour.night(tr) : null);
+  // (the lamps of a harbour town that has them, js/r3-harbour.js: not in a plain city, which stays as light as it was)
+  const townNight = tr => (F1.R3Harbour && !DETAIL.plainCity(GFX) ? F1.R3Harbour.night(tr) : null);
 
   // quay walls along the shore: the land's edge drawn as a vertical stone face from below the
   // water to the quayside (marching squares on the distance inland, every 4 m)
@@ -7094,7 +7099,7 @@ void main() {
       const a = u[j0 * (nx + 1) + i0], c = u[j1 * (nx + 1) + i1], t = a / (a - c);
       return [X0 + (i0 + (i1 - i0) * t) * C, Z0 + (j0 + (j1 - j0) * t) * C];
     };
-    const st = HB && !GFX.lite ? new Acc(true) : null;
+    const st = HB && !DETAIL.plainCity(GFX) ? new Acc(true) : null;
     if (HB) {
       yield* HB.quay(tr, { u, nx, nz, S: C, X0, Z0, b, gy, wall: st, plain: q, pave: cope, lite: !st });
       if (st && st.k) add((yield* geoOf(st)), M.quayStone || (M.quayStone = std(
@@ -7141,7 +7146,7 @@ void main() {
       const l = Math.hypot(c[0] - a[0], c[1] - a[1]);
       B.add(box, mat((a[0] + c[0]) / 2, (y0 + y1) / 2, (a[1] + c[1]) / 2, -Math.atan2(c[1] - a[1], c[0] - a[0]), l + w * 0.5, y1 - y0, w));
     };
-    if (!HB || !HB.piers(tr, dk, rock, mat, !!GFX.lite)) for (const pl of site.piers) for (let k = 0; k < pl.length - 1; k++) {
+    if (!HB || !HB.piers(tr, dk, rock, mat, DETAIL.plainCity(GFX))) for (const pl of site.piers) for (let k = 0; k < pl.length - 1; k++) {
       strip(dk, pl[k], pl[k + 1], site.pierW, -6, 2.6);
       const a = pl[k], c = pl[k + 1], l = Math.hypot(c[0] - a[0], c[1] - a[1]), ux = (c[0] - a[0]) / l, uz = (c[1] - a[1]) / l;
       for (let t = 0; t < l; t += 2.2) for (const sd of [-1, 1]) {
@@ -7152,7 +7157,7 @@ void main() {
         );
       }
     }
-    if (!HB || !HB.decks(tr, rock, mat, !!GFX.lite)) {
+    if (!HB || !HB.decks(tr, rock, mat, DETAIL.plainCity(GFX))) {
       for (const pl of site.pontoons || []) strip(dk, pl[0], pl[1], 2.6, 0.2, 0.75);
       for (const pl of site.fingers || []) strip(dk, pl[0], pl[1], 1.1, 0.25, 0.65);
     }
@@ -7192,7 +7197,7 @@ void main() {
         q.z += uz * s * m;
       }
     }
-    if (L.length && F1.Boats) yield* F1.Boats.build({ root, std, lite: !!GFX.lite }, L, 0.15);
+    if (L.length && F1.Boats) yield* F1.Boats.build({ root, std, lite: GFX.water === 'simple' }, L, 0.15);
   }
 
   // Flags along the seafront, as round Monaco's harbour on a race weekend: a white pole every
@@ -7433,8 +7438,8 @@ void main() {
         }
       }
     }
-    if (!GFX.lite) yield* landBehindWallsG(kit, inGarage, step);
-    if (HB && !GFX.lite) {
+    if (!DETAIL.plainCity(GFX)) yield* landBehindWallsG(kit, inGarage, step);
+    if (HB && !DETAIL.plainCity(GFX)) {
       yield* HB.slopes(tr, wl, cap, hedge, mat, gy, b);
       yield* HB.pool(tr, add, hedge, mat, std, M);
       HB.points(tr, root, gy);
@@ -7460,8 +7465,8 @@ void main() {
     const X0 = b.x0 - pad, X1 = b.x1 + pad, Z0 = b.y0 - pad, Z1 = b.y1 + pad;
     const inside = (x, z) => x > X0 && x < X1 && z > Z0 && z < Z1;
     // the sea: one sheet at sea level, the land above it
-    const sg = F1.CityFloor.sea(9000, 9000, !!GFX.lite); sg.translate(cx, 0.15, cz);
-    const water = add(sg, M.water, { sea: true }); F1.CityFloor && F1.CityFloor.harbour(water, tr, site, M, !!GFX.lite);
+    const sg = F1.CityFloor.sea(9000, 9000, GFX.materials === 'simple'); sg.translate(cx, 0.15, cz);
+    const water = add(sg, M.water, { sea: true }); F1.CityFloor && F1.CityFloor.harbour(water, tr, site, M, GFX.water === 'simple');
     // the whole road system: the graph's mesh, with the barriers' openings at every side street
     W2.townGates = tr.townGates = yield* townRoadsG(tr, W2, add, M, inside);
     yield 'town gy';
@@ -7475,7 +7480,7 @@ void main() {
     yield 'town tunnel';
     // (what the floor throws back up: a warm grey in the old tunnels, a plain one in the long low ones, where all of it had gone brown)
     { const T = F1.R3Tunnel.of(tr), low = !!(T && T.low); TUN_FLOOR.set(low ? '#464647' : '#4a443c'); }
-    if (F1.R3Tunnel.of(tr)) yield* F1.R3Tunnel.buildG({ tr, T: F1.R3Tunnel.of(tr), add, M, Acc, Batch, geoOf, mat, lite: !!GFX.lite });
+    if (F1.R3Tunnel.of(tr)) yield* F1.R3Tunnel.buildG({ tr, T: F1.R3Tunnel.of(tr), add, M, Acc, Batch, geoOf, mat, lite: GFX.trackside !== 'full' });
     yield* townFlagsG(kit);
     yield* townLampsG(kit);
     yield* townWallsG(kit);
@@ -12624,7 +12629,7 @@ void main() {
     frameNo++;
     F1.R3S.U.uLodJit.value = (frameNo % 64) * 5.588238;
     nearOk.clear();
-    { const nm = GFX.carNearMax != null ? GFX.carNearMax | 0 : GFX.lite ? 2 : 5;
+    { const nm = GFX.carNearMax;
       if (nm > 0 && cars.length > nm) {
         NEAR_D2.length = 0;
         for (let i = 0; i < cars.length; i++) {
@@ -12715,7 +12720,8 @@ void main() {
       }
       // detail level by distance to the camera
       if (bu.lodGroups) {
-        if (!!GFX.lite !== !!ud.liteOn) { ud.liteOn = !!GFX.lite; RC.liteCar(body, ud.liteOn); }
+        const thin = GFX.carModels === 'simple';
+        if (thin !== !!ud.liteOn) { ud.liteOn = thin; RC.liteCar(body, thin); }
         const d2 = (c.x - camera.position.x) ** 2 + (c.y - camera.position.z) ** 2;
         // full detail close up, the low-detail model further out, then the merged far mesh
         // (one draw call); in Rock even the player's car is low detail outside the cockpit
@@ -12871,6 +12877,9 @@ void main() {
     // (with post off the smoke, spray and sparks go to the screen as they are: exposed like the rest, or they hung dark in the rain and at night)
     '#include <tonemapping_fragment>', '#include <colorspace_fragment>', '}'].join('\n');
   const FXU0 = () => { const P = F1.R3Post && F1.R3Post.FXU; return { tDepth: P ? P.tDepth : { value: null }, uLogFar: P ? P.uLogFar : { value: 0 }, uFxRes: P ? P.uFxRes : { value: new THREE.Vector2(1, 1) } }; };
+  // (the sparks are drawn into the scene itself: with MSAA off its depth is the texture being written,
+  // and the browser drops a draw that has it bound to read)
+  const NO_DEPTH = { tDepth: { value: null }, uLogFar: { value: 0 }, uFxRes: { value: new THREE.Vector2(1, 1) } };
   const STREAK = { FX_STREAK: 1, FX_LONGEST: '240.0', FX_THINNEST: '1.5' }; // (pixels)
   // One draw of many particles: puffs of smoke, or sparks, which are streaks of light
   function pointsLayer(n, sparks) {
@@ -12882,7 +12891,7 @@ void main() {
     else g.setAttribute('seed', new THREE.BufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage));
     const m = new THREE.ShaderMaterial({
       defines: sparks ? STREAK : {},
-      uniforms: Object.assign({ uTfTex: F1.R3S.U.uTfTex, scale: { value: 500 }, gain: { value: 1 }, uFxSoft: { value: 0 }, uSunDir: F1.R3S.U.uSunDir, uSunF: { value: 0 } }, FXU0()), vertexShader: PT_VS, fragmentShader: PT_FS,
+      uniforms: Object.assign({ uTfTex: F1.R3S.U.uTfTex, scale: { value: 500 }, gain: { value: 1 }, uFxSoft: { value: 0 }, uSunDir: F1.R3S.U.uSunDir, uSunF: { value: 0 } }, sparks ? NO_DEPTH : FXU0()), vertexShader: PT_VS, fragmentShader: PT_FS,
       transparent: true, depthWrite: false, blending: sparks ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     const p = new THREE.Points(g, m);
@@ -13186,7 +13195,7 @@ void main() {
     C.mode = mode; C.last = car;
     if (camera.view && camera.view.enabled) camera.clearViewOffset();
     if (mode !== 'tcam' && mode !== 'cockpit' && mode !== 'helmet') camera.up.set(0, 1, 0);
-    camera.near = POT ? (mode === 'cockpit' || mode === 'helmet' ? 0.1 : 0.3) : mode === 'cockpit' || mode === 'helmet' ? 0.05 : 0.2;
+    camera.near = PLAIN ? (mode === 'cockpit' || mode === 'helmet' ? 0.1 : 0.3) : mode === 'cockpit' || mode === 'helmet' ? 0.05 : 0.2;
     if (mode === 'load') { loadCam(o.load, dt); return; }
     if (!car && mode !== 'free') return;
     if (mode === 'chase' || mode === 'far') {
@@ -15048,7 +15057,7 @@ void main() {
       hDef: state.tod0 && state.tod0.hDef, Lsky: state.tod0 && state.tod0.Lsky, todOn: state.todOn, look: state.tr && state.tr.id
     }),
     prepareReflections, probeKeepWarm, reflectStats: () => PX.stats, reflectDebug: () => ({ PX, LP }), carModels: live, linePalette,
-    dropCar, clearDebris, trimDebris, HM, potatoBoot: () => POT, bootTier: () => (ROCK ? 'rock' : POT ? 'potato' : ''), init, resize,
+    dropCar, clearDebris, trimDebris, HM, depthMode: () => (PLAIN ? 'plain' : 'fine'), init, resize,
     setTrack, render, precompile, showCar, diagnose, project, setQuality, setScale, setCpuLevel, refreshSun, cpuLevels: CPU_LEVELS.length,
     GFX, MODES, LOOKS, get camera() { return camera; }, get renderer() { return renderer; }, get scene() { return scene; },
     get busy() { return !!compiling || ctxLost; } };

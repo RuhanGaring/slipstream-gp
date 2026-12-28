@@ -272,7 +272,7 @@
     // ---- the bay: one sheet of water, the quays and the bridges' sides with their parapet ----
     let water = null;
     if (wet) {
-      const b = W2.bounds, sg = C.sea(9000, 9000, !!(GFX && GFX.lite)); sg.translate((b.x0 + b.x1) / 2, 0.15, (b.y0 + b.y1) / 2); water = add(sg, M.water, { sea: true });
+      const b = W2.bounds, sg = C.sea(9000, 9000, GFX.materials === 'simple'); sg.translate((b.x0 + b.x1) / 2, 0.15, (b.y0 + b.y1) / 2); water = add(sg, M.water, { sea: true });
       const q = new Acc(), rl = new Acc(), rail = (a, b, y0, y1) => { const dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, id = [rl.v(a[0], a[1] + y0, a[2], -dz / l, 0, dx / l, 0, 0), rl.v(b[0], b[1] + y0, b[2], -dz / l, 0, dx / l, 1, 0), rl.v(b[0], b[1] + y1, b[2], -dz / l, 0, dx / l, 1, 1), rl.v(a[0], a[1] + y1, a[2], -dz / l, 0, dx / l, 0, 1)]; rl.t(id[0], id[1], id[2]); rl.t(id[0], id[2], id[3]); };
       for (const Q of big.quays) {
         yield 'big city quay'; let prev = null, along = 0, lastT = null;
@@ -283,7 +283,7 @@
           if (prev) for (const e of [0, 2, 4]) { q.t(prev[e], id[e], prev[e + 1]); q.t(prev[e + 1], id[e], id[e + 1]); q.t(prev[e], prev[e + 1], id[e]); q.t(prev[e + 1], id[e + 1], id[e]); }
           prev = id;
           // (a steel rail along the wall where the circuit is near: two bars and a post every two metres)
-          { const T = [p[0] - nx * 0.2, top, p[1] - nz * 0.2]; if (lastT && !Q.bridge && dist(p[0], p[1]) < 220) { rail(lastT, T, 0.48, 0.54); if (!GFX.lite) rail(lastT, T, 0.22, 0.26); const L = Math.hypot(T[0] - lastT[0], T[2] - lastT[2]), n = Math.max(1, Math.round(L / 2)), ux = (T[0] - lastT[0]) / L, uz = (T[2] - lastT[2]) / L; for (let j = 0; j < n; j++) { const f = j / n, c = [lastT[0] + (T[0] - lastT[0]) * f, lastT[1] + (T[1] - lastT[1]) * f, lastT[2] + (T[2] - lastT[2]) * f]; rail([c[0] - ux * 0.025, c[1], c[2] - uz * 0.025], [c[0] + ux * 0.025, c[1], c[2] + uz * 0.025], 0, 0.52); } } lastT = T; }
+          { const T = [p[0] - nx * 0.2, top, p[1] - nz * 0.2]; if (lastT && !Q.bridge && dist(p[0], p[1]) < 220) { rail(lastT, T, 0.48, 0.54); if (!F1.GfxDetail.plainCity(GFX)) rail(lastT, T, 0.22, 0.26); const L = Math.hypot(T[0] - lastT[0], T[2] - lastT[2]), n = Math.max(1, Math.round(L / 2)), ux = (T[0] - lastT[0]) / L, uz = (T[2] - lastT[2]) / L; for (let j = 0; j < n; j++) { const f = j / n, c = [lastT[0] + (T[0] - lastT[0]) * f, lastT[1] + (T[1] - lastT[1]) * f, lastT[2] + (T[2] - lastT[2]) * f]; rail([c[0] - ux * 0.025, c[1], c[2] - uz * 0.025], [c[0] + ux * 0.025, c[1], c[2] + uz * 0.025], 0, 0.52); } } lastT = T; }
           // (the wall's open ends closed)
           if (k === 0 || k === Q.pts.length - 1) { const e = [q.v(p[0], -4, p[1], nz, 0, -nx, 0, 0), q.v(p[0], top, p[1], nz, 0, -nx, 0, 1), q.v(ix, top, iz, nz, 0, -nx, 0.1, 1), q.v(ix, -4, iz, nz, 0, -nx, 0.1, 0)]; q.t(e[0], e[1], e[2]); q.t(e[0], e[2], e[3]); q.t(e[0], e[2], e[1]); q.t(e[0], e[3], e[2]); }
         }
@@ -296,7 +296,7 @@
     // people on the closed streets and pavements behind the fence, in small groups, facing the track
     {
       const L = big.people = [], q = U.rng(6203 + (tr.def.seed || 1)), onS = (x, z) => { for (const s of big.suites || []) { const a = x - s.x, b = z - s.z; if (Math.abs(a * s.tx + b * s.tz) < s.w / 2 + 0.8 && Math.abs(a * s.fx + b * s.fz) < s.d / 2 + 0.8) return true; } return false; };
-      for (const sd of [0, 1]) for (let i = 0; i < N && L.length < (GFX.lite ? 260 : 900);) {
+      for (const sd of [0, 1]) for (let i = 0; i < N && L.length < (F1.GfxDetail.plainCity(GFX) ? 260 : 900);) {
         i += Math.max(1, Math.round((5 + q() * q() * 30) / tr.ds)); const k = i % N, g = sd ? 1 : -1, n = 2 + Math.floor(q() * q() * 7), d0 = tr.barr[sd][k] + 1.5 + q() * 1.2;
         for (let e = 0; e < n; e++) { const j = (k + Math.round((e * 0.62 + q() * 0.25) / tr.ds)) % N, d = d0 + (e % 3 === 2 ? 0.9 : 0) + q() * 0.4, x = tr.x[j] + tr.nx[j] * g * d, z = tr.y[j] + tr.ny[j] * g * d; if (wall(x, z) < 0.9 || big.inland(x, z) < 2 || big.built(x, z, 0.4) || big.stand(x, z, -5) || onS(x, z)) break; L.push([x, z, Math.atan2(-tr.nx[j] * g, -tr.ny[j] * g) + (q() - 0.5) * 1.1]); }
       }
@@ -314,10 +314,10 @@
   function* pieces(o, q) {
     const { tr, root, GFX } = o, { Y, wall, dist, F, RANK, dry, big, nu, nv } = q, K = F1.Kit, N = tr.N, ds = tr.ds, r = U.rng(9311 + (tr.def.seed || 1));
     if (!K || !K.ok || !F1.BigCity || !F1.BigCity.signMat) return;
-    const opt = { adMat: F1.BigCity.signMat(GFX), adCast: false }, wide = Object.assign({ lod: [110, 300], far: 1400, farLite: 900, cell: GFX.lite ? 420 : 260 }, opt),
+    const lite = F1.GfxDetail.plainCity(GFX), opt = { adMat: F1.BigCity.signMat(GFX), adCast: false }, wide = Object.assign({ lod: [110, 300], far: 1400, farLite: 900, cell: lite ? 420 : 260 }, opt),
       // (a draw is a kind in a cell: at the kit's 80 m a thousand lamps were 130 to 170 draws in one view. Large cells for
       // what is slim, and what stands on the pavement is let go where it is a few pixels high)
-      lite = !!GFX.lite, posts = Object.assign({ lod: [30, 130], cell: lite ? 340 : 260, far: 900, farLite: 560 }, opt), low = Object.assign({ lod: [30, 110], cell: lite ? 260 : 220, far: 340, farLite: 170 }, opt);
+      posts = Object.assign({ lod: [30, 130], cell: lite ? 340 : 260, far: 900, farLite: 560 }, opt), low = Object.assign({ lod: [30, 110], cell: lite ? 260 : 220, far: 340, farLite: 170 }, opt);
     const L = { bc_lamp_double: [], bc_lamp_single: [], bc_signal: [], bc_gantry: [], bc_footbridge: [], bc_pylon: [], bc_planter: [], bc_busstop: [] };
     const dirOf = (u, v, du, dv) => { const a = F.to(u, v), b = F.to(u + du, v + dv), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
     const headZ = (x, z) => K.heading(z, -x);   // (the piece's +Z to a direction)
@@ -395,7 +395,7 @@
     return (carGs[key] = g);
   }
   function* cars(o, q) {
-    const { tr, root, col, std } = o, { Y, wall, dist, F, dry, big } = q, r = U.rng(5519 + (tr.def.seed || 1)), L = [], tones = ['#e6e6e2', '#e6e6e2', '#1e2124', '#8a8f96', '#8a8f96', '#4a5866', '#7a2a26', '#c9c4b6', '#30465e', '#b9bcc0'].map(c => col(c)), cap = o.GFX && o.GFX.lite ? 420 : 1100;
+    const { tr, root, col, std } = o, { Y, wall, dist, F, dry, big } = q, r = U.rng(5519 + (tr.def.seed || 1)), L = [], tones = ['#e6e6e2', '#e6e6e2', '#1e2124', '#8a8f96', '#8a8f96', '#4a5866', '#7a2a26', '#c9c4b6', '#30465e', '#b9bcc0'].map(c => col(c)), cap = F1.GfxDetail.plainCity(o.GFX) ? 420 : 1100;
     const put = (x, z, h, y0) => { if (L.length < cap) L.push([x, Y(x, z) + y0, z, h + (r() < 0.2 ? Math.PI : 0), 0.93 + r() * 0.12, tones[Math.floor(r() * tones.length)]]); };
     // (the car parks first: they are the open ground beside the lap)
     if (dry) for (const p of big.lots.map(p => [dist(p.x, p.z) - Math.max(p.w, p.d) / 2, p]).filter(p => p[0] < 210).sort((a, b) => a[0] - b[0])) {
@@ -418,7 +418,7 @@
   const LOGV = '#include <common>\n#include <logdepthbuf_pars_vertex>\n', LOGF = '#include <common>\n#include <logdepthbuf_pars_fragment>\n', NIGHT = '(1.0 - smoothstep(0.03, 0.45, uSelfK))';
   let liveM = null;
   function* traffic(o, q) {
-    const { root, std, col, GFX } = o, { Y, land, wall, dist, F, dry, big } = q, S3 = F1.R3S.U; if (!S3 || !root.add) return; const r = U.rng(4177 + (o.tr.def.seed || 1)), lite = !!(GFX && GFX.lite);
+    const { root, std, col, GFX } = o, { Y, land, wall, dist, F, dry, big } = q, S3 = F1.R3S.U; if (!S3 || !root.add) return; const r = U.rng(4177 + (o.tr.def.seed || 1)), lite = F1.GfxDetail.plainCity(GFX);
     const cp = [], cd = [], ck = [], near = [], far = big.farLamps = [], st = 34, W = (vert, a, s) => (vert ? F.to(a, s) : F.to(s, a)), tones = ['#e6e6e2', '#e6e6e2', '#17191c', '#17191c', '#8a8f96', '#4a5866', '#7a2a26', '#c9c4b6', '#30465e'].concat(dry ? ['#d9a520', '#e6e6e2'] : ['#c8372c', '#1f5fae']).map(c => col(c));
     for (const [vert, at, kk, s0, s1] of spans(q)) {
       // (a street with a median is two roads: the race may have one of them, the other keeps its traffic)
@@ -536,7 +536,7 @@
     return t;
   }
   function* suites(o, q) {
-    const { tr, root, std, GFX } = o, { land, big } = q, L = big.suites || [], S3 = F1.R3S.U; if (!L.length || !S3 || !root.add) return; const lite = !!(GFX && GFX.lite), lights = big.suiteLights = [];
+    const { tr, root, std, GFX } = o, { land, big } = q, L = big.suites || [], S3 = F1.R3S.U; if (!L.length || !S3 || !root.add) return; const lite = F1.GfxDetail.plainCity(GFX), lights = big.suiteLights = [];
     if (!suiteM || suiteLite !== lite) {
       suiteLite = lite; const m = suiteM = std({ map: suiteTex(lite), alphaTest: 0.4, vertexColors: true, roughness: 0.5, metalness: 0 }); m.userData = { patchKey: 'citySuite', patchExtra: sh => {
         sh.uniforms.uSelfK = S3.uSelfK; sh.vertexShader = 'attribute float aE; varying float vE;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vE = aE;');
@@ -659,7 +659,7 @@
   // Every street has its row of lamps, kilometres past the plots that are built: each a point that never draws smaller than a
   // little over a pixel and grows dimmer instead. Close by the street's own lamps take over. One draw.
   function dots(o, dry) {
-    const { tr, root } = o, S3 = F1.R3S.U, big = tr.gen2.big, F = big.field; if (!S3 || !root.add || !F) return; const lite = o.GFX && o.GFX.lite, r = U.rng(4127 + (tr.def.seed || 1)), P = [], A = [], LF = lapField(tr);
+    const { tr, root } = o, S3 = F1.R3S.U, big = tr.gen2.big, F = big.field; if (!S3 || !root.add || !F) return; const lite = F1.GfxDetail.plainCity(o.GFX), r = U.rng(4127 + (tr.def.seed || 1)), P = [], A = [], LF = lapField(tr);
     const amber = [1, 0.66, 0.34], white = [0.92, 0.95, 1], tone = [[1, 0.2, 0.45], [0.25, 0.75, 1], [0.35, 1, 0.6]], put = (x, z, y, c, k) => { P.push(x, big.land(x, z) + y, z); A.push(c[0], c[1], c[2], k); };
     const u0 = F.us[0], u1 = F.us[F.us.length - 1], v0 = F.vs[0], v1 = F.vs[F.vs.length - 1], cu = (u0 + u1) / 2, cv = (v0 + v1) / 2, RX = 3600, st = lite ? 150 : 84, blk = 128;
     for (let q = 0; q < 2; q++) for (let a = -RX; a <= RX; a += blk) { const main = Math.round(a / blk) % 4 === 0, jit = (r() - 0.5) * 12; for (let s = -RX + r() * st; s < RX; s += st * (main ? 0.7 : 1) * (0.8 + r() * 0.4)) {
@@ -812,14 +812,14 @@ float bmS(vec2 p){ return smoothstep(0.15, 0.85, bmN(p)) - 0.5; }
     // both that held the near shore were worse on all five, though the longer one cured the view it was made for)
     for (let k = 0; k < H; k++) { let q = 0, w = 0; for (let e = -14; e <= 14; e++) { const v = 15 - Math.abs(e); q += v * Math.log(a[(k + e + H) % H]); w += v; } d[k * 4] = Math.exp(q / w); } // (over five degrees to each side: where a headland ends the shore jumps from near to far, and the water showed that as a line)
     const t = new THREE.DataTexture(d, H, 1, THREE.RGBAFormat, THREE.FloatType); t.magFilter = t.minFilter = THREE.NearestFilter; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; const none = new THREE.DataTexture(new Uint8Array(4), 1, 1); none.needsUpdate = true;
-    const shore = lite ? F1.ShoreTable.unused() : F1.ShoreTable.uniforms(harbourRing(d, H)); // (on Low the harbour's water shows no shore)
+    const shore = lite ? F1.ShoreTable.unused() : F1.ShoreTable.uniforms(harbourRing(d, H)); // (simple water shows no shore)
     const m = M.water.clone(), u = { ...shore, uShT: { value: t }, uShY: { value: new THREE.Vector2(0, 1) }, uShX: { value: new THREE.Vector3(1, 0, -c[0]) }, uShZ: { value: new THREE.Vector3(0, 1, -c[1]) }, uShA: { value: none }, uShB: { value: none }, uShC: { value: none }, uShS: { value: 0 }, uShK: { value: 0 } };
     const rip = !lite && F1.R3Harbour && F1.R3Harbour.ripples ? F1.R3Harbour.ripples() : null; m.color.set('#13302f'); if (rip) m.normalMap = null; // (deep, clear harbour water, dark green-blue: it had the flat blue of the open sea)
     m.userData = { patchKey: rip ? 'harbourMirrorR' : 'harbourMirror', patchExtra: sh => mirrorFS(sh, u, true, rip) }; water.name = 'bigWater'; water.material = m; F1.R3S.patch && F1.R3S.patch(m); C.blue = rip ? new THREE.Vector3(c[0], c[1], 1) : null; water.userData.shore = { u, pano: c, at: -1e9, n: 0, key: 0 };
     freeWithWater(water);
   };
   // the two pictures; called before a frame is drawn, does nothing while they still fit the light
-  // The sea's sheet, lying flat. Low and below work the haze out at the corners of the triangles and blend it across (js/r3-shaders.js
+  // The sea's sheet, lying flat. Simple materials work the haze out at the corners of the triangles and blend it across (js/r3-shaders.js
   // liteFog), and with a corner nine kilometres off all of the harbour's water was the haze's flat pale grey: there the sheet is a net,
   // its cells thirty metres wide in the middle and wider and wider outwards.
   C.sea = (w, d, lite, z0 = 0) => {
@@ -899,7 +899,7 @@ float bmS(vec2 p){ return smoothstep(0.15, 0.85, bmN(p)) - 0.5; }
   // ---------- boats on the bay ----------
   // Along the quay motor yachts and tour boats, alongside; further out boats at anchor, all swung into the same wind.
   function* boats(o, q) {
-    const { tr, root, std, GFX } = o, { F, big, dist } = q; if (!root.add || !F1.Boats || !F1.Boats.build) return; const r = U.rng(2903 + (tr.def.seed || 1)), L = [], f = big.field, v0 = f.vs[0] + 60, v1 = f.vs[f.vs.length - 1] - 60, wind = r() * 6.28, lite = !!(GFX && GFX.lite);
+    const { tr, root, std, GFX } = o, { F, big, dist } = q; if (!root.add || !F1.Boats || !F1.Boats.build) return; const r = U.rng(2903 + (tr.def.seed || 1)), L = [], f = big.field, v0 = f.vs[0] + 60, v1 = f.vs[f.vs.length - 1] - 60, wind = r() * 6.28, lite = GFX.water === 'simple';
     const HULL = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [0.97, 0.95, 0.9], [0.13, 0.18, 0.3], [0.2, 0.21, 0.23], [0.4, 0.1, 0.09]];
     for (let k = 0; k < 1200 && L.length < (lite ? 34 : 58); k++) {
       const moored = L.length < (lite ? 12 : 18), v = v0 + r() * (v1 - v0), x0 = r(), kind = moored ? (x0 < 0.68 ? 'yacht' : 'tour') : x0 < 0.46 ? 'sail' : x0 < 0.9 ? 'yacht' : 'tour', len = kind === 'yacht' ? (moored ? 20 + r() * 18 : 22 + r() * r() * 38) : kind === 'sail' ? 11 + r() * 8 : 17 + r() * 7;

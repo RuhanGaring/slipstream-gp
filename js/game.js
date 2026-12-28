@@ -51,17 +51,18 @@
   const COARSE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
   const GFX_PRESETS = Game.GFX_PRESETS = {
     // low targets integrated GPUs (Intel UHD 620 class): no post stack, one shadow slice, no
-    // grass cards, a 1x pixel ratio cap and earlier car LOD (lite)
-    // potato: for when low is still too slow. No shadows (half resolution on a phone), and at boot no canvas
-    // MSAA and a plain depth buffer (see POT in js/render3d.js), so switching to or from it reloads
+    // grass cards, a 1x pixel ratio cap and earlier car LOD
+    // potato: for when low is still too slow. No shadows (half resolution on a phone) and a plain
+    // depth buffer (depthMode, js/gfx-detail.js), so switching to or from it reloads
     // rock: the slowest phones. Potato plus a lower resolution, sparse scenery, a near far plane
     // and simplified cars (each distant car one draw call)
-    rock: { potato: true, rock: true, lite: true, post: false, taa: false, fxaa: false, scale: COARSE ? 0.4 : 0.7, msaa: 0, shadows: 'off', ssao: false, bloom: false, shafts: false, motion: false, lens: false, scenery: 'minimal' },
-    potato: { potato: true, rock: false, lite: true, post: false, taa: false, fxaa: false, scale: COARSE ? 0.5 : 1, msaa: 0, shadows: 'off', ssao: false, bloom: false, shafts: false, motion: false, lens: false, scenery: 'sparse' },
-    low: { potato: false, rock: false, lite: true, post: false, taa: false, fxaa: false, scale: COARSE ? 0.7 : 1, msaa: 0, shadows: 'low', ssao: false, bloom: false, shafts: false, motion: false, lens: false, scenery: 'reduced' },
-    medium: { potato: false, rock: false, lite: false, post: true, taa: false, fxaa: false, scale: 1, msaa: 2, shadows: 'medium', ssao: false, bloom: true, shafts: false, motion: false, lens: true, scenery: 'full' },
-    high: { potato: false, rock: false, lite: false, post: true, taa: false, fxaa: false, scale: 1, msaa: 2, shadows: 'high', ssao: true, bloom: true, shafts: true, motion: true, lens: true, scenery: 'full' },
-    ultra: { potato: false, rock: false, lite: false, post: true, taa: false, fxaa: false, scale: 1, msaa: 4, shadows: 'ultra', ssao: true, bloom: true, shafts: true, motion: true, lens: true, scenery: 'full' },
+    // (two more tables follow: ADV_P below, and the detail settings of js/gfx-detail.js)
+    rock: { post: false, taa: false, fxaa: false, scale: COARSE ? 0.4 : 0.7, msaa: 0, shadows: 'off', ssao: false, bloom: false, shafts: false, motion: false, lens: false, scenery: 'minimal' },
+    potato: { post: false, taa: false, fxaa: false, scale: COARSE ? 0.5 : 1, msaa: 0, shadows: 'off', ssao: false, bloom: false, shafts: false, motion: false, lens: false, scenery: 'sparse' },
+    low: { post: false, taa: false, fxaa: false, scale: COARSE ? 0.7 : 1, msaa: 0, shadows: 'low', ssao: false, bloom: false, shafts: false, motion: false, lens: false, scenery: 'reduced' },
+    medium: { post: true, taa: false, fxaa: false, scale: 1, msaa: 2, shadows: 'medium', ssao: false, bloom: true, shafts: false, motion: false, lens: true, scenery: 'full' },
+    high: { post: true, taa: false, fxaa: false, scale: 1, msaa: 2, shadows: 'high', ssao: true, bloom: true, shafts: true, motion: true, lens: true, scenery: 'full' },
+    ultra: { post: true, taa: false, fxaa: false, scale: 1, msaa: 4, shadows: 'ultra', ssao: true, bloom: true, shafts: true, motion: true, lens: true, scenery: 'full' },
   };
   // Advanced graphics (Settings > Advanced graphics): every other knob that trades speed for
   // looks, with each preset's value. A preset sets all of these; touching one makes it CUSTOM.
@@ -87,18 +88,20 @@
   //   simWorker   the race simulation on a worker thread of its own (js/simworker.js), from the next race
   //   drs         dynamic resolution: the render scale drops a little (to 67% at most) to hold
   //               the frame rate target before Auto quality turns anything off
+  //   onboardCam  the cameras on the car: 'broadcast' looks like Formula 1's own, 'clean' is a perfect picture
   const ADV = { dprCap: 2, fpsCap: 0, aniso: 8, shadowRes: 1, shadowDist: 1, shadowSoft: 1, aoSamples: 10, aoStrength: 0.85, bloomK: 0.06, shaftK: 0.45, shutter: 180, grain: true,
     trees: 1, treeDist: 0, boards: true, backdrop: true, grass: true, grassDensity: 0.85, grassDist: 120, grassLod: 13, viewDist: 14000, carNear: 34, carFar: 130, carDraw: 0, dispHz: 12,
-    particles: 900, skids: 9000, debris: 40, rainK: 1, physLod: false, physLodDist: 150, catchup: 40, drs: true, carShade: 'baked', lensRain: true, wheelBlur: true, carSelfShade: true, roadShade: true, liveRefl: 0, simWorker: true, lensDist: true, flare: true, halation: true, agxContrast: 0 };
+    particles: 900, skids: 9000, debris: 40, rainK: 1, physLod: false, physLodDist: 150, catchup: 40, drs: true, carShade: 'baked', lensRain: true, wheelBlur: true, carSelfShade: true, roadShade: true, liveRefl: 0, simWorker: true, lensDist: true, flare: true, halation: true, agxContrast: 0,
+    onboardCam: 'broadcast' };
   const ADV_P = {
     ultra: { aniso: 16, aoSamples: 16, shadowRes: 2, shadowSoft: 1, grassDensity: 1, grassDist: 180, grassLod: 17, liveRefl: 2 },
     high: { liveRefl: 1 },
     medium: { aoSamples: 8, grassDensity: 0.6, grassDist: 70, grassLod: 9 },
     low: { dprCap: 1, aniso: 4, grass: false, trees: 0.6, carNear: 22, carFar: 90, particles: 500, skids: 4500, dispHz: 8 },
-    potato: { dprCap: 1, aniso: 2, grass: false, trees: 0.33, boards: false, viewDist: 3000, carNear: 12, carFar: 60, carDraw: 350, particles: 300, skids: 3000, debris: 20, dispHz: 6, catchup: 8 },
-    rock: { dprCap: 1, aniso: 1, grass: false, trees: 0.12, treeDist: 700, boards: false, backdrop: false, viewDist: 1600, carNear: 2.5, carFar: 30, carDraw: 250, particles: 150, skids: 1500, debris: 10, dispHz: 4, rainK: 0.4, physLod: true, catchup: 8 },
+    potato: { dprCap: 1, aniso: 2, grass: false, roadShade: false, trees: 0.33, boards: false, viewDist: 3000, carNear: 12, carFar: 60, carDraw: 350, particles: 300, skids: 3000, debris: 20, dispHz: 6, catchup: 8 },
+    rock: { dprCap: 1, aniso: 1, grass: false, roadShade: false, trees: 0.12, treeDist: 700, boards: false, backdrop: false, viewDist: 1600, carNear: 2.5, carFar: 30, carDraw: 250, particles: 150, skids: 1500, debris: 10, dispHz: 4, rainK: 0.4, physLod: true, catchup: 8 },
   };
-  for (const k in GFX_PRESETS) Object.assign(GFX_PRESETS[k], ADV, ADV_P[k]);
+  for (const k in GFX_PRESETS) Object.assign(GFX_PRESETS[k], ADV, ADV_P[k], F1.GfxDetail.PRESETS[k]);
   Game.GFX_ADV = ADV;
   // phones and tablets start on the potato preset (a desktop starts on high); the slowest can go to rock
   if (!Game.settings.gfx && COARSE) Game.settings.gfx = Object.assign({ preset: 'potato', tone: 'aces', ev: 0 }, GFX_PRESETS.potato);
@@ -123,12 +126,16 @@
   // from the preset it most resembles), so an old save never ends up with missing values
   { const sv = Game.settings.gfx;
     if (sv) {
-      const base = GFX_PRESETS[sv.preset] || (sv.potato ? GFX_PRESETS.potato : sv.lite ? GFX_PRESETS.low : GFX_PRESETS.high);
+      const Detail = F1.GfxDetail, base = GFX_PRESETS[sv.preset] || GFX_PRESETS[Detail.nearestLevel(sv)];
       // (a named preset saved before temporal AA existed moves to that preset's new MSAA level, which TAA was paired with)
       if (sv.taa === undefined && GFX_PRESETS[sv.preset]) sv.msaa = GFX_PRESETS[sv.preset].msaa;
-      for (const k in base) if (typeof sv[k] !== typeof base[k] || (typeof sv[k] === 'string' && !Object.values(GFX_PRESETS).some(p => p[k] === sv[k]) && (k === 'shadows' || k === 'scenery'))) sv[k] = base[k];
+      for (const k in base) {
+        if (Detail.KEYS.includes(k)) continue;
+        const unknown = (k === 'shadows' || k === 'scenery') && !Object.values(GFX_PRESETS).some(p => p[k] === sv[k]);
+        if (typeof sv[k] !== typeof base[k] || unknown) sv[k] = base[k];
+      }
+      Detail.complete(sv);
       if (!(sv.scale >= 0.1 && sv.scale <= 4)) sv.scale = base.scale;
-      if (sv.boot === undefined) sv.boot = sv.preset === 'rock' || sv.preset === 'potato' ? sv.preset : '';
     } }
   Game.settings.gfx = Object.assign({ preset: 'high', tone: 'aces', ev: 0 }, GFX_PRESETS.high, Game.settings.gfx || {});
   // (the overhauled physics is the default, owner 2026-12-02: only a save that chose the earlier physics keeps it)
@@ -145,9 +152,6 @@
       if (Game.settings.gfx.toneV !== 2) { Game.settings.gfx.tone = 'aces'; Game.settings.gfx.toneV = 2; }
   // (the low presets' resolution went up to the screen's own on 2026-12-22: a save still on the old number moves once)
   if (!Game.settings.gfx.def1222) { const g = Game.settings.gfx, old = { low: 0.7, potato: 0.5, rock: 0.4 }[g.preset]; if (old && Math.abs(g.scale - old) < 1e-3) g.scale = GFX_PRESETS[g.preset].scale; g.def1222 = true; }
-  // settings saved before the lite flag existed
-  Game.settings.gfx.potato = Game.settings.gfx.preset === 'potato' || Game.settings.gfx.preset === 'rock';
-  Game.settings.gfx.rock = Game.settings.gfx.preset === 'rock';
   // (the starting tyre became AUTO so a wet start is not on slicks: saves move across once)
   // (and on 2026-12-28 the choice on the grid, which every save gets once)
   if (Game.raceDefaults.compoundV !== 3) {
@@ -158,7 +162,6 @@
   // level 7, TC medium level 6 and full level 8, the same controllers as they had
   Game.aidSync = R => { R.abs = R.absL > 0; R.tc = R.tcL > 0 ? (R.tcL >= 8 ? 2 : 1) : 0; };
   { const R = Game.raceDefaults; if (R.absL == null || R.tcL == null) { const L = F1.Car.aidLevels({ abs: R.abs, tc: R.tc }); if (R.absL == null) R.absL = L.absL; if (R.tcL == null) R.tcL = L.tcL; } }
-  if (Game.settings.gfx.lite === undefined) Game.settings.gfx.lite = Game.settings.gfx.preset === 'low';
 
   // ---------- canvas ----------
   let W = 0, H = 0, DPR = 1;
@@ -820,7 +823,7 @@
   // the same, built a few milliseconds at a time (js/render3d.js setTrackAsync), so a loading
   // screen keeps moving while it is built: built in one go it held the page for seconds
   function buildWorldAsync(tr) {
-    // (the same circuit again, but the graphics have crossed the line between Low and the presets above since it was built: built again)
+    // (the same circuit again, but the graphics settings that are built into it have changed since: built again)
     const again = !!(R3ok && R3.trackStale && R3.trackStale(tr));
     if (Game.world && Game.world.tr === tr && !again) return Promise.resolve();
     if (!R3ok || !R3.setTrackAsync) { buildWorld(tr); return Promise.resolve(); }
@@ -2177,9 +2180,12 @@
   // Settings > Auto quality. While a race runs the frame rate is measured; when it stays under the
   // target the game takes the next step down this ladder, on top of whatever preset is chosen, and
   // says so once. The step is kept for the next session; choosing a preset starts again from 0.
-  const LADDER = [{}, { ssao: false, shafts: false }, { ssao: false, shafts: false, motion: false, msaa: 2, scale: 0.85 },
-    { ssao: false, shafts: false, motion: false, msaa: 0, scale: 0.75, shadows: 'low', grass: false, bloom: false },
-    { ssao: false, shafts: false, motion: false, msaa: 0, scale: 0.65, shadows: 'low', grass: false, bloom: false, post: false, lite: true }];
+  const DETAIL = F1.GfxDetail;
+  const STEP1 = { ssao: false, shafts: false, cityDetail: 'medium' };
+  const STEP2 = { ...STEP1, motion: false, msaa: 2, scale: 0.85 };
+  const STEP3 = { ...STEP2, msaa: 0, scale: 0.75, shadows: 'low', crowdDist: 60, grass: false, bloom: false };
+  const STEP4 = { ...STEP3, scale: 0.65, post: false, ...DETAIL.LIGHT };
+  const LADDER = [{}, STEP1, STEP2, STEP3, STEP4];
   const AQ = { t: 0, n: 0, low: 0, ceil: 9, wait: 12 };
   const LOW_SCALE = (a, b) => (a < b ? a : b), SHADOW = ['off', 'low', 'medium', 'high', 'ultra'];
   // Dynamic resolution, the first thing given up when the frame rate dips: the render scale moves
@@ -2248,11 +2254,11 @@
     document.body.appendChild(el); el.querySelector('button').focus();
   };
   // What a step changes is of two kinds. Some is a pass left out or the grass put away, and comes into
-  // force at once. The rest (the shadow setup, the post stack, the edge smoothing, the ladder's own render
-  // scale) changes what every lit shader is built for, or every buffer of the picture: in the middle of a race
+  // force at once. The rest (the shadow setup, the post stack, the detail settings, the edge smoothing, the ladder's own
+  // render scale) changes what every lit shader is built for, or every buffer of the picture: in the middle of a race
   // that rebuilt the circuit's two hundred and more shaders on the spot, some twenty seconds with
   // nothing moving, just when the frame rate had dipped. It waits for the next circuit to load.
-  const HEAVY = ['shadows', 'post', 'lite', 'msaa', 'scale'];
+  const HEAVY = ['shadows', 'post', 'msaa', 'scale', ...Object.keys(DETAIL.LIGHT)];
   let heavyStep = 0;
   function autoHeavy() { heavyStep = Game.settings.autoQ === false ? 0 : Math.min(LADDER.length - 1, Game.settings.autoStep || 0); }
   function autoGfx() {
@@ -2269,6 +2275,7 @@
     if (g.drs && Game.settings.autoQ !== false) m.scale = Math.round(m.scale * DRS.k * 1000) / 1000;
     if (L.msaa != null) m.msaa = LOW_SCALE(g.msaa, L.msaa);
     if (L.shadows && SHADOW.indexOf(g.shadows) < SHADOW.indexOf(L.shadows)) m.shadows = g.shadows;
+    for (const k in DETAIL.LIGHT) if (L[k] != null) m[k] = DETAIL.lighter(k, g[k], L[k]);
     return m;
   }
   function autoStep(dt) {

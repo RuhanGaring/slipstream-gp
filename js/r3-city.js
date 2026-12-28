@@ -294,12 +294,12 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
 
   // ---------- the build ----------
   C.buildG = function* (tr, W2, o) {
-    const t0 = performance.now(), gfx = o.gfx || {}, lite = !!(gfx.lite || gfx.potato || gfx.rock), Tracks = F1.Tracks;
+    const t0 = performance.now(), detail = o.gfx.cityDetail, lite = F1.GfxDetail.plainCity(o.gfx), Tracks = F1.Tracks;
     // What is built as geometry, by the distance of a building from the lap (fixed, so nothing changes shape as the cars
     // come by): REAL balconies as slabs, soffits and balustrades (past it one quad a side carries them: kind 1);
     // FINE dividers, awnings, banners, brackets, floors seen from above, roof clutter.
-    const MED = !lite && !gfx.ssao, own = !!(F1.R3Harbour && F1.R3Harbour.of(tr)), // (Harbour City from layout 13 on has its houses at the wall: they hide what is behind them)
-      REAL = gfx.potato ? 0 : lite ? 36 : MED ? 70 : own ? 105 : 170, FINE = lite ? 0 : MED ? 55 : own ? 75 : 110;
+    const MED = detail === 'medium', own = !!(F1.R3Harbour && F1.R3Harbour.of(tr)), // (Harbour City from layout 13 on has its houses at the wall: they hide what is behind them)
+      REAL = detail === 'blocks' ? 0 : lite ? 36 : MED ? 70 : own ? 105 : 170, FINE = lite ? 0 : MED ? 55 : own ? 75 : 110;
     CU.cyLit.value = own ? 0.58 : 0.45; if (own) CU.cyNt.value.set(3.2, 5, 0.05); else CU.cyNt.value.set(1, 1, 0);
     C.load(lite ? 'l' : MED ? 'm' : 'f');
     const list = W2.decor.filter(d => d.type === 'building'); if (!list.length) return null;

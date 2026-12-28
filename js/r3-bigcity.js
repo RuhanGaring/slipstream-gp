@@ -34,7 +34,7 @@
   const ACC = ['#7d8488', '#a99c88', '#2f3a40', '#8a6f4e', '#c4c2bb', '#5d3a34', '#3b4f4a', '#96793f'].map(h => { const c = new THREE.Color(h); return V3(c.r, c.g, c.b); });
   const CU = C.U = { cyC: { value: null }, cyD: { value: null }, cyL: { value: null }, cyEnv: { value: null }, cyCube: { value: V3(1 / 768, 1 / 512, 7) }, bcTint: { value: TINT }, bcAcc: { value: ACC }, bcG: { value: 0 }, bcGlow: { value: V3(0.2, 0.15, 0.1) }, bcTown: { value: V3(0.04, 0.04, 0.04) }, bcTail: { value: 0 } };
   let lev = null, loadP = null;
-  const level = gfx => { gfx = gfx || {}; return gfx.lite || gfx.potato || gfx.rock ? 'l' : gfx.ssao ? 'f' : 'm'; };
+  const LEVEL = { blocks: 'l', simple: 'l', medium: 'm', full: 'f' }, level = gfx => LEVEL[gfx.cityDetail];
   C.load = gfx => { const lv = level(gfx); if (lev === lv) return loadP; lev = lv; return (loadP = (async () => {
     if (lv === 'l') { CU.cyL.value = one(); CU.cyL.value = await F1.R3T.array('bigcity_l'); return; }
     if (!CU.cyC.value) { CU.cyC.value = one(); CU.cyD.value = one(); }
@@ -376,7 +376,7 @@ float cyPcf(sampler2D m, vec2 size, float bias, float r, vec4 sc) {
     K.material('bc_street').map = T.photo(city === 'bay' ? 'kit_bc_street_c' : dryS, 1, true);
   }
   C.signMat = gfx => {
-    const lite = lev === 'l' || level(gfx || {}) === 'l' && !!gfx, k = lite ? 'l' : 'f'; if (sMats[k]) return sMats[k];
+    const lite = lev === 'l' || !!gfx && level(gfx) === 'l', k = lite ? 'l' : 'f'; if (sMats[k]) return sMats[k];
     const map = signTex(), m = lite ? new THREE.MeshLambertMaterial({ map, transparent: true, alphaTest: 0.03 }) : new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: 0.03, roughness: 0.55, metalness: 0 });
     m.depthWrite = true; m.userData.patchKey = 'bcsign' + k; m.userData.patchExtra = signPatch;
     return (sMats[k] = m);
@@ -477,7 +477,7 @@ vec3 ledPic(vec2 p, float t) {
   
   // ---------- the build ----------
   C.buildG = function* (o) {
-    const t0 = performance.now(), gfx = o.gfx || {}, lv = level(gfx), lite = lv === 'l', list = o.list || [], city = o.kind === 'bay' ? 'bay' : 'boulevard', dry = city === 'boulevard';
+    const t0 = performance.now(), gfx = o.gfx, lv = level(gfx), lite = lv === 'l', list = o.list || [], city = o.kind === 'bay' ? 'bay' : 'boulevard', dry = city === 'boulevard';
     if (!list.length) return null;
     treeRoot = o.root; treeOn.set(...TREE[city]); CU.bcPalm.value = dry ? 1 : 0; signsOf(city); streetOf(city); C.load(gfx); CU.bcGlow.value.set(...(dry ? [0.27, 0.215, 0.15] : [0.28, 0.27, 0.23])); CU.bcTown.value.set(...(dry ? [0.046, 0.042, 0.038] : [0.043, 0.042, 0.041])); CU.bcTail.value = dry ? 0.05 : 0.012;
     const chunks = new Map(), hulls = new Map(), signs = new Map(), stats = { b: 0, q: 0, s: 0 }, clamp = (v, a, b) => Math.min(b, Math.max(a, v));

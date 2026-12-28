@@ -333,12 +333,12 @@
     return s3tc;
   }
   // The scenery a track is raced in: 'original', its own, or 'slipstream', the game's trees, stands and barriers. The player's
-  // choice (e.look) counts on every preset. Without one it is the track's own, but the game's on the light presets, which are
-  // made for weak computers.
+  // choice (e.look) counts on every preset. Without one the graphics settings say (imported, js/gfx-detail.js): the game's on
+  // the light presets, which are made for weak computers.
   function look(id) {
     if (!canOriginal(id)) return 'slipstream';
     const chosen = entry(id).look, g = F1.Game && F1.Game.settings && F1.Game.settings.gfx;
-    return chosen || (g && g.lite ? 'slipstream' : 'original');
+    return chosen || (g && g.imported === 'light' ? 'slipstream' : 'original');
   }
   // (the built circuit is not touched here: js/render3d.js trackStale has it built again for the next race)
   function setLook(id, name) {

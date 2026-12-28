@@ -947,8 +947,9 @@
   // strip the groups, and what one does with it all (start, apply, back). The groups are one item of their own: left and
   // right move along them, up goes into the rows, and Q and E change group from anywhere.
   const CAT = { sound: 'sound', display: 'display', 'race aids': 'aids', controls: 'controls', graphics: 'graphics', race: 'quick', car: 'car', conditions: 'sky', assists: 'assist', 'driving help': 'help', steering: 'controls', pedals: 'pedals', 'vibration & force feedback': 'force', device: 'link',
-    aerodynamics: 'wing', transmission: 'diff', 'suspension geometry': 'geo', suspension: 'susp', brakes: 'brake', tyres: 'tyre', 'resolution and frame rate': 'display', 'lighting and shadows': 'sky', 'post-processing': 'lens', world: 'park', cars: 'car', effects: 'spark', simulation: 'chip', driving: 'controls', menus: 'display', 'this race': 'aids', weather: 'sky', 'driving aids': 'aids', rules: 'assist', damage: 'spark' };
-  const SHORT = { 'vibration & force feedback': 'Force feedback', 'resolution and frame rate': 'Resolution', 'lighting and shadows': 'Light and shadow', 'suspension geometry': 'Geometry' };
+    aerodynamics: 'wing', transmission: 'diff', 'suspension geometry': 'geo', suspension: 'susp', brakes: 'brake', tyres: 'tyre', 'resolution and frame rate': 'display', 'lighting and shadows': 'sky', 'post-processing': 'lens', 'trees and grass': 'park', 'circuit and surroundings': 'city', cars: 'car', effects: 'spark', simulation: 'chip', driving: 'controls', menus: 'display', 'this race': 'aids', weather: 'sky', 'driving aids': 'aids', rules: 'assist', damage: 'spark' };
+  const SHORT = { 'vibration & force feedback': 'Force feedback', 'resolution and frame rate': 'Resolution', 'lighting and shadows': 'Light and shadow',
+    'trees and grass': 'Trees', 'circuit and surroundings': 'Circuit', 'suspension geometry': 'Geometry' };
   // a button as a tile: its own first span stays, for the game writes into it
   function toTile(e, pic, cls, sub) {
     const s = q(e, 'span'), t = h('div', 'tf', pic), n = h('div', 'tn'); s.dataset.label = ''; if (s.textContent === s.textContent.toUpperCase()) s.textContent = nice(s.textContent);

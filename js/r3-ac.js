@@ -12,7 +12,7 @@
   const FORMATS = { DXT1: THREE.RGB_S3TC_DXT1_Format, DXT1A: THREE.RGBA_S3TC_DXT1_Format, DXT3: THREE.RGBA_S3TC_DXT3_Format, DXT5: THREE.RGBA_S3TC_DXT5_Format, BC7: THREE.RGBA_BPTC_Format };
 
   const WHOLE = 2048; // (the largest side a track's pictures have, js/accore.js)
-  // cap: the largest side used, in pixels (a weaker preset leaves out the largest level)
+  // cap: the largest side used, in pixels (the setting imported leaves out the largest level, js/gfx-detail.js)
   function makeTexture(rec, bytes, srgb, cut, cap) {
     const lv = [];
     let w = rec.w, h = rec.h;
@@ -248,7 +248,7 @@
   function preload(id) {
     if (!wants(id)) { drop(); return Promise.resolve(null); } // (what another circuit left in memory goes)
     const g = F1.Game && F1.Game.settings && F1.Game.settings.gfx;
-    const cap = g && (g.lite || g.preset === 'medium') ? 512 : WHOLE; // (the longest side of its textures)
+    const cap = g && g.imported !== 'full' ? 512 : WHOLE; // (the longest side of its textures)
     if (held && held.id === id && held.cap === cap) return Promise.resolve(held);
     if (loading && loading.id === id) return loading.p;
     held = null; // (the last one goes first: two at once would be half a gigabyte or more)
