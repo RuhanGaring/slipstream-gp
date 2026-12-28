@@ -432,6 +432,7 @@
     const src = gl.shaderSource.bind(gl);
     gl.shaderSource = (o, t) => src(o, t.includes('#define EZ_SMASK') ? t.replace(/^\s*#version 300 es\s*\n/, '#version 300 es\n#extension GL_OES_sample_variables : require\n') : t);
   }
+  E.sampleMask = sampleMask;
   E.sampled = () => SMASK;
   // (shadows: no dissolve and no flutter; a leaf's true coverage is thinned out by a fixed pattern on the map's own
   // texels, which the filter averages to the crown's dappled shade)
@@ -466,6 +467,13 @@
     IMP.rt = mk(W, H);
     IMP.rtN = mk(W / 2, H / 2);
   }
+  // the leaves' pictures on the card before the first drawing, each on its own
+  function* sendLeavesG(renderer) {
+    for (const t of [atlas, LF.uLeafN.value]) {
+      if (t && t.image) renderer.initTexture(t);
+      yield 'tree pictures';
+    }
+  }
   // (a kind of tree at a time, the renderer between two of them as it was found)
   E.impBuildG = function* (renderer) {
     if (!data || !atlas || !renderer) return false;
@@ -493,6 +501,7 @@
         '  if (sq > 0.5) { a /= float(n * n); c = vec4(w > 0.0 ? sqrt(s.rgb / w) * a : vec3(0.0), a); } else c = s / w; }'].join('\n') });
     const sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 10), mesh = new THREE.Mesh(list[0].full, mB); mesh.frustumCulled = false; sc.add(mesh);
     const scD = new THREE.Scene(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mD); quad.frustumCulled = false; scD.add(quad);
+    yield* sendLeavesG(renderer);
     const C = new THREE.Vector3(0, 0.5, 0), gl = renderer.getContext(), c0 = new Float32Array([0, 0, 0, 0]), c1 = new Float32Array([0.5, 0.5, 0.5, 0.6]);
     const drawKind = (v, vi) => {
       const prev = { rt: renderer.getRenderTarget(), ac: renderer.autoClear, cc: renderer.getClearColor(new THREE.Color()), ca: renderer.getClearAlpha(), sh: renderer.shadowMap.autoUpdate };

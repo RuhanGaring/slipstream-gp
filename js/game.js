@@ -948,6 +948,9 @@
       const t0 = performance.now();
       await Promise.resolve(R3.prepareReflections()).catch(() => {});
       U.measure('boot: reflections', t0);
+      await U.wait(0);
+      await R3.stepG(R3.farPicturesG(), 8, stale);
+      await R3.stepG(R3.lighterCopiesG(), 8, stale);
       if (stale()) return null;
       const t1 = performance.now();
       await Promise.all([R3.precompile(race.cars), prebuild.bindDamage()]);
@@ -979,7 +982,7 @@
       };
       const cars = () => R3.stepG(R3.makeCarsG(load.cars), 8, stale); // (six of its own)
       const learn = () => F1.R3FirstUse.learn(R3.renderer, stale);
-      for (const work of [begin, cars, learn, () => firstOf(loadPicture), loadPicture, loadPicture, () => firstOf(racePicture)]) {
+      for (const work of [begin, cars, learn, R3.sendSky, () => firstOf(loadPicture), loadPicture, loadPicture, () => firstOf(racePicture)]) {
         if (stale()) return;
         try { await work(); } catch (e) { console.warn('prebuild frame:', e); }
         await U.wait(0);

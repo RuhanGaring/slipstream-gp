@@ -518,14 +518,35 @@
   // every frame: the level of each chunk from the camera (lift: the scene's far-cull widening for a high camera)
   // (the low presets, K.lodK under 1: never the closest level, which is for a camera standing at a barrier; the second one
   // casts the shadow in its place, and the farthest is thinned further, js/r3-lod.js, in cells of a pixel or so at 60 m)
+  const SHADOW_CELL = 0.14, FAR_CELL = 0.12; // metres
   const thinG = new WeakMap(), SHONLY = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   // (kept by the shape's own positions, which all its chunks share; an instanced one gets its own instances back)
+  const isThin = (g, cell) => !!(thinG.get(g.attributes.position) || {})[cell];
   function lighter(g, cell, o) {
     const k = g.attributes.position; let T = thinG.get(k); if (!T) thinG.set(k, T = {});
     const t = T[cell] || (T[cell] = F1.R3Lod.cluster(g, cell, o));
     if (!g.isInstancedBufferGeometry) return t;
     return Object.assign(new THREE.InstancedBufferGeometry(), { index: t.index, attributes: Object.assign({}, t.attributes, instOf(g)), instanceCount: g.instanceCount, boundingBox: g.boundingBox, boundingSphere: g.boundingSphere });
   }
+  const thrown = g => lighter(g, SHADOW_CELL, { nrm: false, uv: 0 }), farthest = g => lighter(g, FAR_CELL, { uv: 0.25 });
+  // (what liteChunks puts on, made one at a time beforehand, js/render3d.js lighterCopiesG)
+  K.lighterCopiesG = function* (root) {
+    const list = root && root.userData.kitChunks;
+    if (!list || K.lodK >= 1 || !F1.R3Lod) return;
+    for (const { lods } of list) {
+      for (const m of lods.length > 1 ? lods[1] : []) {
+        if (!m.userData.cast1 || m.isInstancedMesh || isThin(m.geometry, SHADOW_CELL)) continue;
+        thrown(m.geometry);
+        yield 'lighter copy';
+      }
+      for (const m of lods.length > 2 ? lods[2] : []) {
+        const g = m.userData.g0 || m.geometry;
+        if (isThin(g, FAR_CELL)) continue;
+        farthest(g);
+        yield 'lighter copy';
+      }
+    }
+  };
   function liteChunks(list, on) {
     list.lite = on;
     for (const ch of list) {
@@ -533,14 +554,14 @@
       if (ch.lods.length > 1) for (const m of ch.lods[1]) {
         // (its shadow comes from a copy in 14 cm cells, about the shadow map's texel, that is drawn into the shadow map only)
         if (on && m.userData.cast1 && !m.userData.sh && F1.R3Lod && !m.isInstancedMesh) {
-          const g = m.geometry, t = lighter(g, 0.14, { nrm: false, uv: 0 }), q = new THREE.Mesh(t, SHONLY); q.userData.shOnly = q.userData.noSplit = true;
+          const g = m.geometry, t = thrown(g), q = new THREE.Mesh(t, SHONLY); q.userData.shOnly = q.userData.noSplit = true;
           if (m.userData.dm) q.customDepthMaterial = m.userData.dm; q.castShadow = true; q.matrixAutoUpdate = false; if (F1.R3Shadow) q.layers.set(F1.R3Shadow.SHADOW_ONLY); m.add(q); m.userData.sh = q;
         }
         if (m.userData.sh) m.userData.sh.visible = on; else if (m.userData.cast1) m.castShadow = on;
       }
       if (ch.lods.length > 2 && F1.R3Lod) for (const m of ch.lods[2]) {
         if (!m.userData.g0) m.userData.g0 = m.geometry;
-        m.geometry = on ? lighter(m.userData.g0, 0.12, { uv: 0.25 }) : m.userData.g0;
+        m.geometry = on ? farthest(m.userData.g0) : m.userData.g0;
       }
     }
   }

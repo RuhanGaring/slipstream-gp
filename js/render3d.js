@@ -135,6 +135,7 @@
         const x = (P[a * 3] + P[b * 3] + P[c * 3]) / 3, z = (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3, k = Math.min(nz - 1, Math.floor((z - z0) / cell)) * nx + Math.min(nx - 1, Math.floor((x - x0) / cell));
         keyOf[t] = k; count[k]++;
       }
+      yield 'partition';
       const start = new Int32Array(nx * nz + 1);
       for (let k = 0; k < nx * nz; k++) start[k + 1] = start[k] + count[k];
       const fill = start.slice(), out = pos.count > 65535 || !I ? new Uint32Array(tn * 3) : new Uint16Array(tn * 3);
@@ -3053,6 +3054,7 @@ void main() {
   // step's label and milliseconds, for the test tools.)
   const runG = it => { for (;;) { const r = it.next(); if (r.done) return r.value; } };
   let stepIn = 0; // (inside a stepped build: a generator may then wait on a load by yielding)
+  const CARD = 'card', CARD_POLL = 2; // what a step that waits for the card yields, and after how many ms it is asked again
   // stopped (a function): asked before every slice; once it says yes the build is left as it stands and comes to nothing
   function stepG(it, budget = 8, stopped = null) {
     return new Promise((resolve, reject) => {
@@ -3063,16 +3065,18 @@ void main() {
           return;
         }
         const t0 = performance.now(), log = G.__ylog;
+        let pause = 0;
         stepIn++;
         try {
           for (;;) {
             const s0 = performance.now(), r = it.next();
             if (log) log.push([r.done ? 'done' : String(r.value), Math.round((performance.now() - s0) * 10) / 10]);
             if (r.done) { resolve(r.value); return; }
-            if (performance.now() - t0 > budget) break;
+            if (r.value === CARD) pause = CARD_POLL;
+            if (pause || performance.now() - t0 > budget) break;
           }
         } catch (e) { reject(e); return; } finally { stepIn--; }
-        U.later(step, 0);
+        U.later(step, pause);
       };
       step();
     });
@@ -3084,8 +3088,16 @@ void main() {
     if (!stepIn || !gl.fenceSync) return;
     const sent = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
-    while (sent && gl.clientWaitSync(sent, 0, 0) === gl.TIMEOUT_EXPIRED) yield 'card';
+    while (sent && gl.clientWaitSync(sent, 0, 0) === gl.TIMEOUT_EXPIRED) yield CARD;
     gl.deleteSync(sent);
+  }
+  // Waits, a step at a time, until the shaders of these materials are built. In one go it does not wait: their first drawing does
+  // (for the card first: asked while it was busy, the question itself held the page, 1.2 s on an Intel card)
+  function* builtG(materials) {
+    if (!stepIn) return;
+    yield* cardDoneG();
+    const programs = materials.map(m => renderer.properties.get(m).currentProgram).filter(Boolean);
+    while (programs.some(p => !p.isReady())) yield CARD;
   }
   const setTrack = (tr, W2) => runG(setTrackG(tr, W2));
   // the same, built a few milliseconds at a time (one build per circuit at once)
@@ -3140,6 +3152,7 @@ void main() {
   const trackStale = tr => { const b = state.cache.get(tr.id); return !!(b && b.tr === tr && b.madeFor !== madeFor(tr)); };
   function* setTrackG(tr, W2) {
     materials();
+    yield 'materials';
     T.photo('mtn', 1, false); // (the ranges' landform, read by the forests' mask (forestG): fetched early, so it is in by then)
     if (!state.keepTex) { state.keepTex = new Set(); for (const k in MATS) for (const f in MATS[k]) { const v = MATS[k][f]; if (v && v.isTexture) state.keepTex.add(v); } }
     if (state.tr === tr && !trackStale(tr)) return;
@@ -3162,6 +3175,8 @@ void main() {
     // phone presets, which have no post-processing and little time to spare while loading)
     yield 'setTrack bake';
     if (!built.roadSky && !built.imported && F1.R3CarShade && GFX.post !== false && GFX.roadShade !== false) built.roadSky = (F1.R3CarShade.bakeRoadG ? yield* F1.R3CarShade.bakeRoadG(tr, built.root) : F1.R3CarShade.bakeRoad(tr, built.root)) || null;
+    yield* skyMeansG(F1.Assets && F1.Assets['hdr_' + T.skyOf(Tracks.lookOf(tr))]);
+    if (state.tr === tr) return; // (built whole meanwhile)
     { const RS = built.roadSky, S3 = F1.R3S.U; S3.uRoadShadeOn.value = RS ? 1 : 0; if (RS) { S3.uRoadShade.value = RS.tex; S3.uRoadShadeP.value.set(RS.L, RS.d0, RS.dw); }
       // (a harbour town's circuit is its own streets: as light as the side streets beside it, its
       // racing line only faintly rubbered; the barriers alone mark it out)
@@ -4834,6 +4849,7 @@ void main() {
         // raised cabin 2.8 by 2.0 m, its open front (+Z) to the track, centred where the drawn cabin stood)
         const KMP = F1.Kit && F1.Kit.use(GFX, 'marshal_post', tr) ? [] : null, AL = !G.__aliveOff;
         for (const P of ML.posts) {
+          yield 'marshals';
           const { i, sd, x, z } = P, ry = -Math.atan2(tr.ty[i], tr.tx[i]);
           const y = Math.max(tr.z[i], Tracks.groundAt(tr, x, z));
           // (in a town on a plain concrete base, down to the ground as drawn there)
@@ -4905,6 +4921,7 @@ void main() {
             mfS.push({ i, s: i * tr.ds }); }
         }
         if (KMP && KMP.length) F1.Kit.instances(root, 'marshal_post', KMP, { cell: 120, adMat: M.kitPostNo || (M.kitPostNo = std({ color: '#f2f2ee', roughness: 0.6 })) });
+        yield 'marshals';
         // the light panels: a face 1.0 by 0.9 m, its foot 2.8 m over the track, on a mast of its own (FIA 3504-2019)
         for (const P of ML.panels) {
           const { i, x, z } = P, ry = -Math.atan2(tr.ty[i], tr.tx[i]), g = Tracks.groundAt(tr, x, z), yc = tr.z[i] + 3.25, W = 1.0, H = 0.9;
@@ -4930,7 +4947,7 @@ void main() {
           }
         }
         for (const C of ML.clutter) if (C.kind === 'gazebo' || C.kind === 'cabin') svcTent(mp, b, tr, C, KL); else svcVan(mp, b, tr, C, CX, KL);
-        kitClutterDone(root, KL);
+        yield* kitClutterDoneG(root, KL);
         // the cranes' amber beacons, turning (a flash about once a second, each its own phase), and fleet boards
         if (CX.bea.length) { const bb = new Batch(false); for (const p of CX.bea) bb.add(b, mat(p.x, p.y, p.z, 0, 0.16, 0.16, 0.16)); add((yield* geoOf(bb)), beaconMat(), { cast: false, far: 500 }); }
         if (CX.lab.length) {
@@ -5761,7 +5778,7 @@ void main() {
     yield 'trees';
     yield* buildTreesG(root, W2, tr, venue); tag('trees');
     yield 'grass';
-    const grass = F1.R3Grass && hgrid ? (F1.R3Grass.buildG ? yield* F1.R3Grass.buildG(tr, W2, hgrid, venue, { root, renderer, ground: MATS['ground_' + style], cardDoneG }) : F1.R3Grass.build(tr, W2, hgrid, venue, { root, renderer, ground: MATS['ground_' + style] })) : null;
+    const grass = F1.R3Grass && hgrid ? (F1.R3Grass.buildG ? yield* F1.R3Grass.buildG(tr, W2, hgrid, venue, { root, renderer, ground: MATS['ground_' + style], cardDoneG, builtG }) : F1.R3Grass.build(tr, W2, hgrid, venue, { root, renderer, ground: MATS['ground_' + style] })) : null;
     if (grass) root.add(grass);
     tag('grass');
     // (after the grass, which would otherwise leave bald patches under the fans' feet)
@@ -7461,7 +7478,9 @@ void main() {
     yield 'turf';
     if (F1.R3Grass && !(W2 && W2.town)) {
       const N = tr.N, edge = [0, 1].map(s => Float32Array.from({ length: N }, (_, q) => tr.hwA[q] + Math.max(kerbE ? kerbE[s][q] : 0, runE ? runE[s][q] : 0)));
-      const m = F1.R3Grass.deadMap(tr, { edge, posts: marshalLayout(tr, W2).posts, stands: ((W2 && W2.decor) || []).filter(o => o.type === 'stand').map(o => [o.x, o.y, o.h || 0, o.w || 16, o.d || 12]), service: (W2 && W2.service) || [], dry: SWARD_DRY(tr) });
+      const { posts } = marshalLayout(tr, W2);
+      yield 'turf';
+      const m = yield* F1.R3Grass.deadMap(tr, { edge, posts, stands: ((W2 && W2.decor) || []).filter(o => o.type === 'stand').map(o => [o.x, o.y, o.h || 0, o.w || 16, o.d || 12]), service: (W2 && W2.service) || [], dry: SWARD_DRY(tr) });
       const dt = new THREE.DataTexture(m.data, m.W, m.H, THREE.RGBAFormat); dt.minFilter = dt.magFilter = THREE.LinearFilter; dt.needsUpdate = true;
       dead = { tex: dt, b: new THREE.Vector4(m.x0, m.z0, m.w, m.h), log: m.log };
     }
@@ -8193,7 +8212,8 @@ void main() {
   // its cell, and a wall longer than its cell repeats it quad by quad, so nothing needs the texture to wrap. A white
   // cell carries the plain parts (their colour in the vertices): a landmark stays one draw and one texture.
   const LAND = new WeakMap();
-  function landKit(venue) {
+  const landKitNow = venue => runGen(landKit(venue));
+  function* landKit(venue) {
     if (LAND.has(venue)) return LAND.get(venue);
     const W = 2048, list = [], cells = {};
     const C = (name, w, h, draw) => list.push({ name, w, h, draw });
@@ -8392,7 +8412,10 @@ void main() {
       g.drawImage(cv, c.x, c.y, c.w, 1, c.x, c.y - p, c.w, p); g.drawImage(cv, c.x, c.y + c.h - 1, c.w, 1, c.x, c.y + c.h, c.w, p);
       g.drawImage(cv, c.x, c.y - p, 1, c.h + 2 * p, c.x - p, c.y - p, p, c.h + 2 * p); g.drawImage(cv, c.x + c.w - 1, c.y - p, 1, c.h + 2 * p, c.x + c.w, c.y - p, p, c.h + 2 * p);
     };
-    for (const c of list) paintCell(c, c.draw);
+    for (const c of list) {
+      yield 'landmarks';
+      paintCell(c, c.draw);
+    }
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const mat = std({ map: tex, vertexColors: true, roughness: 0.82, metalness: 0 });
     // (cell fractions to texture coordinates: fu across the cell, fv up it from its foot; the canvas is drawn upside down)
@@ -8458,7 +8481,7 @@ void main() {
   // edges with a clear way) where it reaches.
   // The surface follows the ground in 8 m steps, edged with a concrete kerb down to it. One mesh, no shadows.
   function* runwaysG(tr, add, venue, h) {
-    const t0 = performance.now(), N = tr.N, rr = U.rng((tr.def.seed || 3) * 557 + 11), K = landKit(venue), A = new LandAcc(K), KO = keepOff(h, venue);
+    const t0 = performance.now(), N = tr.N, rr = U.rng((tr.def.seed || 3) * 557 + 11), K = yield* landKit(venue), A = new LandAcc(K), KO = keepOff(h, venue);
     let cx = 0, cz = 0; for (let i = 0; i < N; i++) { cx += tr.x[i]; cz += tr.y[i]; } cx /= N; cz /= N;
     const L = 1500, W = 46, white = col('#ffffff'), kerb = col('#8e8d87'), RC = h.W2 && h.W2.runwayCells;
     const free = (x, z) => { let ok = true; tr.hash.near(x, z, 80, j => { if (!ok) return; const dx = x - tr.x[j], dz = z - tr.y[j], dl = dx * tr.nx[j] + dz * tr.ny[j], al = dx * tr.tx[j] + dz * tr.ty[j]; if (Math.abs(al) < 3 * tr.ds && Math.abs(dl) < tr.barr[dl > 0 ? 1 : 0][j] + 8) ok = false; }); return ok && !KO.hit(x, z, 4) && (!KO.road(x, z) || (RC && RC.has(Math.floor(x / 4) * 65536 + Math.floor(z / 4)))) && !KO.sea(z); };
@@ -8698,7 +8721,7 @@ void main() {
     }
     const KP = kerbPal(tr), acc = KP.kerb[0];
     // (the hangars, the desert tower and the villa are drawn in the landmarks' atlas, landKit: one draw still)
-    const AT = kind === 'hangar' || kind === 'sakhir' || kind === 'villa' ? landKit(venue) : null, A = AT ? new LandAcc(AT) : null, wht = col('#ffffff');
+    const AT = kind === 'hangar' || kind === 'sakhir' || kind === 'villa' ? landKitNow(venue) : null, A = AT ? new LandAcc(AT) : null, wht = col('#ffffff');
     const cr = Math.cos(ry), sr = Math.sin(ry), Wpt = (lx, lz) => [x + lx * cr + lz * sr, z - lx * sr + lz * cr], yAt = (lx, lz) => Tracks.groundAt(tr, ...Wpt(lx, lz)) - y;
     const keep = (lx, lz, r) => { const [wx, wz] = Wpt(lx, lz); venue.push({ x: wx, y: wz, w: 2 * r, d: 2 * r, h: 12, r }); };
     const B = new Batch(true), lamps = new Batch(false), box = new THREE.BoxGeometry(1, 1, 1);
@@ -9475,8 +9498,23 @@ void main() {
     const lines = () => { g.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < 576; y += 3) g.fillRect(0, y, 1024, 1); }; lines();
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     // (the race itself once it has come: a still from the game's own cameras, by night for the big cities; the drawing until then)
-    F1.Offline.get(night ? 'assets/city/screens.webp' : 'assets/city/tv.webp').then(createImageBitmap).then(im => { const w = night ? im.width / 3 : im.width, o = c.getContext('2d').getImageData(24, 24, 250, 528); g.drawImage(im, 0, 0, w, im.height, 0, 0, 1024, 576); lines(); g.putImageData(o, 24, 24); im.close(); t.needsUpdate = true; }).catch(e => console.warn('screens', e));
+    F1.Offline.get(night ? 'assets/city/screens.webp' : 'assets/city/tv.webp').then(createImageBitmap).then(im => {
+      // (the running order kept as a canvas: its pixels read back, the page waited for the card)
+      const w = night ? im.width / 3 : im.width, order = pieceOf(c, 24, 24, 250, 528);
+      g.drawImage(im, 0, 0, w, im.height, 0, 0, 1024, 576);
+      lines();
+      g.drawImage(order, 24, 24);
+      im.close();
+      t.needsUpdate = true;
+    }).catch(e => console.warn('screens', e));
     return t;
+  }
+  function pieceOf(canvas, x, y, w, h) {
+    const piece = document.createElement('canvas');
+    piece.width = w;
+    piece.height = h;
+    piece.getContext('2d').drawImage(canvas, x, y, w, h, 0, 0, w, h);
+    return piece;
   }
   // a stand's end: scaffold wrapped in printed scrim, navy with the event's diagonal bands (the
   // ExtrudeGeometry's caps take the shape's own coordinates, metres: one print an end)
@@ -10022,8 +10060,11 @@ void main() {
     for (const a of ['gazebo', 'cabin', 'toilet_row', 'recovery_truck', 'tv_tower']) if (F1.Kit.use(GFX, a, tr)) L[a] = [];
     return L;
   }
-  function kitClutterDone(root, L) {
-    if (L) for (const a in L) if (L[a].length) F1.Kit.instances(root, a, L[a], { cell: 120 });
+  function* kitClutterDoneG(root, L) {
+    for (const asset in L || {}) {
+      yield 'marshals';
+      if (L[asset].length) yield* F1.Kit.instancesG(root, asset, L[asset], { cell: 120 });
+    }
   }
   // The kit's small props that real circuits are full of and ours had none of (E:/f1/kit/clutter, clutter_big), merged a
   // draw per atlas (F1.Kit.merge), seeded by the circuit:
@@ -12310,7 +12351,7 @@ void main() {
   // car of the model, so they must be patched the same way wherever the car is first made) and its
   // own shade traced (once per model).
   function* carBodyG(team, num, comp) {
-    const body = RC.makeCar(team, num, comp);
+    const body = yield* RC.makeCarG(team, num, comp);
     yield 'car put together';
     // skylight occlusion near the road on the bodywork and tyres (r3-shaders, userData.carAO);
     // set before the first patch. Tyre meshes sit on the wheel centre, so they lift by the
@@ -12332,16 +12373,19 @@ void main() {
     body.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
     applyAniso(body);
     F1.R3S.patchTree(body);
+    yield 'car materials';
     F1.R3CockpitLight.light(body);
+    yield 'car light';
     F1.R3S.splitTwoSided(body);
     rigScenery(body); // (the cars' sky reflection under the rig's fill too, not 9% over the scenery's)
     yield 'car materials';
-    if (F1.R3CarShade && GFX.carSelfShade !== false && body.userData.carId) yield* F1.R3CarShade.bakeSelfG(body.userData.carId, body);
+    if (F1.R3CarShade && GFX.carSelfShade !== false && body.userData.carId) yield* F1.R3CarShade.bakeSelfG(body.userData.carId, body, cardDoneG);
     F1.R3DrawOrder.carFirst(body);
     return body;
   }
   // a car for the showroom, counted with the race's cars: a resource they share is never freed under it
   function* showCarG(team, num) {
+    yield* RC.prepareG(team);
     const o = new THREE.Group(), body = yield* carBodyG(team, num, 'M');
     o.add(body);
     o.userData = { body };
@@ -12352,6 +12396,9 @@ void main() {
   function* modelForG(car) {
     const num = car.driver ? car.driver.num : car.id + 1;
     const body = yield* carBodyG(car.team, num, car.compound ? car.compound.id : 'M');
+    yield 'car';
+    carBox(body, car.team);
+    yield 'car';
     const outer = new THREE.Group();
     outer.add(body);
     // the road frame under the car (follows the road, not the sprung body); the car's shadows
@@ -12395,18 +12442,39 @@ void main() {
   // The pictures of the circuit and its cars sent to the card one at a time (stepG), for under the menu: left to their
   // first draw a whole part of the circuit sent its own at once, and the page stood still for up to half a second.
   function* sendTexturesG() {
-    const texs = new Set(), take = o => {
+    const LARGE = 512 * 512, texs = new Set(), take = o => {
       for (const m of [].concat(o.material || [])) texturesOf(m, texs);
     };
     if (state.root) state.root.traverseVisible(take);
     for (const car of live.values()) car.traverseVisible(take);
+    if (scene.background && scene.background.isTexture) texs.add(scene.background);
     yield 'pictures listed';
     for (const t of texs) {
       const waiting = t.version > 0 && renderer.properties.get(t).__version !== t.version;
       if (t.isRenderTargetTexture || !waiting || !t.image || t.image.complete === false) continue;
       renderer.initTexture(t);
+      // (after a large one the card is waited for: with its queue full the next held the page, up to 150 ms)
+      if (t.image.width * t.image.height > LARGE) yield* cardDoneG();
       yield 'picture sent';
     }
+  }
+  // The backdrop's photo sent up on its own, before the first picture that shows it
+  function sendSky() {
+    skyReady();
+    if (scene.background && scene.background.isTexture) renderer.initTexture(scene.background);
+  }
+  // The cars' pictures for a distance (js/r3-car.js bakeFar), drawn one at a time: updateCars draws those still missing
+  function* farPicturesG() {
+    for (const car of live.values()) {
+      yield 'car far off';
+      RC.paintFar(car.userData.body);
+    }
+  }
+  // The low presets' lighter copies of the cars and of the trackside, made one at a time: the first picture makes those still
+  // missing, over a second of them in one go
+  function* lighterCopiesG() {
+    if (GFX.carModels === 'simple') for (const car of live.values()) yield* RC.lighterCopiesG(car.userData.body);
+    if (F1.Kit) yield* F1.Kit.lighterCopiesG(state.root);
   }
   // A race builds twenty cars. Most of what they use is shared by a team and kept; each car also
   // has parts of its own (helmet, cockpit, number), which must go when the car goes or every race
@@ -14176,6 +14244,15 @@ void main() {
     PROBE_MEAN.set(H, m);
     return m;
   }
+  // What the light is made from, read out of a sky's photograph once for each and kept: here one after the other
+  function* skyMeansG(H) {
+    if (!H) return;
+    for (const mean of [groundPhoto, probeMeanL, probeSkyMean]) {
+      yield 'sky';
+      mean(H);
+    }
+    yield 'sky';
+  }
   const lumC = c => c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
   // how much of the sky the cloud deck hides: what comes from there is the cloud's grey, whatever sky the photograph has
   const deckOver = () => (deckMesh && state.deckS > 0.02 ? U.clamp(F1.R3S.U.uSkyEven.value.w, 0, 1) : 0);
@@ -15010,7 +15087,7 @@ void main() {
         inScene: !!s.parent
       }))
     }),
-    liveCars: () => live, makeCarsG, sendTexturesG, prepareSky, setTrackAsync, trackStale, stepG, todRenderer: () => renderer, lightCards, todCam: () => camera,
+    liveCars: () => live, makeCarsG, sendTexturesG, farPicturesG, lighterCopiesG, prepareSky, sendSky, setTrackAsync, trackStale, stepG, todRenderer: () => renderer, lightCards, todCam: () => camera,
     todMats: () => MATS, todState: () => state, todFlood: () => state.root && state.root.userData.flood,
     todDebug: () => ({
       exp: state.exposure, todExp: state.todExp, wxExp: state.wxExp, sunI: sun.intensity, sunC: sun.color.toArray(), hemi: hemi.intensity,

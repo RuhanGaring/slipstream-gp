@@ -341,7 +341,7 @@
   // tr the circuit, o: { edge: [left, right] metres from the centre line to where the turf can begin, posts, stands
   // [[x, z, heading, width, depth]], service [{ pts }], dry 0..1 the venue }
   const DC = 2, SDR = 5;
-  function deadMap(tr, o) {
+  function* deadMap(tr, o) {
     const N = tr.N, ds = tr.ds, r = U.rng((tr.def.seed || 7) * 977 + 41), mod = i => ((i % N) + N) % N, M = m => Math.max(1, Math.round(m / ds));
     let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
     for (let i = 0; i < N; i++) { const b = Math.max(tr.barr[0][i], tr.barr[1][i], 10); x0 = Math.min(x0, tr.x[i] - b); x1 = Math.max(x1, tr.x[i] + b); z0 = Math.min(z0, tr.y[i] - b); z1 = Math.max(z1, tr.y[i] + b); }
@@ -376,6 +376,7 @@
     const amt = 0.8 + 0.2 * o.dry;
     const inPit = (i, n, sd) => { for (let q = 0; q <= n; q += 3) if (pit(mod(i + q), sd)) return true; return false; };
     for (const a of tr.apexes || []) {
+      yield 'dead turf';
       const ak = Math.abs(a.k); if (ak < 1 / 450) continue;
       const tight = U.smooth((ak - 1 / 450) / (1 / 60 - 1 / 450)), out = a.k > 0 ? 0 : 1, ins = 1 - out;
       let e = a.i; for (let q = 0; q < M(120) && Math.abs(tr.kap[mod(e)]) > 0.45 * ak; q++) e++;
@@ -407,6 +408,7 @@
       const d0 = 1 + (Math.min(w, 14) - 2) * r() * r(), sz = 1.2 + 2.6 * r(), h = Math.atan2(tr.ty[k], tr.tx[k]), m = 3 + Math.floor(r() * 4); let [x, z] = at(k, sd, d0); log.push(['bad', k, x, z]);
       for (let g = 0; g < m; g++) { spot(x, z, sz * (0.5 + 1.0 * r()), sz * (0.3 + 0.6 * r()), h + (r() - 0.5) * 1.2, amt * (0.55 + 0.5 * r())); x += Math.cos(h) * (r() - 0.45) * sz * 2.6; z += Math.sin(h) * (r() - 0.45) * sz * 2.6; x += (r() - 0.5) * sz * 1.2; z += (r() - 0.5) * sz * 1.2; } } }
     // the marshals: the ground round their post, and the way they come along the back of the barrier
+    yield 'dead turf';
     for (const p of o.posts || []) {
       spot(p.x, p.z, 1.6 + 1.6 * r(), 1.2 + 0.9 * r(), r() * 3.1, 0.95 * (0.7 + 0.3 * amt)); log.push(['post', p.i, p.x, p.z]);
       const k = p.i, sd = (p.x - tr.x[k]) * tr.nx[k] + (p.z - tr.y[k]) * tr.ny[k] > 0 ? 1 : 0, dir = r() < 0.5 ? 1 : -1, n = M(18 + 40 * r()), P = [], b0 = Math.abs((p.x - tr.x[k]) * tr.nx[k] + (p.z - tr.y[k]) * tr.ny[k]) - tr.barr[sd][k]; let w = 0;
@@ -416,6 +418,7 @@
     for (const [x, z, h, w, d] of o.stands || []) { if (r() < 0.45) continue; const c = Math.cos(h), s = Math.sin(h), u = (r() - 0.5) * w, f = r() < 0.7 ? 1 : -1; spot(x + c * u - s * f * (d / 2 + 1.5 + 2 * r()), z + s * u + c * f * (d / 2 + 1.5 + 2 * r()), 2 + 3.5 * r(), 1 + 1.2 * r(), h, amt * (0.45 + 0.5 * r())); }
     // the service roads' shoulders, where one wheel runs off: a stretch here and there, on one side
     for (const q of o.service || []) { const pt = q.pts; for (let k = 0; k + 2 < pt.length; k++) { if (r() < 0.72) continue; const n = 2 + Math.floor(r() * 4), sg = r() < 0.5 ? 1 : -1, P = []; for (let g = 0; g <= n && k + g + 1 < pt.length; g++) { const [ax, az] = pt[k + g], [bx, bz] = pt[k + g + 1], L = Math.hypot(bx - ax, bz - az) || 1; P.push([ax - (bz - az) / L * sg * 2.7, az + (bx - ax) / L * sg * 2.7, g === 0 || g === n ? 0 : amt * (0.4 + 0.45 * r())]); } if (P.length > 2) way(P, 0.6); k += n; } }
+    yield 'dead turf';
     const out = new Uint8Array(W * H * 4);
     for (let k = 0; k < W * H; k++) { out[k * 4] = Math.round(T[k] * 255); out[k * 4 + 1] = Math.round(Math.max(-1, Math.min(1, D[k] / SDR)) * 127 + 128); out[k * 4 + 2] = Math.round(Math.max(0, Math.min(1, S[k])) * (1 - U.smooth((Math.abs(D[k]) - 2.4) / 2)) * 255); // (nought before the distance ends: where it jumps back, the filter would draw a rut of its own)
       out[k * 4 + 3] = 255; }

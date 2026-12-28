@@ -37,7 +37,8 @@
     S.fenceOnWall = conc === 'concrete_vertical'; // (the stepped kind has no room for it on its top)
     for (const sd of [0, 1]) {
       const sg = sd ? 1 : -1, W = S.walls[sd], FN = S.fences[sd]; let sponsor = 0;
-      W.forEach((p, x) => {
+      for (const p of W) {
+        yield 'walls';
         // the stretches of the piece that are not the garages' own walls
         const d = p.lap || p.d, lead = p.lead || 0, n = p.i1 - p.i0 + lead, a0 = p.i0 - lead; let a = -1;
         for (let e = 0; e <= n + 1; e++) {
@@ -68,7 +69,7 @@
             if (X.KB(name)) run(name, P, { fence: 1 }); else X.wallRun(X.fen, tr, a0 + c0, a0 + z, k => sg * (d[c0 + mod(k - a0 - c0, N)] + g), top ? 1.1 : 0, top ? 3.6 : 3.3, 1.6, 1.6, 0);
           }
         }
-      });
+      }
     }
     // the lines behind the first
     for (const q of S.second) {
@@ -107,9 +108,12 @@
     for (const o of S.pave) {
       const Q = o.poly, k = KINDS[o.kind] || 0; id++; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const p of Q) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
       // (a corner cut into a very sharp point would run out of the grid: held to half its neighbours' depth by the clip)
-      for (let i = Math.floor((x0 - 6) / SQ); i <= (x1 + 6) / SQ; i++) for (let j = Math.floor((y0 - 6) / SQ); j <= (y1 + 6) / SQ; j++) {
-        const x = i * SQ, y = j * SQ; let d = CLIP * CLIP * 4, c = false; for (let e = 0, f = Q.length - 1; e < Q.length; f = e++) { const a = Q[f], b = Q[e], ux = b[0] - a[0], uy = b[1] - a[1], l2 = ux * ux + uy * uy; if (l2 > 1e-6) { const t = U.clamp(((x - a[0]) * ux + (y - a[1]) * uy) / l2, 0, 1), dx = x - a[0] - ux * t, dy = y - a[1] - uy * t; d = Math.min(d, dx * dx + dy * dy); } if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; }
-        d = Math.min(CLIP, Math.sqrt(d)); if (!c) d = -d; if (d > -6) { const v = at(i, j); mark(v, k, d, o.a, id); if (o.lane && d > -3 && v.lat > 8.9) v.lat = 8.9; }
+      for (let i = Math.floor((x0 - 6) / SQ); i <= (x1 + 6) / SQ; i++) {
+        yield 'paved ground';
+        for (let j = Math.floor((y0 - 6) / SQ); j <= (y1 + 6) / SQ; j++) {
+          const x = i * SQ, y = j * SQ; let d = CLIP * CLIP * 4, c = false; for (let e = 0, f = Q.length - 1; e < Q.length; f = e++) { const a = Q[f], b = Q[e], ux = b[0] - a[0], uy = b[1] - a[1], l2 = ux * ux + uy * uy; if (l2 > 1e-6) { const t = U.clamp(((x - a[0]) * ux + (y - a[1]) * uy) / l2, 0, 1), dx = x - a[0] - ux * t, dy = y - a[1] - uy * t; d = Math.min(d, dx * dx + dy * dy); } if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; }
+          d = Math.min(CLIP, Math.sqrt(d)); if (!c) d = -d; if (d > -6) { const v = at(i, j); mark(v, k, d, o.a, id); if (o.lane && d > -3 && v.lat > 8.9) v.lat = 8.9; }
+        }
       }
       yield 'paved ground';
     }
@@ -121,6 +125,7 @@
       }
       yield 'paved roads';
     }
+    yield 'paved ground';
     // how deep each point lies in the whole of it (where a yard meets a road each has its edge, but the ground has none)
     { const nb = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]], L = [...V.values()].filter(v => v.m > 0), get = (i, j) => V.get((i + 4096) * 16384 + j + 4096);
       for (const v of L) v.u = 9; for (const v of L) for (const [a, b] of nb) { const o = get(v.i + a, v.j + b); if (!o || o.m <= 0) { v.u = Math.min(v.m, 3); break; } }

@@ -115,7 +115,7 @@
     // ---------- the paddock ----------
     // Five ways a paddock has grown: a rectangle laid out in one go, a small town in the infield, one squeezed between two
     // parts of the lap, one in a wood, an old one with a new half.
-    function paddock() {
+    function* paddock() {
       const r = stream(tr.id, 'paddock'), sg = ps ? 1 : -1, off = tr.pit.off, back = tr.pit.lane / 2 + 17, bs = tr.pit.boxS, i0 = ms(L + Math.min(...bs.map(s => (s > L / 2 ? s - L : s)))), i1 = ms(L + Math.max(...bs.map(s => (s > L / 2 ? s - L : s))));
       const lat = (s, d) => { const k = mod(ms(s), N), o = isNaN(off[k]) ? tr.barr[ps][k] + 10 : Math.abs(off[k]) + back; return T.pointAt(tr, mod(s, L), sg * (o + d)).slice(0, 2); };
       // how deep it may be, every 15 m
@@ -132,12 +132,14 @@
       const h0 = head(ms((sA + sB) / 2 + L)), teams = F1.Data.TEAMS, want = type === 'squeezed' ? 10 : Math.round(r.R(7, 10)), rows = type === 'rectangle' || (type === 'oldnew' && r.yes(0.5)) ? 2 : 1, laneW = r.R(8, 12), order = teams.map((_, k) => k); if (r.yes(0.4)) order.reverse();
       const free = [], per = Math.ceil(want / rows), step = (sB - sA + 16) / Math.max(1, per - (rows > 1 ? 0 : 1)); let made = 0;
       for (let k = 0; k < want; k++) {
+        yield 'paddock';
         const row = rows > 1 ? Math.floor(k / per) : 0, w = r.R(9.5, 14.5), d = r.R(8.5, 13), fl = r.pick({ 1: old ? 3 : 1, 2: 4, 3: old ? 0.4 : 2 }) * 1, L0 = type === 'town' && k >= per * 0.62; // (a town's row turns the corner)
         let p, h; const u = sA - 8 + step * (k % per + 0.5) + r.R(-1.2, 1.2);
         if (L0) { const e = k - Math.ceil(per * 0.62); p = lat(sA + step * per * 0.62 + 10, 16 + e * (w + 4.5)); h = h0 + PI / 2; } else { p = lat(u, 10 + d / 2 + row * (laneW + 13) + (type === 'oldnew' ? 5 * Math.sin(k) : r.R(-0.7, 0.7))); h = h0 + (row ? PI : 0); }
         const box = { x: p[0], y: p[1], w, h: d, a: h }; if (!corners(box).every(c => inside(poly, c[0], c[1])) || !fits(box, 5, { g: 1.1, mask: SOLID })) continue;
         S.units.push({ x: p[0], y: p[1], h, w, d, floors: fl, team: order[k % teams.length], kind: r.pick({ pit: 5, glass: 2, brick: old ? 1.5 : 0 }) }); O.put(box, SOLID); made++; free.push(p);
       }
+      yield 'paddock';
       // race control: at the head of the garages, in their middle or behind them
       { const w = r.pick({ head: 3, tail: 2, mid: 2 }), c = w === 'mid' ? [[(sA + sB) / 2 + r.R(-20, 20), 8 + 13 + laneW + 14]] : w === 'head' ? [[sB + 26, 0], [sB + 34, 14], [sA - 26, 4]] : [[sA - 26, 0], [sA - 34, 14], [sB + 26, 4]]; for (const [s, d] of c.concat([[sB + 28, 26], [sA - 28, 26]])) { const p = lat(s, d), b2 = { x: p[0], y: p[1], w: 19.4, h: 17.4, a: h0 }; if (fits(b2, 5, { g: 1 })) { S.control = { x: p[0], y: p[1], h: h0 }; O.put(b2, SOLID); break; } } }
       // (a drive the site plan ran through here is part of the yard now: it ends at its edge)
@@ -145,13 +147,16 @@
       // the old race office, a press building, a garage for the ambulances: at the ends, not in line
       const extra = type === 'squeezed' ? 1 : type === 'rectangle' ? 3 : 4, mix = old ? { house: 3, block: 2, shed: 2, hall: 1 } : { block: 4, hall: 2, shed: 1 };
       for (let k = 0, got = 0; k < 40 && got < extra; k++) { const s = r.yes(0.6) ? (r.yes(0.5) ? a - r.R(0, 40) : b + r.R(0, 40)) : r.R(a, b), d = r.R(6, D + 14), p = lat(s, d), kd = r.pick(mix), w = kd === 'hall' ? r.R(26, 52) : kd === 'block' ? r.R(16, 40) : r.R(10, 22), h = kd === 'hall' ? r.R(16, 30) : r.R(8, 14), bx = { x: p[0], y: p[1], w, h, a: turn(r, h0, p[0], p[1]) }; if (!fits(bx, 6, { g: 3, lev: 2.2, mask: SOLID | ROAD })) continue; house(kd, bx, kd === 'hall' ? r.R(6, 9.5) : kd === 'block' ? r.of([3.6, 6.9, 6.9, 10.2]) : kd === 'house' ? r.of([5.6, 8.4]) : 3, r); got++; }
+      yield 'paddock';
       // each team's lorries side by side in one rank behind the units, tails to them, with the gaps the teams left
       if (type !== 'squeezed' && D > 48) {
         const d0 = 10 + 13 + (rows - 1) * (laneW + 13) + laneW + r.R(1, 5), slant = r.yes(0.25) ? r.sign() * r.R(12, 32) * D2R : 0; let u = sA - r.R(0, 14);
         for (let k = 0; k < teams.length && u < sB + 16; k++) { const n = r.of([1, 2, 2, 2, 3]), col = r.of(['#d9d9d4', '#1c2430', '#8f1d22', '#23406f', '#3b4146', '#c9cdd0', '#1f5a45', '#b8a24a']); for (let e = 0; e < n; e++) { const p = lat(u, d0 + 8.6 + r.R(-0.5, 0.5)), bx = { x: p[0], y: p[1], w: SIZE.team_truck[0], h: SIZE.team_truck[1], a: h0 + PI / 2 + slant + r.R(-1, 1) * D2R + (r.yes(0.08) ? PI : 0) }; u += r.R(3.7, 4.5) / Math.cos(slant); if (!corners(bx).every(c => inside(poly, c[0], c[1])) || !fits(bx, 3, { g: 0.35, lev: 1.6, mask: SOLID })) continue; prop('team_truck', p[0], p[1], bx.a, { s: [r.R(0.86, 1.03), 1, 1], v: Math.floor(r.r() * 4), c: col }); O.put(bx, SOLID); } u += r.R(2, 11); }
       }
+      yield 'paddock';
       // the rest of them by groups; where there is no room they stand outside, on the next yard
       fill(r, poly, h0, type === 'squeezed' ? 0.9 : 1.15 * U.clamp(ch.trucks / 6, 1, 1.6), { lorries: 3.2, cabins: 1.8, tents: 1.9, vans: 1.8, stores: 0.5 });
+      yield 'paddock';
       if (type === 'wood' || type === 'town') for (let k = 0; k < (type === 'wood' ? 22 : 9); k++) { const p = lat(r.R(a, b), r.R(D * 0.7, D)); if (inside(poly, p[0], p[1]) && !O.on(p[0], p[1], 3.2, SOLID | ROAD)) { (S.court = S.court || []).push(p); O.put({ x: p[0], y: p[1], w: 1.2, h: 1.2 }, TREE); } }
       // (its road out)
       const e = lat(r.yes(0.5) ? a + 12 : b - 12, D * 0.8); wayOut(r, e, h0 + sg * PI / 2, 'asphalt', 0);

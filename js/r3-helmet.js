@@ -172,7 +172,20 @@
     return merge(parts);
   }
   let GEO = null;
-  function geos() { return GEO || (GEO = { hi: { shell: shellGeo(1), visor: visorGeo(1) }, lo: { shell: shellGeo(0.32), visor: visorGeo(0.32) }, hardware: hardwareGeo() }); }
+  // (every driver's: made once, a piece at a time under the menu, prepareG)
+  function geos() {
+    for (const step of prepareG()) void step;
+    return GEO;
+  }
+  function* prepareG() {
+    if (GEO) return;
+    const FINE = 1, COARSE = 0.32, hi = { shell: shellGeo(FINE) };
+    yield 'helmet';
+    hi.visor = visorGeo(FINE);
+    const lo = { shell: shellGeo(COARSE), visor: visorGeo(COARSE) };
+    yield 'helmet';
+    GEO = { hi, lo, hardware: hardwareGeo() };
+  }
 
   // ----- paint -----
   const rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
@@ -313,5 +326,5 @@
     hardware = hardware || new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.95, iridescence: 0.4, iridescenceIOR: 1.5, iridescenceThicknessRange: [200, 420] });
     return { geo: geos(), shellMat: shells.get(key), visorMat: visors.get(team.id), hardwareMat: hardware };
   }
-  F1.R3Helmet = { make };
+  F1.R3Helmet = { make, prepareG };
 })(typeof window !== 'undefined' ? window : globalThis);

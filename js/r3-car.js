@@ -444,7 +444,15 @@
     });
   }
   const built = new Map(); // car id + hue -> shared geometries and materials
-  function modelFor(team) {
+  const modelFor = team => inOneGo(modelForG(team));
+  function inOneGo(steps) {
+    for (;;) {
+      const { done, value } = steps.next();
+      if (done) return value;
+    }
+  }
+  const partsOfLevel = L => L.body.concat(...Object.values(L.wheels).map(w => w.parts.concat(w.hub || [])));
+  function* modelForG(team) {
     const id = team && team.car, CM = F1.CarModels;
     if (!id || !CM || !CM.has(id)) return null;
     const key = id + '|' + (team.hue || 0);
@@ -452,6 +460,11 @@
     const C = CM.get(id), meta = C.meta;
     const mats = meta.mats.map(o => carMat(o, C, team.hue || 0, bodyU(key)));
     const part = p => ({ G: C.geo(p), m: p.m });
+    for (const L of meta.lods.concat(meta.farL || [])) for (const p of partsOfLevel(L)) {
+      yield 'car parts';
+      C.geo(p); // (kept there: what follows finds them unpacked)
+    }
+    yield 'car parts';
     const MD = {
       id, key, C, meta, mats, hue: team.hue || 0,
       lods: meta.lods.map(L => ({
@@ -463,9 +476,11 @@
       // the tail light (flashes with the pit limiter and in the rain)
       rear: meta.mats.findIndex(o => /rear_light|rtt_light/i.test(o.n)),
     };
+    yield 'car parts';
     respin(MD);
     retyre(MD);
     MD.grip = gripOf(MD.swParts);
+    if (built.has(key)) return built.get(key); // (made in one go meanwhile)
     built.set(key, MD);
     return MD;
   }
@@ -754,11 +769,9 @@
   const isTyre = (MD, m) => surface(MD.mats[m].name || '') === 'tyre';
   const midParts = MD => MD.lods[1].body.filter(p => p.m !== MD.rear).map(p => [p.m, p.G]).concat(wheelsLowGeo(MD, MD.lods[1]).filter(([m]) => !isTyre(MD, m)));
   const FAR_ATLAS = () => (F1.CarModels && F1.CarModels.small ? 1024 : 2048);
-  function farGeo(MD) {
-    if (MD.farG) return MD.farG;
-    const { parts, mid, charts, keyOf } = farCharts(MD), A = FAR_ATLAS(), list = [...charts.values()];
+  // lays the charts out in a square of A points, the largest first, shrinking them all until they fit
+  function layCharts(list, A) {
     const total = list.reduce((s, c) => s + (c.flat ? 0 : c.area), 0) || 1;
-    // lay the charts out largest first, shrinking them all until they fit
     for (let k = 1; ; k *= 0.84) {
       for (const c of list) c.s = c.flat ? 16 : Math.min(A / 2, Math.max(32, 2 ** Math.round(Math.log2(Math.sqrt(c.area / total) * A * k))));
       const order = list.slice().sort((p, q) => q.s - p.s), free = [{ x: 0, y: 0, s: A }];
@@ -773,6 +786,12 @@
       }
       if (ok) break;
     }
+  }
+  const farGeo = MD => inOneGo(farGeoG(MD));
+  function* farGeoG(MD) {
+    if (MD.farG) return MD.farG;
+    const { parts, mid, charts, keyOf } = farCharts(MD), A = FAR_ATLAS(), list = [...charts.values()];
+    layCharts(list, A);
     const build = (want, from = parts) => {
       const use = from.filter(([m]) => (MD.meta.mats[m].a === 'B') === want);
       if (!use.length) return null;
@@ -804,12 +823,21 @@
       G2.setIndex(new THREE.BufferAttribute(idx, 1)); G2.computeBoundingSphere();
       return G2;
     };
-    MD.farCh = list;
-    MD.farU = { value: null };
     // (the far level's vertices gathered in 3 cm cells, under half a pixel at the 90 m and more it is shown from)
     const thin = (g, c) => g && F1.R3Lod ? F1.R3Lod.cluster(g, c, { uvName: 'aFaUv', keys: ['aFaRect'] }) : g;
-    MD.farG = [[thin(build(false), 0.03), farMaterial(MD, false)], [thin(build(true), 0.03), farMaterial(MD, true)]].filter(x => x[0]);
-    MD.midG = [[build(false, mid), MD.farG[0][1]], [build(true, mid), (MD.farG[1] || [])[1] || farMaterial(MD, true)]].filter(x => x[0]);
+    yield 'car far off';
+    const body = build(false);
+    yield 'car far off';
+    const far = thin(body, 0.03);
+    yield 'car far off';
+    const farDecals = thin(build(true), 0.03);
+    yield 'car far off';
+    const near = build(false, mid), nearDecals = build(true, mid);
+    if (MD.farG) return MD.farG; // (made in one go meanwhile)
+    MD.farCh = list;
+    MD.farU = { value: null };
+    MD.farG = [[far, farMaterial(MD, false)], [farDecals, farMaterial(MD, true)]].filter(x => x[0]);
+    MD.midG = [[near, MD.farG[0][1]], [nearDecals, (MD.farG[1] || [])[1] || farMaterial(MD, true)]].filter(x => x[0]);
     return MD.farG;
   }
   // The atlases' few materials, one for each kind of surface, kept for good: made for every surface of every car and thrown
@@ -1262,6 +1290,18 @@
   // cells, about its map's texel there, and the mid level in 3 cm ones. liteCar puts a car on them, or back
   const LITES = new WeakMap();
   const liteOf = (g, cell, o) => { let r = LITES.get(g); if (!r) { r = F1.R3Lod ? F1.R3Lod.cluster(g, cell, o) : g; LITES.set(g, r); } return r; };
+  const thrown = g => liteOf(g, 0.09, { nrm: false, uv: 0 }); // (what a car in the middle distance throws its shadow from)
+  function* lighterCopiesG(root) {
+    const parts = [];
+    root.traverse(q => { if (q.userData.lite) parts.push(q.userData.lite); });
+    for (const [, lighter, throws] of parts) {
+      const g = lighter();
+      yield 'lighter copy';
+      if (!throws || !F1.R3Lod) continue;
+      thrown(g);
+      yield 'lighter copy';
+    }
+  }
   function liteCar(root, on) {
     const L = []; root.traverse(q => { if (q.userData.lite) L.push(q); });
     for (const q of L) {
@@ -1269,7 +1309,7 @@
       if (!l[2] || !F1.R3Lod) continue;
       // (a car in the middle distance throws its shadow from a copy in 9 cm cells, drawn into the shadow map only)
       if (on && !q.userData.sh) {
-        const g = liteOf(l[1](), 0.09, { nrm: false, uv: 0 }), h = q.userData.sh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false }));
+        const g = thrown(l[1]()), h = q.userData.sh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false }));
         h.castShadow = true; h.receiveShadow = false; h.layers.set(F1.R3Shadow.SHADOW_ONLY); if (F1.R3Shadow.CAR_SH) h.layers.enable(F1.R3Shadow.CAR_SH);
         h.userData.shOnly = h.userData.noSplit = true; q.add(h);
       }
@@ -1561,7 +1601,7 @@
   // What a car model needs once, however many cars are made of it, a part at a time: makeModelCar finds it ready and only
   // puts a car together. In its order: each part is made from the ones before it.
   function* prepareG(team) {
-    const MD = modelFor(team);
+    const MD = yield* modelForG(team);
     if (!MD) return;
     yield 'car model';
     for (const L of MD.lods) yield* mergedBodyG(MD, L);
@@ -1571,12 +1611,13 @@
     markWheels(MD);
     wheelsLowGeo(MD);
     yield 'car wheels';
-    farGeo(MD);
+    yield* farGeoG(MD);
     yield 'car far off';
     whlGeo(MD);
     yield 'car wheels merged';
+    if (F1.R3Helmet) yield* F1.R3Helmet.prepareG();
   }
-  function makeModelCar(team, num, comp) {
+  function* makeModelCar(team, num, comp) {
     const MD = modelFor(team);
     const root = new THREE.Group();
     const lodGroups = [], wheels = [], flapPivot = new THREE.Group();
@@ -1653,6 +1694,7 @@
       }
     }
     weldTyres(MD);
+    yield 'car body';
     // wheels: one pivot per corner (steers), spinning group inside, both LODs
     markWheels(MD);
     for (const key of ['FL', 'FR', 'RL', 'RR']) {
@@ -1711,7 +1753,9 @@
     midG.visible = false;
     root.add(midG);
     const driverIdx = Math.max(0, team.drivers.findIndex(d => d[3] === num));
+    yield 'car wheels';
     const cockpit = buildCockpit(team, driverIdx, MD);
+    yield 'car cockpit';
     root.add(cockpit.group);
     // T-cam mount points: the camera is bolted to the pod, so it moves only with the chassis
     const tcamEye = new THREE.Object3D(), tcamLook = new THREE.Object3D();
@@ -1827,6 +1871,7 @@
       for (const { ch, h } of ck.kids) { const on = inner || h; if (on && ch.parent !== ck.group) ck.group.add(ch); else if (!on && ch.parent === ck.group) ck.group.remove(ch); }
     }
   }
+  const paintFar = root => root.userData.midG && !G.__noMid && bakeFar(root.userData.md);
   // Going from one level to another the two stand together for a moment, and every pixel of the
   // car moves from the one to the other in turn (a dissolve with no see-through, r3-shaders). dt 0
   // changes at once, for a camera cut onto the car or a level being compiled.
@@ -2703,14 +2748,17 @@
     return H;
   }
 
-  function makeAnyCar(team, num, comp) { return modelFor(team) ? makeModelCar(team, num, comp) : makeCodeCar(team, num, comp); }
+  function* makeCarG(team, num, comp) {
+    return modelFor(team) ? yield* makeModelCar(team, num, comp) : makeCodeCar(team, num, comp);
+  }
+  const makeAnyCar = (team, num, comp) => inOneGo(makeCarG(team, num, comp));
 
   // debug: re-place every live cockpit's gloves after changing G.__handX / G.__handY
   function debugHands(scene) {
     scene.traverse(o => { const ck = o.userData && o.userData.cockpit; if (ck && ck.arms) { ck.steer = null; updateCockpit(o, 0); } });
   }
 
-  F1.R3Car = { liteCar, model: team => modelFor(team), haloShadow, bodyTune, BODY_DEF, allParts, updateHead, debugHands, makeCar: makeAnyCar, prepareG, mergeWheels, wheelParts, setCompound, setLod, updateCockpit, velHull, hasModel: team => !!modelFor(team), loft, box, beam, merge };
+  F1.R3Car = { paintFar, liteCar, lighterCopiesG, model: team => modelFor(team), haloShadow, bodyTune, BODY_DEF, allParts, updateHead, debugHands, makeCar: makeAnyCar, makeCarG, prepareG, mergeWheels, wheelParts, setCompound, setLod, updateCockpit, velHull, hasModel: team => !!modelFor(team), loft, box, beam, merge };
   // (the F7 panel's body values, loaded before this file was)
   if (F1.TyreTune && F1.TyreTune.applyBody) F1.TyreTune.applyBody();
 })(typeof window !== 'undefined' ? window : globalThis);
