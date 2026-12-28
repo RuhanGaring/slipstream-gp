@@ -2004,9 +2004,8 @@
   }
   // The cockpit as the driver sees it: the painted bodywork of the car itself forms the sides
   // of the opening, the inside of the cell is bare weave, and below the wheel the front
-  // bulkhead has the dark mouth of the leg tunnel. From the eye the driver also sees their
-  // own chest and the six-point harness under the wheel (povOnly: shown only from inside,
-  // where the outside-view torso is hidden).
+  // bulkhead has the dark mouth of the leg tunnel. Under the wheel are the driver's own chest,
+  // legs and six-point harness.
   const LIP_Y = x => 0.782 - Math.max(0, x - 0.55) * 0.06; // top of the front bulkhead, under the line of sight
   // Each 2026 model's bodywork over the front bulkhead (x 1.02 m, across its 32 cm, the halo left out):
   // its lowest point, measured off the converted models (2026-12-13). The bulkhead's top stays 1.2 cm under
@@ -2014,7 +2013,7 @@
   const BULK_SKIN = { amr26: 0.715, fw48: 0.687, vf26: 0.687, mac26: 0.713, mcl40: 0.713, r26: 0.700, rb22: 0.721, sf26: 0.739, w17: 0.741 };
   // wheelY: the height of the car's own steering wheel.
   function cockpitInterior(K, mesh, id, wheelY) {
-    const grp = new THREE.Group(), povOnly = [];
+    const grp = new THREE.Group();
     // front bulkhead with the leg tunnel's dark mouth
     const bs = new THREE.Shape(), bt = Math.min(LIP_Y(1.02) - 0.015, (BULK_SKIN[id] || 9) - 0.012);
     bs.moveTo(-0.16, 0.42); bs.lineTo(0.16, 0.42); bs.lineTo(0.16, bt); bs.lineTo(-0.16, bt); bs.lineTo(-0.16, 0.42);
@@ -2024,46 +2023,51 @@
     grp.add(bulk);
     const tunnel = mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.5, 20, 1, true), K.M.cockpit, false);
     tunnel.rotation.z = Math.PI / 2; tunnel.scale.z = 0.625; tunnel.position.set(1.27, 0.52, 0); grp.add(tunnel);
-    driverFromInside(K, mesh, wheelY, part => { grp.add(part); povOnly.push(part); });
-    povOnly.forEach(m => { m.visible = false; });
-    return { grp, povOnly };
+    grp.add(...driverUnderWheel(K, mesh, wheelY));
+    return grp;
   }
-  // The driver as seen from their own eyes: chest and stomach lying back under the wheel, thighs running into
+  // a mesh's geometry where the mesh stands, to be merged with others
+  function inPlace(mesh) {
+    mesh.updateMatrix();
+    return mesh.geometry.applyMatrix4(mesh.matrix);
+  }
+  // The driver under the wheel, from every camera: chest and stomach lying back, thighs running into
   // the tunnel, and the harness over them. The chest covers the upper part of the model's own belts and falls
   // away to pass under the hand at the bottom of the turned wheel.
   const CHEST_R = 0.088, CHEST_WIDTH = 0.76; // (narrower than deep: the arms lie beside it)
   const CHEST_TOP = 0.555, CHEST_X = 0.5; // the height of the chest's front there
   const HAND_LOW = 0.208, HAND_LOW_X = 0.22; // the lowest hand under the wheel's middle, and how far ahead of the chest
-  function driverFromInside(K, mesh, wheelY, add) {
+  function driverUnderWheel(K, mesh, wheelY) {
     const slope = (CHEST_TOP - (wheelY - HAND_LOW)) / HAND_LOW_X, lean = Math.atan(slope), depth = CHEST_R / Math.cos(lean);
     const axis = x => CHEST_TOP - slope * (x - CHEST_X) - depth;
     const front = (x, z) => axis(x) + depth * Math.sqrt(1 - (z / (CHEST_R * CHEST_WIDTH)) ** 2);
     const neck = new THREE.Vector3(0.53, axis(0.53), 0), lap = new THREE.Vector3(0.78, axis(0.78), 0);
-    const torso = mesh(new THREE.CapsuleGeometry(CHEST_R, neck.distanceTo(lap), 6, 20), K.suit);
+    const suit = [], straps = [];
+    const torso = mesh(new THREE.CapsuleGeometry(CHEST_R, neck.distanceTo(lap), 6, 20));
     placeBone(torso, neck, lap, true);
     torso.scale.z = CHEST_WIDTH;
-    add(torso);
+    suit.push(inPlace(torso));
     // harness: webbing laid flat over the chest, shoulder straps and lap straps into a central buckle
     const strap = (a, b) => {
-      const m = mesh(new THREE.BoxGeometry(0.05, 1, 0.005), K.belt, false);
+      const m = mesh(new THREE.BoxGeometry(0.05, 1, 0.005));
       placeBone(m, a, b);
       const along = b.clone().sub(a).normalize(), across = along.clone().cross(_up).normalize();
       m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, along, across.clone().cross(along)));
-      add(m);
+      straps.push(inPlace(m));
     };
     const buckle = new THREE.Vector3(0.66, front(0.66, 0) + 0.004, 0);
     const atBuckle = (x, y, z) => new THREE.Vector3(x, y, z).add(buckle);
     for (const side of [-1, 1]) {
-      const thigh = mesh(new THREE.CapsuleGeometry(0.062, 0.36, 4, 12), K.suit);
+      const thigh = mesh(new THREE.CapsuleGeometry(0.062, 0.36, 4, 12));
       placeBone(thigh, new THREE.Vector3(0.84, wheelY - 0.33, side * 0.085), new THREE.Vector3(1.18, 0.55, side * 0.09), true);
-      add(thigh);
+      suit.push(inPlace(thigh));
       strap(new THREE.Vector3(0.52, front(0.52, 0.042) + 0.004, side * 0.042), atBuckle(-0.01, 0.004, side * 0.03));
       strap(new THREE.Vector3(0.75, front(0.75, 0.054) - 0.004, side * 0.054), atBuckle(0.015, -0.004, side * 0.03));
     }
     const disc = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 20), K.trim, false);
     disc.position.copy(atBuckle(0, 0.004, 0));
     disc.quaternion.setFromUnitVectors(_up, new THREE.Vector3(Math.sin(lean), Math.cos(lean), 0));
-    add(disc);
+    return [mesh(merge(suit), K.suit), mesh(merge(straps), K.belt, false), disc];
   }
   // ---------- the steering wheel ----------
   // Modelled on a modern F1 wheel: a carbon body 28 cm across with a screen and shift lights
@@ -2412,8 +2416,7 @@
       group.add(col);
     }
     group.add(mesh(tubGeo(), K.tub, false));
-    const inner = cockpitInterior(K, mesh, MD && MD.id, pivot.position.y);
-    group.add(inner.grp);
+    group.add(cockpitInterior(K, mesh, MD && MD.id, pivot.position.y));
     // --- driver: reclined torso (outside views only), helmet, arms reaching the grips ---
     // (eye level is EYE.y, the height of the cockpit camera: the helmet's visor sits level with it)
     const hips = new THREE.Vector3(0.43, 0.42, 0), chest = new THREE.Vector3(0.13, 0.67, 0);
@@ -2463,7 +2466,7 @@
     const lens = mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.012, 14), K.M.visor, false); lens.rotation.z = Math.PI / 2; lens.position.set(-0.462, 1.205, 0);
     if (!MD) group.add(mast, bar, lens); // (a car model has its own T-cam pod)
     const grip = (MD && MD.grip) || [GRIP_X, -0.019, 0];
-    return { group, pivot, spin, arms, grip, steer: null, helmet, povOnly: inner.povOnly, disp, swFine: disp.fine || [], head, neck: NECK, hs: { y: 0, p: 0, r: 0, vy: 0, vp: 0, vr: 0, t: 0, ph: Math.random() * 6.28 } };
+    return { group, pivot, spin, arms, grip, steer: null, helmet, disp, swFine: disp.fine || [], head, neck: NECK, hs: { y: 0, p: 0, r: 0, vy: 0, vp: 0, vr: 0, t: 0, ph: Math.random() * 6.28 } };
   }
 
   // the driver's trunk from outside, slimmer toward the hips, where the elbows lie beside it

@@ -12710,7 +12710,6 @@ void main() {
       if (bu.hidden !== hide) {
         bu.hidden = hide;
         if (bu.helmet) bu.helmet.forEach(m => { m.visible = !hide; });
-        if (bu.cockpit && bu.cockpit.povOnly) bu.cockpit.povOnly.forEach(m => { m.visible = hide; });
         else body.children.forEach(ch => { if (ch.geometry && ch.geometry.type === 'SphereGeometry') ch.visible = !hide; });
       }
       // detail level by distance to the camera
