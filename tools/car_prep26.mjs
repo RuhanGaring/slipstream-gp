@@ -17,6 +17,11 @@
 //    stays where it is at every distance (the game merges the third into one mesh at load);
 //  - the model's race numbers are dropped (the game draws each driver's own number);
 //  - textures are resized for the web and re-encoded as WebP.
+//
+// Not repeated by a new conversion: mcl40.car was corrected by hand. Under the halo's winglet the model carries a second
+// pair of names, up to 16 mm deep. raiseLayer lifts them through the winglet, so both names show twice. No rule tells
+// them from good lettering (steering wheels and other halos lie as deep and as covered), so after converting this car take
+// the hidden pieces of mclaren_decals out again (111 faces of the full level, see commit 57a8254).
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
