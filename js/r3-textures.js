@@ -5,13 +5,9 @@
   const U = F1.U;
 
   function cv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
-  function speckle(g, w, h, n, cols, s0, s1, rnd) {
-    for (let i = 0; i < n; i++) {
-      g.fillStyle = cols[Math.floor(rnd() * cols.length)];
-      const s = s0 + rnd() * (s1 - s0);
-      g.fillRect(rnd() * w, rnd() * h, s, s);
-    }
-  }
+  const { speckle } = F1.R3Painters;
+  // (a picture of js/r3-painters.js, drawn beside the page)
+  const painted = (name, srgb = true) => tex(F1.R3Painters.canvas(name), srgb);
   function tex(c, srgb = true, rep = true) {
     const t = new THREE.CanvasTexture(c);
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
@@ -118,86 +114,7 @@
     const t = tex(c); return t;
   });
   // (v: the seats' colour, as stands differ: 0 grey, 1 blue, 2 red, 3 green; each its own crowd)
-  T.crowd = v => get('crowd' + (v || ''), () => {
-    // spectators on stepped seating, as a photograph of a full stand shows them: a dark, uneven
-    // mass (most people wear navy, black and grey), pale faces and caps as specks, the odd bright
-    // jacket or team shirt, empty seats in ones and in clumps, two stair aisles and a rail along
-    // the front. The rows under the roof are in its shade (the top of the canvas is the back of
-    // the stand); the front rows stand in the open.
-    const c = cv(1024, 512), g = c.getContext('2d'), r = U.rng(17 + 7 * (v || 0));
-    g.fillStyle = '#2a2e33'; g.fillRect(0, 0, 1024, 512);
-    const pick = a => a[Math.floor(r() * a.length)];
-    const dark = ['#1b2030', '#141518', '#23262b', '#1d2a44', '#2b2f36', '#30343c', '#1f2c26', '#33291f', '#272c3f', '#3a3f48', '#151a24'];
-    const mid = ['#586270', '#4a566b', '#6b6f72', '#5a6352', '#6a4a44', '#4d5f7a', '#7a756a', '#544a5e'];
-    const pale = ['#d8d6cf', '#c9cdd2', '#e4e2dc', '#b9c4cf', '#cfc6b0'];
-    const loud = ['#b8322a', '#d2691e', '#c9a227', '#1f6f5c', '#2b5fa8', '#a02040', '#e07a1f'];
-    const skin = ['#d9b08c', '#c4946c', '#a5714c', '#7a4f33', '#e6c3a3', '#b98a63'];
-    const hair = ['#17130f', '#2a2019', '#3b2c1e', '#5a4630', '#8a8478', '#c9c2b4', '#101012'];
-    const caps = ['#15171a', '#e9e7e0', '#b8322a', '#1d2a44', '#d2691e', '#3a3f48', '#1f6f5c'];
-    const seat = [['#4f5a5c', '#566163', '#4a5557'], ['#2c4f86', '#2a4a7d', '#30558f'], ['#8c2b2b', '#832828', '#933130'], ['#2f6a45', '#2b6240', '#33714a']][v || 0];
-    const fill = [0.2, 0.26, 0.17, 0.3][v || 0]; // (how many seats stand empty)
-    // where a block of seats is empty: a slow random field, so empties come in clumps
-    const gw = 26, gh = 22, fld = new Float32Array(gw * gh); for (let k = 0; k < fld.length; k++) fld[k] = r();
-    const empty = (x, row) => { const fx = x / 1024 * (gw - 1), i = Math.floor(fx), t = fx - i; return fld[row * gw + i] * (1 - t) + fld[row * gw + Math.min(gw - 1, i + 1)] * t; };
-    const aisle = x => (x > 142 && x < 166) || (x > 449 && x < 473) || (x > 756 && x < 780);
-    let row = 0;
-    for (let y = 0; y < 512; y += 24, row++) {
-      // the step: its tread in front of the row and the dark riser under the seats
-      g.fillStyle = '#3a3f44'; g.fillRect(0, y + 18, 1024, 3);
-      g.fillStyle = '#15171a'; g.fillRect(0, y + 21, 1024, 3);
-      let x = r() * 5;
-      while (x < 1024) {
-        const w = 8.5 + r() * 3.5, cx = x + w / 2;
-        if (aisle(cx)) { x += w; continue; }
-        const e = empty(cx, row);
-        if (e < fill || r() < 0.07) {
-          // an empty seat: its back and the tipped-up squab
-          g.fillStyle = pick(seat); g.fillRect(x + 1, y + 7, w - 2, 9);
-          g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(x + 1, y + 14, w - 2, 2);
-        } else {
-          const q = r(), body = q < 0.6 ? pick(dark) : q < 0.8 ? pick(mid) : q < 0.92 ? pick(pale) : pick(loud);
-          const lean = (r() - 0.5) * 2.4, top = y + 1 + r() * 4, hw = 2.1 + r() * 0.6, hh = 3.1 + r() * 0.7, sw = w * (0.42 + r() * 0.1);
-          // shoulders and chest, sloping from the neck, down to the seat in front
-          g.fillStyle = body;
-          g.beginPath(); g.moveTo(cx - sw, y + 21); g.lineTo(cx - sw, top + hh * 2 + 3); g.quadraticCurveTo(cx - sw * 0.7, top + hh * 2 - 0.5, cx + lean * 0.4, top + hh * 2 - 1);
-          g.quadraticCurveTo(cx + sw * 0.7, top + hh * 2 - 0.5, cx + sw, top + hh * 2 + 3); g.lineTo(cx + sw, y + 21); g.closePath(); g.fill();
-          // a fold of shade down one side, so a body is not a flat patch
-          g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(cx + (lean > 0 ? -sw : sw * 0.35), top + hh * 2 + 2, sw * 0.65, y + 19 - top - hh * 2);
-          // head, then hair or a cap over its upper half
-          g.fillStyle = pick(skin);
-          g.beginPath(); g.ellipse(cx + lean, top + hh, hw, hh, 0, 0, 6.283); g.fill();
-          const hq = r();
-          g.fillStyle = hq < 0.36 ? pick(caps) : pick(hair);
-          if (hq < 0.9) { g.beginPath(); g.ellipse(cx + lean, top + hh * 0.72, hw * 1.05, hh * 0.78, 0, Math.PI, 0); g.fill(); }
-          if (hq < 0.12) g.fillRect(cx + lean - hw * 1.5, top + hh * 0.7, hw * 3, 1.1);   // (a brim)
-          // forearms or hands in the lap on some
-          if (r() < 0.28) { g.fillStyle = pick(skin); g.fillRect(cx - 1.5 + lean, y + 15 + r() * 2, 3 + r() * 2, 1.6); }
-        }
-        x += w + r() * 1.6;
-      }
-      // the stair aisles: concrete steps with a painted nosing
-      for (const ax of [142, 449, 756]) {
-        g.fillStyle = '#7c8083'; g.fillRect(ax, y, 24, 24);
-        g.fillStyle = '#5c6063'; g.fillRect(ax, y + 9, 24, 3); g.fillRect(ax, y + 21, 24, 3);
-        g.fillStyle = '#b9a23c'; g.fillRect(ax, y + 7, 24, 1.5); g.fillRect(ax, y + 19, 24, 1.5);
-      }
-    }
-    // (each row stands in the shade of the one in front: heads and shoulders catch the light, laps and the steps under
-    // them get next to none. Without it a full stand was one flat sheet of figures)
-    for (let y = 0; y < 512; y += 24) { const gr = g.createLinearGradient(0, y + 7, 0, y + 24); gr.addColorStop(0, 'rgba(4,5,8,0)'); gr.addColorStop(0.45, 'rgba(4,5,8,0.3)'); gr.addColorStop(1, 'rgba(4,5,8,0.72)'); g.fillStyle = gr; g.fillRect(0, y + 7, 1024, 17); }
-    // a little dirt over everything, so no two patches of one colour are the same
-    speckle(g, 1024, 512, 5000, ['rgba(0,0,0,0.16)', 'rgba(255,255,255,0.05)', 'rgba(0,0,0,0.1)'], 1, 3, r);
-    // the roof's shade: all but the front quarter of the rows, cooler and far darker than the open
-    g.globalCompositeOperation = 'multiply';
-    const sh = g.createLinearGradient(0, 0, 0, 512);
-    sh.addColorStop(0, 'rgb(148,158,176)'); sh.addColorStop(0.7, 'rgb(164,172,186)'); sh.addColorStop(0.8, 'rgb(255,255,255)'); sh.addColorStop(1, 'rgb(255,255,255)');
-    g.fillStyle = sh; g.fillRect(0, 0, 1024, 512);
-    g.globalCompositeOperation = 'source-over';
-    // the rail along the front
-    g.fillStyle = '#9aa0a4'; g.fillRect(0, 505, 1024, 2);
-    g.fillStyle = 'rgba(160,166,170,0.8)'; for (let x = 0; x < 1024; x += 44) g.fillRect(x, 494, 1.5, 12);
-    return tex(c);
-  });
+  T.crowd = v => get('crowd' + (v || ''), () => painted('crowd' + (v || 0)));
   T.windows = () => get('windows', () => {
     const c = cv(256, 256), g = c.getContext('2d'), r = U.rng(19);
     g.fillStyle = '#d8d1c4'; g.fillRect(0, 0, 256, 256);
@@ -304,31 +221,7 @@
 
   // 2x2 twill carbon weave: each tow is a lens of fibres, lit across its width.
   // Returns { map, normal } built from the same height field.
-  T.carbon = () => get('carbon', () => {
-    const n = 256, cell = 16, hgt = new Float32Array(n * n), alb = cv(n, n), ga = alb.getContext('2d');
-    const img = ga.createImageData(n, n), d = img.data;
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      const cx = Math.floor(x / cell), cy = Math.floor(y / cell);
-      const warp = ((cx + cy) >> 1) % 2 === 0; // twill: diagonal steps of two
-      const u = (warp ? x : y) % cell / cell, v = (warp ? y : x) % cell / cell;
-      const lens = Math.sin(Math.PI * u); // rounded across the tow
-      const h = 0.25 + 0.75 * lens;
-      hgt[y * n + x] = h;
-      const fibre = 0.9 + 0.1 * Math.sin(v * Math.PI * 22 + u * 3);
-      const c = (18 + 26 * Math.pow(lens, 3) * (warp ? 1 : 0.7)) * fibre;
-      const i = (y * n + x) * 4;
-      d[i] = c; d[i + 1] = c * 1.03; d[i + 2] = c * 1.1; d[i + 3] = 255;
-    }
-    ga.putImageData(img, 0, 0);
-    const nor = cv(n, n), gn = nor.getContext('2d'), ni = gn.createImageData(n, n), nd = ni.data;
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      const hx = hgt[y * n + (x + 1) % n] - hgt[y * n + (x + n - 1) % n], hy = hgt[((y + 1) % n) * n + x] - hgt[((y + n - 1) % n) * n + x];
-      const l = Math.hypot(hx * 3, hy * 3, 1), i = (y * n + x) * 4;
-      nd[i] = (-hx * 3 / l * 0.5 + 0.5) * 255; nd[i + 1] = (hy * 3 / l * 0.5 + 0.5) * 255; nd[i + 2] = (1 / l * 0.5 + 0.5) * 255; nd[i + 3] = 255;
-    }
-    gn.putImageData(ni, 0, 0);
-    return { map: tex(alb), normal: tex(nor, false) };
-  });
+  T.carbon = () => get('carbon', () => ({ map: painted('carbon'), normal: painted('carbonRelief', false) }));
 
   // Tyre sidewall: moulded lettering around the rim, in grey rubber (planar UV on a ring)
   T.sidewall = () => get('sidewall', () => {
@@ -362,33 +255,7 @@
 
   // Tileable low-frequency noise (R and G are independent fields) used to break up
   // texture repetition over large areas.
-  T.macro = () => get('macro', () => {
-    const n = 256, WAVES = 14, c = cv(n, n), g = c.getContext('2d'), img = g.createImageData(n, n), d = img.data, r = U.rng(23);
-    // A wave's height depends only on fx x + fy y, a few thousand whole numbers for the 65,536 points: worked out once each
-    const wave = k => {
-      const fx = 1 + Math.floor(r() * (2 + k)), fy = 1 + Math.floor(r() * (2 + k)) * (r() < 0.5 ? -1 : 1);
-      const phase = r() * 6.283, height = 1 / (1 + k * 0.6), lowest = Math.min(0, fy * (n - 1));
-      const at = Float64Array.from({ length: (fx + Math.abs(fy)) * (n - 1) + 1 }, (_, q) => Math.sin((lowest + q) / n * 6.283 + phase) * height);
-      return { fx, fy, height, lowest, at };
-    };
-    const field = () => {
-      const waves = Array.from({ length: WAVES }, (_, k) => wave(k));
-      return { waves, most: waves.reduce((sum, w) => sum + w.height, 0) };
-    };
-    const fields = [field(), field()];
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      const i = (y * n + x) * 4;
-      fields.forEach(({ waves, most }, ch) => {
-        let v = 0;
-        for (const w of waves) v += w.at[w.fx * x + w.fy * y - w.lowest];
-        d[i + ch] = (v / most * 0.5 + 0.5) * 255;
-      });
-      d[i + 2] = 128;
-      d[i + 3] = 255;
-    }
-    g.putImageData(img, 0, 0);
-    return tex(c, false);
-  });
+  T.macro = () => get('macro', () => painted('macro', false));
 
   // ---- photo textures (CC0, embedded as data URIs by tools/assets_prep.py) ----
   // Each call returns its own texture with its own repeat; all share one image, and one copy of

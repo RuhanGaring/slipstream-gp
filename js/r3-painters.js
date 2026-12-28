@@ -274,13 +274,226 @@
     }
   }
 
+  // n specks strewn over a picture, each in one of the colours, s0 to s1 points wide
+  function speckle(pen, w, h, n, colours, s0, s1, rnd) {
+    for (let i = 0; i < n; i++) {
+      pen.fillStyle = colours[Math.floor(rnd() * colours.length)];
+      const size = s0 + rnd() * (s1 - s0);
+      pen.fillRect(rnd() * w, rnd() * h, size, size);
+    }
+  }
+
+  // ----- spectators on stepped seating -----
+  // As a photograph of a full stand shows them: a dark, uneven mass (most people wear navy, black and grey), pale faces and
+  // caps as specks, the odd bright jacket or team shirt, empty seats in ones and in clumps, stair aisles and a rail along
+  // the front. The rows under the roof are in its shade (the top of the picture is the back of the stand); the front rows
+  // stand in the open. kind: the seats' colour (0 grey, 1 blue, 2 red, 3 green), each its own crowd.
+  function paintCrowd(pen, w, h, kind) {
+    const ROW = 24, rnd = shiftRandom(17 + 7 * kind), look = crowdLook(kind);
+    const people = { pen, rnd, look, pick: list => list[Math.floor(rnd() * list.length)] };
+    pen.fillStyle = '#2a2e33';
+    pen.fillRect(0, 0, w, h);
+    const empty = emptySeats(rnd, w);
+    for (let y = 0, row = 0; y < h; y += ROW, row++) seatRow(people, w, y, x => empty(x, row));
+    // (each row stands in the shade of the one in front: heads and shoulders catch the light, laps and the steps under
+    // them get next to none. Without it a full stand was one flat sheet of figures)
+    for (let y = 0; y < h; y += ROW) {
+      shadeDown(pen, [0, y + 7, w, 17], [[0, 'rgba(4,5,8,0)'], [0.45, 'rgba(4,5,8,0.3)'], [1, 'rgba(4,5,8,0.72)']]);
+    }
+    // a little dirt over everything, so no two patches of one colour are the same
+    speckle(pen, w, h, 5000, ['rgba(0,0,0,0.16)', 'rgba(255,255,255,0.05)', 'rgba(0,0,0,0.1)'], 1, 3, rnd);
+    // the roof's shade: all but the front quarter of the rows, cooler and far darker than the open
+    pen.globalCompositeOperation = 'multiply';
+    const OPEN = 'rgb(255,255,255)';
+    shadeDown(pen, [0, 0, w, h], [[0, 'rgb(148,158,176)'], [0.7, 'rgb(164,172,186)'], [0.8, OPEN], [1, OPEN]]);
+    pen.globalCompositeOperation = 'source-over';
+    // the rail along the front
+    pen.fillStyle = '#9aa0a4';
+    pen.fillRect(0, 505, w, 2);
+    pen.fillStyle = 'rgba(160,166,170,0.8)';
+    for (let x = 0; x < w; x += 44) pen.fillRect(x, 494, 1.5, 12);
+    return pen.getImageData(0, 0, w, h).data;
+  }
+  function crowdLook(kind) {
+    const SEATS = [
+      ['#4f5a5c', '#566163', '#4a5557'], ['#2c4f86', '#2a4a7d', '#30558f'],
+      ['#8c2b2b', '#832828', '#933130'], ['#2f6a45', '#2b6240', '#33714a'],
+    ];
+    return {
+      dark: [
+        '#1b2030', '#141518', '#23262b', '#1d2a44', '#2b2f36', '#30343c', '#1f2c26', '#33291f', '#272c3f', '#3a3f48', '#151a24',
+      ],
+      mid: ['#586270', '#4a566b', '#6b6f72', '#5a6352', '#6a4a44', '#4d5f7a', '#7a756a', '#544a5e'],
+      pale: ['#d8d6cf', '#c9cdd2', '#e4e2dc', '#b9c4cf', '#cfc6b0'],
+      loud: ['#b8322a', '#d2691e', '#c9a227', '#1f6f5c', '#2b5fa8', '#a02040', '#e07a1f'],
+      skin: ['#d9b08c', '#c4946c', '#a5714c', '#7a4f33', '#e6c3a3', '#b98a63'],
+      hair: ['#17130f', '#2a2019', '#3b2c1e', '#5a4630', '#8a8478', '#c9c2b4', '#101012'],
+      caps: ['#15171a', '#e9e7e0', '#b8322a', '#1d2a44', '#d2691e', '#3a3f48', '#1f6f5c'],
+      seat: SEATS[kind],
+      unfilled: [0.2, 0.26, 0.17, 0.3][kind], // (how many seats stand empty)
+    };
+  }
+  // where a block of seats is empty: a slow random field, so empties come in clumps
+  function emptySeats(rnd, w) {
+    const ACROSS = 26, ROWS = 22, field = new Float32Array(ACROSS * ROWS);
+    for (let k = 0; k < field.length; k++) field[k] = rnd();
+    return (x, row) => {
+      const fx = x / w * (ACROSS - 1), i = Math.floor(fx), t = fx - i;
+      return field[row * ACROSS + i] * (1 - t) + field[row * ACROSS + Math.min(ACROSS - 1, i + 1)] * t;
+    };
+  }
+  function shadeDown(pen, [x, y, w, h], stops) {
+    const shade = pen.createLinearGradient(0, y, 0, y + h);
+    for (const [at, colour] of stops) shade.addColorStop(at, colour);
+    pen.fillStyle = shade;
+    pen.fillRect(x, y, w, h);
+  }
+  function seatRow(people, w, y, empty) {
+    const { pen, rnd, look } = people, AISLES = [142, 449, 756], AISLE_W = 24;
+    // the step: its tread in front of the row and the dark riser under the seats
+    pen.fillStyle = '#3a3f44';
+    pen.fillRect(0, y + 18, w, 3);
+    pen.fillStyle = '#15171a';
+    pen.fillRect(0, y + 21, w, 3);
+    let x = rnd() * 5;
+    while (x < w) {
+      const wide = 8.5 + rnd() * 3.5, middle = x + wide / 2;
+      if (AISLES.some(a => middle > a && middle < a + AISLE_W)) {
+        x += wide;
+        continue;
+      }
+      if (empty(middle) < look.unfilled || rnd() < 0.07) emptySeat(people, x, y, wide);
+      else spectator(people, middle, y, wide);
+      x += wide + rnd() * 1.6;
+    }
+    for (const a of AISLES) stair(pen, a, y, AISLE_W);
+  }
+  // its back and the tipped-up squab
+  function emptySeat({ pen, look, pick }, x, y, wide) {
+    pen.fillStyle = pick(look.seat);
+    pen.fillRect(x + 1, y + 7, wide - 2, 9);
+    pen.fillStyle = 'rgba(0,0,0,0.35)';
+    pen.fillRect(x + 1, y + 14, wide - 2, 2);
+  }
+  // concrete steps with a painted nosing
+  function stair(pen, x, y, wide) {
+    pen.fillStyle = '#7c8083';
+    pen.fillRect(x, y, wide, 24);
+    pen.fillStyle = '#5c6063';
+    for (const down of [9, 21]) pen.fillRect(x, y + down, wide, 3);
+    pen.fillStyle = '#b9a23c';
+    for (const down of [7, 19]) pen.fillRect(x, y + down, wide, 1.5);
+  }
+  function spectator(people, x, y, wide) {
+    const { pen, rnd, look, pick } = people, q = rnd();
+    const coat = pick(q < 0.6 ? look.dark : q < 0.8 ? look.mid : q < 0.92 ? look.pale : look.loud);
+    const lean = (rnd() - 0.5) * 2.4, top = y + 1 + rnd() * 4, headW = 2.1 + rnd() * 0.6, headH = 3.1 + rnd() * 0.7;
+    const half = wide * (0.42 + rnd() * 0.1), neck = top + headH * 2;
+    // shoulders and chest, sloping from the neck, down to the seat in front
+    pen.fillStyle = coat;
+    pen.beginPath();
+    pen.moveTo(x - half, y + 21);
+    pen.lineTo(x - half, neck + 3);
+    pen.quadraticCurveTo(x - half * 0.7, neck - 0.5, x + lean * 0.4, neck - 1);
+    pen.quadraticCurveTo(x + half * 0.7, neck - 0.5, x + half, neck + 3);
+    pen.lineTo(x + half, y + 21);
+    pen.closePath();
+    pen.fill();
+    // a fold of shade down one side, so a body is not a flat patch
+    pen.fillStyle = 'rgba(0,0,0,0.22)';
+    pen.fillRect(x + (lean > 0 ? -half : half * 0.35), neck + 2, half * 0.65, y + 19 - top - headH * 2);
+    spectatorHead(people, x + lean, top, headW, headH);
+    // forearms or hands in the lap on some
+    if (rnd() < 0.28) {
+      pen.fillStyle = pick(look.skin);
+      pen.fillRect(x - 1.5 + lean, y + 15 + rnd() * 2, 3 + rnd() * 2, 1.6);
+    }
+  }
+  // a head, then hair or a cap over its upper half
+  function spectatorHead({ pen, rnd, look, pick }, x, top, w, h) {
+    pen.fillStyle = pick(look.skin);
+    pen.beginPath();
+    pen.ellipse(x, top + h, w, h, 0, 0, 6.283);
+    pen.fill();
+    const q = rnd(), bald = q >= 0.9, brim = q < 0.12;
+    pen.fillStyle = pick(q < 0.36 ? look.caps : look.hair);
+    if (!bald) {
+      pen.beginPath();
+      pen.ellipse(x, top + h * 0.72, w * 1.05, h * 0.78, 0, Math.PI, 0);
+      pen.fill();
+    }
+    if (brim) pen.fillRect(x - w * 1.5, top + h * 0.7, w * 3, 1.1);
+  }
+
+  // ----- a broad, even noise that repeats (js/r3-textures.js macro): two fields of their own, in red and in green -----
+  function paintNoise(pen, n) {
+    const rnd = shiftRandom(23), fields = [noiseField(rnd, n), noiseField(rnd, n)], out = new Uint8ClampedArray(n * n * 4);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const i = (y * n + x) * 4;
+      fields.forEach(({ waves, most }, channel) => {
+        let v = 0;
+        for (const w of waves) v += w.at[w.fx * x + w.fy * y - w.lowest];
+        out[i + channel] = (v / most * 0.5 + 0.5) * 255;
+      });
+      out[i + 2] = 128;
+      out[i + 3] = 255;
+    }
+    return out;
+  }
+  function noiseField(rnd, n) {
+    const WAVES = 14, waves = Array.from({ length: WAVES }, (_, k) => noiseWave(rnd, n, k));
+    return { waves, most: waves.reduce((sum, w) => sum + w.height, 0) };
+  }
+  // A wave's height depends only on fx x + fy y, a few thousand whole numbers for the 65,536 points: worked out once each
+  function noiseWave(rnd, n, k) {
+    const fx = 1 + Math.floor(rnd() * (2 + k)), fy = 1 + Math.floor(rnd() * (2 + k)) * (rnd() < 0.5 ? -1 : 1);
+    const phase = rnd() * 6.283, height = 1 / (1 + k * 0.6), lowest = Math.min(0, fy * (n - 1));
+    const heightAt = (_, q) => Math.sin((lowest + q) / n * 6.283 + phase) * height;
+    return { fx, fy, height, lowest, at: Float64Array.from({ length: (fx + Math.abs(fy)) * (n - 1) + 1 }, heightAt) };
+  }
+
+  // ----- a 2 by 2 twill carbon weave: its colour, and its relief as normals, from the same heights -----
+  // a point of the weave: which way its tow runs (warp), where it lies across and along it, how high it stands
+  function weaveAt(x, y) {
+    const TOW = 16, warp = ((Math.floor(x / TOW) + Math.floor(y / TOW)) >> 1) % 2 === 0; // twill: diagonal steps of two
+    const across = (warp ? x : y) % TOW / TOW, along = (warp ? y : x) % TOW / TOW, lens = Math.sin(Math.PI * across);
+    return { warp, across, along, lens, height: 0.25 + 0.75 * lens }; // (rounded across the tow)
+  }
+  function paintCarbon(pen, n) {
+    const out = new Uint8ClampedArray(n * n * 4);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const { warp, across, along, lens } = weaveAt(x, y), fibre = 0.9 + 0.1 * Math.sin(along * Math.PI * 22 + across * 3);
+      const grey = (18 + 26 * Math.pow(lens, 3) * (warp ? 1 : 0.7)) * fibre;
+      out.set([grey, grey * 1.03, grey * 1.1, 255], (y * n + x) * 4);
+    }
+    return out;
+  }
+  function paintCarbonRelief(pen, n) {
+    const STEEP = 3, out = new Uint8ClampedArray(n * n * 4), heights = new Float32Array(n * n);
+    for (let i = 0; i < n * n; i++) heights[i] = weaveAt(i % n, Math.floor(i / n)).height;
+    const at = (x, y) => heights[((y + n) % n) * n + (x + n) % n], byte = v => (v * 0.5 + 0.5) * 255;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const dx = at(x + 1, y) - at(x - 1, y), dy = at(x, y + 1) - at(x, y - 1), long = Math.hypot(dx * STEEP, dy * STEEP, 1);
+      out.set([byte(-dx * STEEP / long), byte(dy * STEEP / long), byte(1 / long), 255], (y * n + x) * 4);
+    }
+    return out;
+  }
+
   const PICTURES = {
+    // (in the order the circuit and its cars ask for them)
+    macro: { w: 256, h: 256, paint: paintNoise },
+    crowd0: { w: 1024, h: 512, paint: paintCrowd, kind: 0 },
     spill: { w: 512, h: 256, paint: paintSpill },
+    crowd1: { w: 1024, h: 512, paint: paintCrowd, kind: 1 },
+    crowd2: { w: 1024, h: 512, paint: paintCrowd, kind: 2 },
+    crowd3: { w: 1024, h: 512, paint: paintCrowd, kind: 3 },
     leaves: { w: 1024, h: 768, paint: paintLeaves },
     waves: { w: 256, h: 256, paint: paintWaves },
     palm: { w: 256, h: 96, paint: paintPalm },
     tyreDamage: { w: 512, h: 256, paint: paintDamage },
     specks: { w: 1024, h: 1024, paint: paintSpecks },
+    carbon: { w: 256, h: 256, paint: paintCarbon },
+    carbonRelief: { w: 256, h: 256, paint: paintCarbonRelief },
   };
   const shiftRandom = F1.U.rng;
   function weylRandom(seed) {
@@ -295,17 +508,19 @@
   }
   const HELPERS = [
     stoneUnderClear, leafClump, leaf, coniferBranch, bark, stroke, leafUnderClear, spreadColour, wave,
-    repeatNoise, blister, tornRoll, specksOf,
+    repeatNoise, blister, tornRoll, specksOf, speckle, crowdLook, emptySeats, shadeDown, seatRow, emptySeat, stair,
+    spectator, spectatorHead, noiseField, noiseWave, weaveAt,
   ];
 
   const done = new Map(); // a picture's name -> its pixels, once the worker has drawn it
 
   function source() {
-    const sizes = Object.entries(PICTURES).map(([name, { w, h, paint }]) => `${name}: { w: ${w}, h: ${h}, paint: ${paint} }`);
+    const written = ([name, { w, h, paint, kind }]) => `${name}: { w: ${w}, h: ${h}, paint: ${paint}, kind: ${kind} }`;
+    const pictures = Object.entries(PICTURES).map(written);
     return `${HELPERS.join('\n')}
-      const shiftRandom = ${shiftRandom}, weylRandom = ${weylRandom}, DAMAGE_MM = ${DAMAGE_MM}, PICTURES = { ${sizes.join(', ')} };
+      const shiftRandom = ${shiftRandom}, weylRandom = ${weylRandom}, DAMAGE_MM = ${DAMAGE_MM}, PICTURES = { ${pictures.join(', ')} };
       for (const name in PICTURES) {
-        const { w, h, paint } = PICTURES[name], pixels = paint(new OffscreenCanvas(w, h).getContext('2d'), w, h);
+        const { w, h, paint, kind } = PICTURES[name], pixels = paint(new OffscreenCanvas(w, h).getContext('2d'), w, h, kind);
         self.postMessage({ name, pixels }, [pixels.buffer]);
       }`;
   }
@@ -328,12 +543,23 @@
   // A picture's pixels: the worker's, or drawn here and now
   function pixels(name) {
     if (done.has(name)) return done.get(name);
-    const { w, h, paint } = PICTURES[name], canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    done.set(name, paint(canvas.getContext('2d'), w, h));
+    const { w, h, paint, kind } = PICTURES[name];
+    done.set(name, paint(canvasOf(w, h).getContext('2d'), w, h, kind));
     return done.get(name);
   }
+  // The same on a canvas of its own, for a texture made from one; the pixels are not kept beside it
+  function canvas(name) {
+    const { w, h } = PICTURES[name], drawn = canvasOf(w, h), px = pixels(name);
+    drawn.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer), w, h), 0, 0);
+    done.delete(name);
+    return drawn;
+  }
+  function canvasOf(w, h) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  }
 
-  F1.R3Painters = { ahead, pixels, weylRandom, PICTURES };
+  F1.R3Painters = { ahead, pixels, canvas, speckle, weylRandom, PICTURES };
 })(typeof window !== 'undefined' ? window : globalThis);
