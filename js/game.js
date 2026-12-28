@@ -1523,10 +1523,8 @@
         };
         // the circuit's reflection copy (js/r3-reflect.js: made once, then kept by the browser), then
         // straight on as soon as everything is loaded
-        const el = document.querySelector('#scr-loading .ld-learn');
-        const say = (text, p) => { if (!el) return; el.style.setProperty('--p', p); el.textContent = text; el.classList.toggle('on', p < 1); };
         let reflected = false; // (one line for both: the reflections first, then the shaders still missing)
-        const shown = p => { reflected = p >= 1; loadAt(0.45 + 0.35 * p); say(`PREPARING REFLECTIONS  ${Math.round(p * 100)}%`, p); };
+        const shown = p => { reflected = p >= 1; loadAt(0.45 + 0.35 * p); loadingLine(`PREPARING REFLECTIONS  ${Math.round(p * 100)}%`, p); };
         // (and every shader this circuit and its twenty cars use, compiled here and not on the grid:
         // done on first draw, it was a second of stalls in the race's first frames)
         // (each part's time on the performance timeline, for tools/loadbench.py)
@@ -1534,8 +1532,8 @@
         const lap = name => { U.measure('race: ' + name, tP); tP = performance.now(); };
         const t0 = performance.now();
         const refl = Promise.resolve(R3ok && R3.prepareReflections ? R3.prepareReflections(shown) : null).catch(() => {}).then(() => U.measure('race: reflections', t0));
-        const counted = R3ok ? F1.ShaderCount.watch((text, done, all) => { if (reflected && !gone()) say(`${text.toUpperCase()}  ${done} / ${all}`, done / all); }) : () => {};
-        const pc = refl.then(() => carsAndShaders(race, gone)).catch(() => {}).then(() => { counted(); say('', 1); U.measure('race: shaders', t0); });
+        const counted = R3ok ? F1.ShaderCount.watch((text, done, all) => { if (reflected && !gone()) loadingLine(`${text.toUpperCase()}  ${done} / ${all}`, done / all); }) : () => {};
+        const pc = refl.then(() => carsAndShaders(race, gone)).catch(() => {}).then(() => { counted(); loadingLine('', 1); U.measure('race: shaders', t0); });
         Promise.all([refl, pc])
           .then(() => { if (gone()) return null; tP = performance.now(); if (R3ok && R3.probeKeepWarm) R3.probeKeepWarm(); load.ready = true; return settle(); }).catch(() => {})
           // (and no other build of shaders still running, a graphics setting changed just before the start or the automatic
@@ -1555,17 +1553,15 @@
       if (F1.LearnJob && F1.LearnJob.stopDeep) F1.LearnJob.stopDeep(); // (a deep training would take the race's threads; the best plan so far is kept)
       const st = (def.gen || def.light || def.imported) && F1.LearnJob ? F1.LearnJob.status(def.id) : null;
       if (st && st.state !== 'done' && !(o.net && !o.net.host)) { // (a guest's machine drives no AI)
-        const el = document.querySelector('#scr-loading .ld-learn');
         const show = s => {
-          if (s.id === def.id) loadAt(0.3 + 0.12 * (s.p || 0));
-          if (!el || s.id !== def.id) return;
-          el.style.setProperty('--p', s.p || 0);
-          el.textContent = `AI DRIVERS LEARNING THE CIRCUIT  ${Math.round((s.p || 0) * 100)}%`;
-          el.classList.add('on');
+          if (s.id !== def.id) return;
+          const p = s.p || 0;
+          loadAt(0.3 + 0.12 * p);
+          loadingLine(`AI DRIVERS LEARNING THE CIRCUIT  ${Math.round(p * 100)}%`, Math.min(p, 0.99));
         };
         const off = F1.LearnJob.onChange(show);
         show(F1.LearnJob.status(def.id));
-        const go = () => { netLearn = false; off(); if (el) el.classList.remove('on'); U.later(build, 60); };
+        const go = () => { netLearn = false; off(); loadingLine('', 1); U.later(build, 60); };
         netLearn = !!o.net;
         // (a run that failed goes again; only after three does the race go ahead without it, as the
         // alternative is a loading screen that never ends)
@@ -1578,6 +1574,7 @@
     };
     U.later(() => {
       showLoading();
+      showStart();
       // (two frames, so the card is painted, and the fade and the card's slide-in done, then the heavy
       // part, once the venue's sky and light probe are in)
       // (the circuit's numbers and map go up as soon as it is built; its world is built behind them
@@ -1667,6 +1664,22 @@
       }
       if (++k >= 2 && performance.now() - t0 < 120) break;
     }
+  }
+  // the line with its bar on the loading screen, p from 0 to 1; gone at 1
+  function loadingLine(text, p) {
+    const el = document.querySelector('#scr-loading .ld-learn');
+    if (!el) return;
+    el.style.setProperty('--p', p);
+    el.textContent = text;
+    el.classList.toggle('on', p < 1);
+  }
+  // what the start of the game still has under way when a race is started right after the menu came up: the race waits for it
+  function showStart() {
+    const part = F1.Startup.progress();
+    if (!part) { loadingLine('', 1); return; }
+    const { text, done, all } = part, share = all ? Math.min(done / all, 0.99) : 0;
+    loadingLine(text.toUpperCase() + (all ? `  ${done} / ${all}` : ''), share);
+    U.later(showStart, 100);
   }
   // how far the loading is, for the picture behind it
   const loadAt = p => { if (F1.MenuBg) F1.MenuBg.progress(p); };

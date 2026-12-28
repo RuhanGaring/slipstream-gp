@@ -17,6 +17,7 @@
   let aside = false;        // a race is loading: what is not begun yet is left out
   let through = false;      // nothing is made behind the menu any more
   let unbreakable = null;   // the part under way that a race has to wait for
+  let progress = null;      // how far that part is: { text, done, all }, all 0 where there is nothing to count
   let finish = null;        // ends `finished`
   const finished = new Promise(resolve => { finish = resolve; }); // the next race's things are ready, or left to the race itself
 
@@ -48,8 +49,13 @@
   function making(text) {
     document.getElementById('making').textContent = text;
   }
+  // (also for the loading screen of a race that has to wait for it)
+  function tell(text, done = 0, all = 0) {
+    progress = { text, done, all };
+    if (!aside) making(all ? `${text}  ${done} / ${all}` : text);
+  }
   function countedShaders(work) {
-    const done = F1.ShaderCount.watch((text, n, all) => { if (!aside) making(`${text}  ${n} / ${all}`); });
+    const done = F1.ShaderCount.watch(tell);
     return Promise.resolve(work()).finally(done);
   }
 
@@ -84,10 +90,14 @@
 
   // GPU-compressed photo textures where the browser can take them, else the JPEG copies, and the models a circuit is built
   // with: the trees (js/r3-eztree.js) and the kit (js/r3-kit.js)
-  const loadTextures = () => (game.renderer ? Promise.all([F1.R3T.ready(game.renderer), F1.R3EzTree.load(), F1.Kit.load()]) : null);
-  const loadCars = () => F1.CarModels.loadAll([...new Set(F1.Data.TEAMS.map(t => t.car).filter(Boolean))]);
+  const loadTextures = () => (game.renderer ? [F1.R3T.ready(game.renderer), F1.R3EzTree.load(), F1.Kit.load()] : []);
 
-  const loadPictures = () => Promise.all([loadTextures(), loadCars()]);
+  function loadPictures() {
+    const cars = [...new Set(F1.Data.TEAMS.map(t => t.car).filter(Boolean))], textures = loadTextures();
+    let done = 0;
+    const one = () => tell('Loading textures and cars', ++done, textures.length + cars.length);
+    return Promise.all([...textures.map(job => job.then(one)), F1.CarModels.loadAll(cars, one)]);
+  }
 
   // needed: no race goes without it. whole: a race waits until it is through; what is neither ends by itself when a race loads
   const behindMenu = () => [
@@ -101,7 +111,7 @@
     up = true;
     for (const { name, line, work, needed, whole } of behindMenu()) {
       if (aside && !needed) break;
-      making(aside || !line ? '' : line);
+      if (line) tell(line); else making('');
       const t0 = performance.now(), job = Promise.resolve().then(work).catch(e => console.warn('start:', name, e));
       unbreakable = whole ? job : null;
       await job;
@@ -129,5 +139,6 @@
     },
     // (null: nothing a race would have to wait for)
     busy: () => unbreakable,
+    progress: () => (unbreakable ? progress : null),
   };
 })(typeof window !== 'undefined' ? window : globalThis);
