@@ -389,7 +389,7 @@
         tyres: $('tyres'), tyreEls: Array.from(document.querySelectorAll('.tyre-grid i')), comp: $('tyre-comp'), wear: $('tyre-wear'), wing: $('wing'), info: $('m-info'),
         msgs: $('msgs'), lights: $('lights'), lightEls: Array.from(document.querySelectorAll('#lights i')), big: $('center-big'),
         mini: $('minimap'), miniName: $('mini-name'), keyhint: $('keyhint'),
-        pit: $('pitpanel'), pitRow: Array.from(document.querySelectorAll('#pitpanel .pp-row b')), pitAdvice: $('pp-advice'), pitHint: document.querySelector('#pitpanel .pp-hint'),
+        pit: $('pitpanel'), pitRow: Array.from(document.querySelectorAll('#pitpanel .pp-row b')), pitTitle: $('pp-title'), pitAdvice: $('pp-advice'), pitHint: document.querySelector('#pitpanel .pp-hint'),
         ms: $('msteer'), msRaw: document.querySelector('#msteer .raw'), msOut: document.querySelector('#msteer .out'), msDz: document.querySelector('#msteer .dz'), msMode: document.querySelector('#msteer .mode'),
       };
       H.mg = H.el.mini.getContext('2d');
@@ -508,7 +508,12 @@
     // the pit panel: null when it is shut
     pit(o) {
       const e = H.el;
-      if (o) { setH(e.pitAdvice, o.advice); setT(e.pitHint, o.hint); e.pitRow.forEach(b => on(b, 'sel', b.dataset.c === o.sel)); }
+      if (o) {
+        setT(e.pitTitle, o.title.toUpperCase());
+        setH(e.pitAdvice, o.advice);
+        setT(e.pitHint, o.hint);
+        e.pitRow.forEach(b => on(b, 'sel', b.dataset.c === o.sel));
+      }
       on(e.pit, 'show', o);
     },
     // the mouse steering bar: null when it is off

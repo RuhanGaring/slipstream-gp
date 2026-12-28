@@ -37,7 +37,7 @@
     settings: kept('slip_settings', { master: 0.8, sfx: 0.9, music: 0.5, engineSound: 'synth', camera: 'chase', zoom: 1, zoomStep: 1, units: 'kmh', gapMode: 'interval', tags: true, headMotion: true,
       mobile: 'auto', touchSteer: 'pad', tSens: 1, tiltSens: 1, mSens: 1, mDead: 0.04, mCurve: 'progressive', mCentre: 0, mSmooth: 0.04, mInvert: false }, { gfx: isObj, wheel: isObj, camAdj: isObj }),
     raceDefaults: kept('slip_race', { laps: 3, difficulty: 2, grid: 10, field: 20, compound: 'M', abs: true, tc: 1, autoGear: true, steerAssist: true, damage: 'full', damageArcade: 'off', crash: 'std', lineSim: 'brake', lineArcade: 'full' }, {
-      laps: num(1, 200), difficulty: v => !!F1.Data.DIFFICULTY[v] && typeof v === 'number', field: num(2, 20), grid: v => oneOf('pole', 'back', 'random')(v) || num(1, 20)(v), abs: v => /boolean|number/.test(typeof v), tc: v => /boolean|number/.test(typeof v), absL: num(0, 10), tcL: num(0, 10), steerAssist: v => /boolean|number/.test(typeof v), compound: v => v === 'auto' || !!F1.Car.COMPOUNDS[v],
+      laps: num(1, 200), difficulty: v => !!F1.Data.DIFFICULTY[v] && typeof v === 'number', field: num(2, 20), grid: v => oneOf('pole', 'back', 'random')(v) || num(1, 20)(v), abs: v => /boolean|number/.test(typeof v), tc: v => /boolean|number/.test(typeof v), absL: num(0, 10), tcL: num(0, 10), steerAssist: v => /boolean|number/.test(typeof v), compound: v => v === 'ask' || v === 'auto' || !!F1.Car.COMPOUNDS[v],
       damage: oneOf(true, false, 'full', 'limited', 'off'), damageArcade: oneOf('full', 'off'), lineSim: oneOf('full', 'brake', 'off'), lineArcade: oneOf('full', 'brake', 'off'), wkFmt: oneOf('full', 'quali'), chFmt: oneOf('race', 'quali', 'full'), flashbacks: v => v === 'inf' || num(0, 99)(v), ttStart: oneOf('flying', 'standing'), cloudLv: num(0, 1), rainLv: num(0, 1), tod: v => v === 'track' || num(0, 24)(v) }),
     champ: null, paused: false, hudOn: true, muted: false,
     inputSrc: 'keys', wheelDev: null, padBack: false, // (the devices: js/pads.js, js/controls.js)
@@ -104,13 +104,8 @@
   if (!Game.settings.gfx && COARSE) Game.settings.gfx = Object.assign({ preset: 'potato', tone: 'aces', ev: 0 }, GFX_PRESETS.potato);
   // a first start on a computer: built-in graphics begin on Low, not High (the automatic step-down
   // would get there, but only after a bad first minute)
-  if (!Game.settings.gfx) {
-    try {
-      const gl = document.createElement('canvas').getContext('webgl2'), ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
-      const name = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
-      if (/intel|uhd|iris|radeon\(tm\) graphics|radeon graphics|vega \d|microsoft basic|swiftshader|llvmpipe/i.test(name) && !/arc\b/i.test(name)) Game.settings.gfx = Object.assign({ preset: 'low', tone: 'aces', ev: 0 }, GFX_PRESETS.low);
-      if (gl && gl.getExtension('WEBGL_lose_context')) gl.getExtension('WEBGL_lose_context').loseContext();
-    } catch (e) { /* no WebGL: the 2D renderer takes over */ }
+  if (!Game.settings.gfx && /software|builtin/.test(F1.GpuCard.chip().kind)) {
+    Game.settings.gfx = Object.assign({ preset: 'low', tone: 'aces', ev: 0 }, GFX_PRESETS.low);
   }
   // (the last session ended with the graphics driver dropping the picture: the two settings that take
   // the most video memory come down a step)
@@ -154,7 +149,11 @@
   Game.settings.gfx.potato = Game.settings.gfx.preset === 'potato' || Game.settings.gfx.preset === 'rock';
   Game.settings.gfx.rock = Game.settings.gfx.preset === 'rock';
   // (the starting tyre became AUTO so a wet start is not on slicks: saves move across once)
-  if (Game.raceDefaults.compoundV !== 2) { Game.raceDefaults.compound = 'auto'; Game.raceDefaults.compoundV = 2; }
+  // (and on 2026-12-28 the choice on the grid, which every save gets once)
+  if (Game.raceDefaults.compoundV !== 3) {
+    Game.raceDefaults.compound = 'ask';
+    Game.raceDefaults.compoundV = 3;
+  }
   // ABS and TC are levels now (0 off, 1 to 10: js/car.js AIDS); saves from before keep their setting: ABS on is
   // level 7, TC medium level 6 and full level 8, the same controllers as they had
   Game.aidSync = R => { R.abs = R.absL > 0; R.tc = R.tcL > 0 ? (R.tcL >= 8 ? 2 : 1) : 0; };
@@ -205,7 +204,7 @@
     },
   });
   const keyboard = new F1.Keyboard(Game, keymap, fb, {
-    device, pause, exitReplay, nextCamera, nextZoom, pitStrategy, pitKey, report: graphicsReport,
+    device, pause, exitReplay, nextCamera, nextZoom, report: graphicsReport,
     simAct: (...command) => simAct(...command),
   });
   const touch = new F1.Touch(Game, code => keyboard.press(code));
@@ -789,11 +788,29 @@
   const simWanted = () => !!(Game.settings.gfx.simWorker || /[?&]simw=1/.test(location.search)) && !!F1.SimWorker && F1.SimWorker.available();
   const simAct = (name, car, ...args) => !!(simLink && simLink.usable && simLink.act(name, car, ...args));
   Game.simAct = simAct;
+  const tyres = Game.tyres = new F1.TyrePanel(Game, simAct);
+  HUD.onPick = id => tyres.pick(id);
   let finishT = -1, retireT = -1, launching = false;
   const trace = { cur: [], best: null };
 
-  function bestKey(id, mode) { return 'slip_best_' + F1.Tracks.saveId(id) + '_' + (mode === 'arcade' ? 'arcade' : 'sim'); }
-  Game.bestLap = (id, mode) => { const t = store.get(bestKey(id, mode), null); return typeof t === 'number' && t > 0 ? t : null; };
+  // The best lap on a circuit, for each handling. A time trial has its own: with its full battery no lap of a race comes near.
+  function bestKey(id, mode, trial) {
+    return `slip_best_${F1.Tracks.saveId(id)}_${mode === 'arcade' ? 'arcade' : 'sim'}${trial ? '_trial' : ''}`;
+  }
+  Game.bestLap = (id, mode, trial) => {
+    const t = store.get(bestKey(id, mode, trial), null);
+    return typeof t === 'number' && t > 0 ? t : null;
+  };
+  // Laps and ghosts from before a change to what a lap is worth count no more (2: the full battery of a time trial).
+  const RECORDS = 2;
+  function dropOldRecords() {
+    if (store.get('slip_records', 1) === RECORDS) return;
+    try {
+      for (const key of Object.keys(localStorage)) if (/^slip_(best|ghost)_/.test(key)) localStorage.removeItem(key);
+    } catch (e) { /* storage unavailable */ }
+    store.set('slip_records', RECORDS);
+  }
+  dropOldRecords();
 
   function buildWorld(tr) {
     if (Game.world && Game.world.tr === tr) return;
@@ -985,9 +1002,10 @@
   const nextCal = season => Tracks.CALS[(season ? season - 1 : store.get('slip_cals', 0) | 0) % Tracks.CALS.length].slice();
   Game.nextCalendar = career => Tracks.calendar({ cal: nextCal(career ? 1 : 0) });
 
+  Game.saveRace = () => store.set('slip_race', Game.raceDefaults);
   Game.startFromFlow = () => {
     const f = Game.flow, R = Game.raceDefaults;
-    store.set('slip_race', R);
+    Game.saveRace();
     if (f.mode === 'sim' || f.mode === 'arcade') store.set('slip_mode', f.mode);
     if (f.kind === 'race' || f.kind === 'tt') store.set('slip_last', { kind: f.kind, mode: f.mode, track: f.track, team: f.team || 0, driver: f.driver || 0 });
     if (f.kind === 'champ') {
@@ -1020,6 +1038,8 @@
   // In the championship each round can be a full weekend, qualifying and race, or race only.
   const QSEG = [{ name: 'Q1', laps: 3 }, { name: 'Q2', laps: 2 }, { name: 'Q3', laps: 2 }];
   const FP = { name: 'PRACTICE', laps: 6 };
+  // a launch that is a time trial, not the qualifying or practice of a weekend (those run in its mode too)
+  const isTrial = o => o.mode === 'tt' && o.quali == null && !o.practice;
   const sessionOf = race => (race.quali != null ? QSEG[race.quali] : race.practice ? FP : null);
   // (only if timing a lap fails: the AI's real laps run slower than the ideal of its speed
   // profile, braking points, line errors, kerbs; on Kestrel Park about 8 per cent over)
@@ -1248,6 +1268,15 @@
   Game.carSetup = id => { const a = setups(); return F1.Setup.clean(a[id] || a['*'] || F1.Setup.BASE); };
   Game.saveCarSetup = (id, s) => { const a = setups(); a[id] = F1.Setup.clean(s); try { localStorage.setItem('slip_setups', JSON.stringify(a)); } catch (e) { /* private window: this session only */ } };
   const trackHour = id => { const h = F1.GenMenu ? F1.GenMenu.hourOf(id) : null; return h == null ? 'track' : h; };
+  // The tyre the player's car starts on, 'auto' for the engineer's choice. A room's players pick theirs in the room (js/netui.js).
+  // Qualifying is run on softs, as the AI's timed laps are, unless a tyre was chosen.
+  function startTyre(o, sim, R) {
+    const chosen = o.net ? R.roomTyre : R.compound;
+    if (chosen && chosen !== 'ask' && chosen !== 'auto') return chosen;
+    return sim && o.quali != null ? 'S' : 'auto';
+  }
+  // whether the player picks it on the grid (js/tyrepanel.js): a simulation race of their own, which can wait
+  const asksTyre = o => o.mode === 'sim' && !o.net && !o.spectate && Game.raceDefaults.compound === 'ask';
   function cfgFromFlow(o) {
     const f = Game.flow, R = Object.assign({}, Game.raceDefaults, o.over || {});
     const sim = o.mode === 'sim' || (o.mode === 'tt' && o.ttHandling === 'sim');
@@ -1272,10 +1301,9 @@
       tod: R.tod != null && R.tod !== 'track' ? R.tod : trackHour(o.track),
       track: o.track, mode: o.mode === 'tt' ? 'tt' : o.mode, laps: R.laps, difficulty: R.difficulty, team: f.team || 0, driver: f.driver || 0,
       grid: f.kind === 'champ' ? 'random' : (R.grid === 'pole' ? 1 : R.grid), field: R.field, assists,
-      // qualifying is run on softs, as the AI's timed laps are, unless a tyre was chosen
-      compound: o.quali != null && sim && (!R.compound || R.compound === 'auto') ? 'S' : R.compound,
+      compound: startTyre(o, sim, R),
       ttArcade: o.mode === 'tt' && o.ttHandling !== 'sim', gridOrder: o.gridOrder || null, spectate: !!o.spectate, noGhost: o.quali != null || !!o.practice,
-      flying: o.mode === 'tt' && o.quali == null && !o.practice && R.ttStart !== 'standing',
+      flying: isTrial(o) && R.ttStart !== 'standing', fullBattery: isTrial(o),
       setup: sim && R.setupOn && !o.spectate && F1.Setup ? Game.carSetup(o.track) : null,
       adaptive: !!R.adaptive && !o.spectate,
     };
@@ -1284,6 +1312,8 @@
   // The race of a launch o with the settings cfg: a new one on the circuit, its cars at the start.
   function raceFor(o, cfg) {
     const race = newRace(cfg);
+    race.trial = isTrial(o);
+    race.askTyre = asksTyre(o);
     race.handling = cfg.ttArcade || o.mode === 'arcade' ? 'arcade' : 'sim';
     if (o.quali != null) race.quali = o.quali;
     if (o.practice) race.practice = true;
@@ -1303,6 +1333,7 @@
     // (nor a multiplayer race: its thread was ready before the start, or the race did not start: js/net.js loaded)
     if (!simLink && !o.net && simWanted() && race.mode !== 'tt') { simLink = F1.SimWorker.link(race); if (simLink) F1.SimWorker.Link.onFail = l => { if (l === simLink) simLink = null; }; }
     setState('race'); Game.paused = false; Game.pitMenu = false;
+    if (race.askTyre) tyres.askStart(); else tyres.forget();
     UIm.hide();
     document.getElementById('shade').className = '';
     // every session is recorded for its replay
@@ -1380,7 +1411,7 @@
       const R0 = Object.assign({}, Game.raceDefaults, o.over || {});
       UIm.go('loading', {
         def, tr: null, round: o.round, total: Tracks.calendar(Game.champ).length, mode: o.mode, ttHandling: o.ttHandling, quali: o.quali, practice: o.practice, daily: !!o.daily, net: !!o.net, span: o.net && o.net.span,
-        laps: o.mode === 'tt' ? null : R0.laps, best: Game.bestLap(def.id, o.mode === 'arcade' || (o.mode === 'tt' && o.ttHandling !== 'sim') ? 'arcade' : 'sim'),
+        laps: o.mode === 'tt' ? null : R0.laps, best: Game.bestLap(def.id, o.mode === 'arcade' || (o.mode === 'tt' && o.ttHandling !== 'sim') ? 'arcade' : 'sim', isTrial(o)),
         team: F1.Data.TEAMS[Game.flow.team || 0], driver: F1.Data.TEAMS[Game.flow.team || 0].drivers[Game.flow.driver || 0],
       });
       document.getElementById('shade').className = 'load';
@@ -1840,8 +1871,8 @@
           if (mine) {
             const done = Math.floor(p.dist / race.track.L);
             if (e.valid) {
-              const best = Game.bestLap(race.track.id, race.handling);
-              if (!best || e.lapTime < best) { store.set(bestKey(race.track.id, race.handling), e.lapTime); }
+              const best = Game.bestLap(race.track.id, race.handling, race.trial);
+              if (!best || e.lapTime < best) store.set(bestKey(race.track.id, race.handling, race.trial), e.lapTime);
             }
             if (race.mode !== 'tt' && !race.byLap && done === race.laps - 1) HUD.message('FINAL LAP', 'blue', 'LAP ' + race.laps + ' OF ' + race.laps);
             else HUD.message('LAP ' + (done), e.valid && p.bestLap === e.lapTime ? 'green' : '', U.fmtTime(e.lapTime) + (e.valid ? '' : '  DELETED'));
@@ -1858,7 +1889,7 @@
         case 'pitentry': if (mine) HUD.message('PIT LANE', 'blue', 'AUTOPILOT ENGAGED'); break;
         case 'pitdone': if (mine) { HUD.message('PIT STOP COMPLETE', 'green', p.compound.name + ' TYRES FITTED'); Audio.pitGuns(); } break;
         case 'engineer': if (mine && !race.byLap) { HUD.message('ENGINEER: BOX THIS LAP', 'red', Game.mobile() ? `${Car.COMPOUNDS[e.compound].name} TYRES  /  PIT, THEN PICK THEM` : Game.usingPad ? `${Car.COMPOUNDS[e.compound].name} TYRES  /  PRESS Y, THEN PICK THEM` : `${Car.COMPOUNDS[e.compound].name} TYRES  /  PRESS ${Game.keyName('pit')} THEN ${['S', 'M', 'H', 'I', 'W'].indexOf(e.compound) + 1}`, 4); Audio.chime(true); } break;
-        case 'strategy': if (mine) HUD.message('STRATEGY', 'blue', planText(e.plan), 5); break;
+        case 'strategy': if (mine) HUD.message('STRATEGY', 'blue', F1.TyrePanel.planText(e.plan), 5); break;
         case 'pb': HUD.message('NEW PERSONAL BEST', 'purple', U.fmtTime(p.bestLap)); Audio.chime(true); break;
         case 'recover': if (mine) HUD.message('CAR RESET', ''); break;
         case 'chequered': HUD.big('CHEQUERED FLAG'); Audio.crowdRoar(1); break;
@@ -1878,64 +1909,6 @@
     race.events.length = 0; evIdx = 0;
   }
 
-  // the pit panel: keys 1 to 5, or left, right and confirm on anything else, or a tap on the tyre
-  const PIT_TYRES = ['S', 'M', 'H', 'I', 'W'];
-  let pitSel = 1;
-  const pitText = { advice: '', hint: '', sel: 'M', tyres: PIT_TYRES };
-  function pitShow() { pitText.sel = PIT_TYRES[pitSel]; HUD.pit(Game.pitMenu ? pitText : null); }
-  function pitMove(d) { pitSel = (pitSel + d + PIT_TYRES.length) % PIT_TYRES.length; pitShow(); }
-  function pickTyre(comp) {
-    const race = Game.race, p = race && race.player;
-    if (!p || !Game.pitMenu) return;
-    p.pitPlan = { compound: comp };
-    p.brain.pit = { phase: 'approach', service: 2.4, served: false };
-    simAct('set', p, ['pitPlan'], { compound: comp }); simAct('set', p, ['brain', 'pit'], { phase: 'approach', service: 2.4, served: false });
-    Game.pitMenu = false;
-    HUD.pit(null);
-    HUD.message('BOX, BOX', 'red', `${Car.COMPOUNDS[comp].name} TYRES  /  THIS LAP`);
-    Audio.chime(true);
-  }
-  HUD.onPick = pickTyre;
-  // the pit key: the panel, or a stop already called is called off
-  function pitStrategy() {
-    const race = Game.race, p = race.player;
-    if (Game.pitMenu || p.brain.pit) callOffStop(p);
-    else if (!p.inPit && !p.finished) openPitMenu(race, p);
-    pitShow();
-  }
-  function callOffStop(p) {
-    Game.pitMenu = false;
-    if (!p.brain.pit || p.brain.pit.phase !== 'approach') return;
-    p.brain.pit = null;
-    simAct('set', p, ['brain', 'pit'], null);
-    HUD.message('PIT STOP CANCELLED', 'yellow');
-  }
-  function openPitMenu(race, p) {
-    Game.pitMenu = true;
-    const toServe = race.mandatory && new Set(p.tyreHist).size < 2 ? '  /  mandatory stop still to serve' : '';
-    pitText.advice = race.advice ? `ENGINEER: <b>${planText(race.advice)}</b>${toServe}` : '';
-    // (the engineer's call is already chosen; the wet tyres when it rains)
-    const call = race.wet > 0.05 ? Race.tyreFor(race, p) : p.plan && p.plan.seq && p.plan.seq[1];
-    pitSel = Math.max(0, PIT_TYRES.indexOf(call || (p.compound.id === 'M' ? 'H' : 'M')));
-    if (Game.mobile()) pitText.hint = 'Tap a tyre. PIT again to cancel.';
-    else if (Game.usingPad) pitText.hint = 'D-pad left and right, A to pick. Y to cancel.';
-    else pitText.hint = `Keys 1 to 5, or arrows and Enter. ${Game.keyName('pit')} to cancel.`;
-  }
-  // a key while the panel is open
-  function pitKey(code) {
-    const number = /^(?:Digit|Numpad)([1-5])$/.exec(code);
-    if (number) pickTyre(PIT_TYRES[number[1] - 1]);
-    else if (code === 'ArrowLeft') pitMove(-1);
-    else if (code === 'ArrowRight') pitMove(1);
-    else if (code === 'Enter' || code === 'NumpadEnter') pickTyre(PIT_TYRES[pitSel]);
-  }
-
-  function planText(p) {
-    if (!p) return '';
-    if (!p.stops.length) return 'NO STOP  /  ' + Car.COMPOUNDS[p.seq[0]].name;
-    return p.seq.map(c => Car.COMPOUNDS[c].name).join(' > ') + '  /  BOX LAP ' + p.stops.map(k => k + (Game.race ? Game.race.player.lapTimes.length : 0)).join(', ');
-  }
-  Game.planText = planText;
 
   // ---------- main loop ----------
   let last = performance.now();
@@ -2064,6 +2037,7 @@
         holdT -= dt;
         flow = 0;
       }
+      if (tyres.waits()) flow = 0;
       acc += N ? N.due(acc) : dt * flow;
       let n = 0;
       // after a slow frame the race catches up at most this many steps. On the potato and rock presets

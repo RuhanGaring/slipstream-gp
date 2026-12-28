@@ -488,6 +488,7 @@
     const ACT = {
       shift: (c, d) => F1.Car.shift(c, d),
       recover: c => { race.recover(c); c.stuckT = 0; },
+      startOn: (c, id) => F1.Race.startOn(c, id),
       set: (c, path, val) => { let o = c; for (let i = 0; i < path.length - 1; i++) o = o[path[i]]; o[path[path.length - 1]] = K.dec(val, race); },
     };
     function snapshot(rid, ms, chk) {

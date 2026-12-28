@@ -16,7 +16,7 @@
           <span>LAST <b data-k="last"></b></span><span>BEST <b data-k="best"></b></span><span data-k="more"></span></div>
         <div class="b-mid"><div class="b-flag" data-k="flag"></div><div class="b-lights"><i></i><i></i><i></i><i></i><i></i></div><div class="b-big" data-k="big"></div><div class="b-msgs"></div></div>
         <div class="b-dash"><canvas class="b-revs"></canvas><b class="b-gear" data-k="gear"></b><span><b data-k="speed"></b> <small data-k="unit"></small></span><span data-k="ers"></span><span data-k="tells"></span><span data-k="tyre"></span><span data-k="wheels"></span><span data-k="damage"></span></div>
-        <div class="b-pit"><p data-k="advice"></p><div></div><small data-k="pithint"></small></div>
+        <div class="b-pit"><b data-k="pittitle"></b><p data-k="advice"></p><div></div><small data-k="pithint"></small></div>
         <div class="b-mouse"><i></i></div><div class="b-spot l"></div><div class="b-spot r"></div><div class="b-hints"></div>`;
       const q = s => box.querySelector(s);
       e = { box, tower: q('.b-tower'), map: q('.b-map'), sec: [...box.querySelectorAll('.b-sec i')], lights: q('.b-lights'), lamp: [...box.querySelectorAll('.b-lights i')], msgs: q('.b-msgs'), pit: q('.b-pit'), pitRow: q('.b-pit div'), mouse: q('.b-mouse'), pin: q('.b-mouse i'), spotL: q('.b-spot.l'), spotR: q('.b-spot.r'), hints: q('.b-hints'), t: {} };
@@ -71,6 +71,7 @@
     map(m, draw) { draw(e.map, 160, { edge: null, lineW: 3 }); },
     pit(o) {
       e.pit.classList.toggle('on', !!o); if (!o) return;
+      F1.HUD.set.text(e.t.pittitle, o.title);
       F1.HUD.set.html(e.t.advice, o.advice); F1.HUD.set.text(e.t.pithint, o.hint);
       F1.HUD.set.html(e.pitRow, o.tyres.map(c => `<b data-c="${c}" class="c-${c}${c === o.sel ? ' sel' : ''}">${F1.Car.COMPOUNDS[c].name}</b>`).join(''));
     },

@@ -128,6 +128,7 @@
   };
 
   function planFor(race, c, lapsLeft) {
+    if (c.compound.wet) return { stops: [], seq: [c.compound.id], t: 0 };
     const tr = race.track, C = ['S', 'M', 'H'];
     const wpl = {};
     // measured wear this stint, scaled to the other compounds by their wear factors
@@ -229,7 +230,10 @@
         const wr = Math.max(1, 22 / Math.max(3, race.laps)) * wearK;
         const wpl = { S: Strategy.wearEstimate(tr, 'S', wr), M: Strategy.wearEstimate(tr, 'M', wr), H: Strategy.wearEstimate(tr, 'H', wr) };
         const chosen = isPlayer && cfg.compound && cfg.compound !== 'auto' ? cfg.compound : null;
-        startPlan = Strategy.plan({ base: tr.refLap, laps: race.laps, comp: chosen, wear: 0, wpl, loss: Strategy.pitLoss(tr), bias: isPlayer ? null : stratBias, need2: race.mandatory });
+        // (rain tyres have no plan: they stay on as long as it is wet)
+        startPlan = chosen && Car.COMPOUNDS[chosen].wet ? null : Strategy.plan({
+          base: tr.refLap, laps: race.laps, comp: chosen, wear: 0, wpl, loss: Strategy.pitLoss(tr), bias: isPlayer ? null : stratBias, need2: race.mandatory,
+        });
         startComp = chosen || startPlan.seq[0];
       } else if (sim) startComp = cfg.compound && cfg.compound !== 'auto' ? cfg.compound : 'M';
       // a wet track at the start: the AI starts on inters or full wets
@@ -299,8 +303,14 @@
     if (F1.Car && F1.Car.applyTuneAll) F1.Car.applyTuneAll(race);
     if (net) F1.NetSim.attach(race, cfg.net);
     if (cfg.ttArcade) arcadeTrial(race);
+    if (cfg.fullBattery) fillBattery(race.player);
     if (runUp) flyIn(race, runUp);
     return race;
+  }
+  // a time trial's battery: full, and it stays full (js/car.js)
+  function fillBattery(c) {
+    c.fullBattery = true;
+    c.soc = 1;
   }
   // arcade handling in time trial: same assists as the arcade race
   function arcadeTrial(race) {
@@ -328,8 +338,8 @@
   const FLY = {
     from: 50, settle: 80, reach: 1500,
     slow: 0.9, // (of the plan's speed at that slowest place: put there, the car does not lie in the bend yet)
-    // The battery as a lap begins with it that follows another one (the AI's second lap: 0.31 to 0.35 on most circuits). A full one
-    // is worth 1.5 s a lap: no later lap of the session and no older record could match the first lap then.
+    // The battery where it is used up (not cfg.fullBattery): as a lap begins with it that follows another one (the AI's second
+    // lap: 0.31 to 0.35 on most circuits). A full one is worth 1.5 s: no later lap of the session could match the first then.
     charge: 0.32,
     tyreT: 90, brakeT: 500, // degrees C, tyres and brakes in the middle of a lap
     green: -60, // s, when the race went green: the start and its lights are long past
@@ -355,7 +365,7 @@
     rollFrom(race, FLY.from + FLY.settle, v);
     driveUpTo(race, FLY.from);
     c.fuel = fuel;
-    c.soc = FLY.charge;
+    if (!c.fullBattery) c.soc = FLY.charge;
     for (const w of c.wheels) {
       Car.freshTyres(w);
       Car.setTyreTemp(w, FLY.tyreT);
@@ -374,7 +384,7 @@
     while (c.gear < G1.length && revs(c.gear) > c.spec.rpmShift * 0.92) c.gear++;
     c.rpm = revs(c.gear);
     c.ssLock = 0;
-    c.soc = FLY.charge;
+    if (!c.fullBattery) c.soc = FLY.charge;
     Car.syncWheels(c);
     race.phase = 'race';
     race.green = true;
@@ -1282,6 +1292,12 @@
     const cut = { ...r, pts: r.pts.slice(0, n * 3), q: { t, x, y, h } }; // (a copy: the ghost of a best lap may be these very points)
     lapBefore.set(cut, lapBefore.get(r));
     return cut;
+  }
+
+  // the car stands on the grid on another set than it was made with (js/tyrepanel.js); its plan is made when the race goes green
+  function startOn(c, id) {
+    c.compound = Car.COMPOUNDS[id];
+    c.tyreHist = [id];
   }
 
   // ---------------- pit stop service ----------------
@@ -2300,7 +2316,7 @@
     event(race, 'done', null, '');
   }
 
-  F1.Race = { lightsLate, ghostAt, ghostNow, trialBack, ahead, tenth, circles, NC, scWay, scCaps, scShow, yellowAt, THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
+  F1.Race = { lightsLate, ghostAt, ghostNow, trialBack, ahead, tenth, circles, NC, scWay, scCaps, scShow, yellowAt, THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, startOn, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
   // pit service hook used by AI.pitDrive
   F1.Race.attach = race => {
     race.servicePit = c => servicePit(race, c);

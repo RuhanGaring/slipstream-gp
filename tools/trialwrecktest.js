@@ -72,7 +72,7 @@ const page = {
 page.window = page;
 // (game.js and what it is made of, in the page's order)
 vm.createContext(page);
-for (const name of ['keymap', 'keyboard', 'touch', 'mousesteer', 'pads', 'controls', 'rewind', 'game']) {
+for (const name of ['keymap', 'keyboard', 'touch', 'mousesteer', 'pads', 'controls', 'rewind', 'tyrepanel', 'game']) {
   const file = `js/${name}.js`;
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), page, { filename: file });
 }

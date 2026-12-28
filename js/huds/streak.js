@@ -103,7 +103,8 @@
         <canvas class="h-map"></canvas>
         <div class="h-br"><div class="h-win">${Skin.hudIcon('wrench')}<span><b>Pit window open</b><span data-k="fit"></span></span></div>
           <div class="h-car"><div><div class="h-ty" data-k="ty"></div><div class="h-t"><span>Wear</span><b data-k="wear"></b></div><div class="h-t"><span>Tyres</span><b data-k="temp"></b></div><div class="h-t"><span>Fuel</span><b data-k="fuel"></b></div></div><canvas></canvas><div class="h-dmg" data-k="dmg"></div></div></div>
-        <div class="h-pit"><div class="hp-a" data-k="advice"></div><div class="hp-r"></div><div class="hp-h" data-k="pithint"></div></div>
+        <div class="h-pit"><b class="hp-n" data-k="pittitle"></b><div class="hp-a" data-k="advice"></div>
+          <div class="hp-r"></div><div class="hp-h" data-k="pithint"></div></div>
         <div class="h-dash"><div class="h-tells"><span class="chip c-x">X-mode</span><span class="chip c-ov">Overtake</span><span class="chip c-lim">Pit limiter</span><span class="chip c-box">Box this lap</span><span class="chip c-man">Manual</span></div>
           <div class="h-ms"><i class="dz"></i><i class="out"></i><i class="raw"></i><span data-k="ms"></span></div>
           <div class="h-dial"><canvas></canvas><span class="h-bat"><b data-k="soc"></b><small>%</small></span><span class="h-mode" data-k="mode"></span><b class="h-gear" data-k="gear"></b><b class="h-spd" data-k="speed"></b><span class="h-unit" data-k="unit"></span></div></div>
@@ -175,7 +176,9 @@
     map(m, draw) { if (!m.touch) draw(e.map, mapSize, MINIMAP); },
     pit(o) {
       e.pit.classList.toggle('on', !!o); if (!o) return;
-      const s = S(); s.html(e.t.advice, o.advice); s.text(e.t.pithint, o.hint);
+      const s = S();
+      s.text(e.t.pittitle, o.title);
+      s.html(e.t.advice, o.advice); s.text(e.t.pithint, o.hint);
       s.html(e.pitRow, o.tyres.map(c => `<div data-c="${c}" class="${c === o.sel ? 'sel' : ''}">${ring(c)}<b>${calm(F1.Car.COMPOUNDS[c].name)}</b></div>`).join(''));
     },
     mouse(o) {

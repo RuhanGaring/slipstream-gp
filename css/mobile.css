@@ -123,7 +123,7 @@ body.compact .res-actions { flex-wrap: wrap; }
 body.compact .res-actions .btn { flex: 1 1 160px; height: 50px; font-size: 15px; }
 @media (orientation: portrait) {
   /* race result (eight columns): Team and Grid leave; standings with qualifying (seven): Team and Poles, never the points */
-  body.compact table.res :is(th, td):is(:nth-child(3), :nth-child(7):nth-last-child(2), :nth-child(4):nth-last-child(4)) { display: none; }
+  body.compact table.res:not(.laps) :is(th, td):is(:nth-child(3), :nth-child(7):nth-last-child(2), :nth-child(4):nth-last-child(4)), body.compact table.laps :is(th, td):is(:nth-child(2), :nth-child(3)) { display: none; }
 }
 
 /* loading: the title card fits the screen */
