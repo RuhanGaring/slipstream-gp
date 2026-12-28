@@ -85,7 +85,7 @@
     const key = phys + '|' + a0 + '|' + a1;
     let D = STOPD.get(key);
     if (!D) {
-      if (STOPD.size > 64) { STOPD.clear(); for (const q of STOPQ) q.a = NaN; }
+      if (STOPD.size > 64) forgetStops();
       const B = STOPB.a; if (STOPB.of !== F1.GGV || STOPB.phys !== phys) { STOPB.of = F1.GGV; STOPB.phys = phys; for (let u = 1; u <= 101; u++) B[u] = F1.GGV.brk(phys, u - 0.5); }
       D = new Float64Array(102); const g = sc.A0 / (sc.mu0 * 9.81);
       for (let u = 1; u <= 101; u++) { const um = u - 0.5, a = Math.min(sc.A0 + sc.A1 * um * um, B[u] * g); D[u] = D[u - 1] + um / Math.max(1, a); }
@@ -94,11 +94,15 @@
     Q.a = a0; Q.b = a1; Q.phys = phys; Q.D = D;
     return D;
   }
+  function forgetStops() {
+    STOPD.clear();
+    for (const q of STOPQ) q.a = NaN;
+  }
   const dAt = (D, v) => { const f = Math.max(0, Math.min(100.999, v)), i = Math.floor(f); return D[i] + (D[i + 1] - D[i]) * (f - i); };
   function stopDist(sc, v, w) {
     if (sc.D) return (dAt(sc.D, v) - dAt(sc.D, w)) / sc.k;
     return Math.log((sc.A0 + sc.A1 * v * v) / (sc.A0 + sc.A1 * w * w)) / (2 * sc.k * sc.A1);
   }
 
-  F1.AIPedals = { hurtV, brakesOf, brakesAt, pull, lift, towOf, envOf, tight, stopCap, stopDist };
+  F1.AIPedals = { hurtV, brakesOf, brakesAt, pull, lift, towOf, envOf, tight, stopCap, stopDist, forgetStops };
 })(typeof window !== 'undefined' ? window : globalThis);

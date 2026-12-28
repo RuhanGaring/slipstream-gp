@@ -57,7 +57,10 @@
         const p = i + (q - 6) * st + N, L = line[p % N], y = owD[q] = D[q] + L; owL[q] += L; owR[q] += L;
         let g = 0; for (let w = 0; w < st; w++) g += tr.kap[(p + w - (st >> 1)) % N]; owK[q] = g / st / Math.max(0.4, 1 - g / st * y);
       }
-      sweepIn(M, owD, owL, owR, owK, FB.sgn, h, 6, M - 5, 6); o.y.set(owD);
+      sweepIn(M, owD, owL, owR, owK, FB.sgn, h, 6, M - 5, 6);
+      // (nobody reads past the end of the way, but what an earlier one left there would tell two equal races apart: tools/racehash.js)
+      owD.fill(0, M);
+      o.y.set(owD);
       for (let q = 0; q < n; q++) {
         const j = (i + q * st) % N, c = q + 6, a = Math.max(6, c - P.trueW), z = Math.min(M - 2, c + P.trueW); let g = 0; for (let w = a; w <= z; w++) g += owK[w];
         const k = P.trueK * Math.abs(g / (z - a + 1) + FB.sgn * ((owD[z + 1] - owD[z - 1]) - (owD[a + 1] - owD[a - 1])) / (2 * h * Math.max(1, z - a) * h));
