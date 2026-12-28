@@ -384,7 +384,8 @@ void main(){
     for (const car of cars) {
       while (!stopped() && !alone(car, ready) && performance.now() - t0 < BUILD_WAIT) await F1.U.wait(15);
       if (stopped()) return;
-      alone(car, drawOnce);
+      await F1.R3FirstUse.learn(S.R, stopped);
+      await F1.R3FirstUse.inPortions(S.R, () => alone(car, drawOnce), stopped);
       await pause();
     }
   }

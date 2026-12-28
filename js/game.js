@@ -966,16 +966,22 @@
       const t0 = performance.now(), loadPicture = () => {
         stepLoadScene(1 / 60);
         drawLoadScene(1 / 60);
+        R3.wipe();
       };
+      const racePicture = () => {
+        render3d(race, 1 / 60);
+        R3.wipe();
+      };
+      const firstOf = picture => F1.R3FirstUse.inPortions(R3.renderer, picture, stale);
       const begin = () => {
         startLoadScene(prebuild.id, Game.flow.team || 0);
         load.ready = true; // (its shaders were built just above)
       };
       const cars = () => R3.stepG(R3.makeCarsG(load.cars), 8, stale); // (six of its own)
-      for (const work of [begin, cars, loadPicture, loadPicture, loadPicture, () => render3d(race, 1 / 60)]) {
+      const learn = () => F1.R3FirstUse.learn(R3.renderer, stale);
+      for (const work of [begin, cars, learn, () => firstOf(loadPicture), loadPicture, loadPicture, () => firstOf(racePicture)]) {
         if (stale()) return;
         try { await work(); } catch (e) { console.warn('prebuild frame:', e); }
-        R3.wipe();
         await U.wait(0);
       }
       if (stale()) return;
@@ -1635,18 +1641,6 @@
   // loading screen was gone, the page stood on its black fade for as long as that took (8 seconds on Low in the rain at
   // night). The race itself stands still meanwhile: it only runs once Game.state is 'race'. Drawn until two in a row are
   // there and the last came quickly, eight at most.
-  const cardDone = async () => {
-    const gl = R3.renderer.getContext();
-    if (!gl.fenceSync) return;
-    const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t0 = performance.now();
-    gl.flush();
-    while (s && performance.now() - t0 < 60000) {
-      await U.wait(8);
-      const r = gl.clientWaitSync(s, 0, 0);
-      if (r !== gl.TIMEOUT_EXPIRED) break; // (done, or the context is lost)
-    }
-    gl.deleteSync(s);
-  };
   async function firstFrames(race) {
     if (!R3ok || !R3.renderer) return;
     load.hold = true; // (the loading scene is drawn no more: tick)
@@ -1661,7 +1655,7 @@
         while (R3.building() && performance.now() - t1 < 150000) await U.wait(30);
         log.push([Math.round(performance.now() - t0), 'built']); k = 0; continue;
       }
-      await cardDone();
+      await F1.R3FirstUse.cardDone(R3.renderer);
       log.push([Math.round(t1 - t0), Math.round(performance.now() - t1)]);
       if (mirrorTries > 0) {
         mirrorTries = await R3.mirrorsWarm() ? 0 : mirrorTries - 1;

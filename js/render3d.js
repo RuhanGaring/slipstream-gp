@@ -13376,6 +13376,29 @@ void main() {
     } catch (e) { /* best effort */ }
     renderer.toneMapping = tm; renderer.setRenderTarget(prev);
   }
+  function lightsShown() {
+    const lights = [];
+    scene.traverseVisible(o => { if (o.isLight) lights.push(o); });
+    return lights;
+  }
+  // The programs of a few draws built together: each a draw's [object, material, scene, sky, target, tone mapping], all of
+  // one scene, sky, target and tone mapping. Every object goes in as a stand-in that wears the draw's material.
+  function compileDraws(draws, lights) {
+    const [, , drawnIn, sky, into, toneMapping] = draws[0];
+    const from = drawnIn || scene; // (the shadow passes draw with no scene: compiled against the race's, for its lights)
+    const group = new THREE.Group();
+    group.children = draws.map(([object, material]) => Object.assign(Object.create(object), { material, children: [], parent: null, visible: true }));
+    const wasSky = from.environment, wasTarget = renderer.getRenderTarget(), wasMapping = renderer.toneMapping;
+    from.traverseVisible = fn => lights.forEach(fn); // (three walks the scene for its lights alone, once a call)
+    if (sky) from.environment = sky;
+    renderer.setRenderTarget(into);
+    renderer.toneMapping = toneMapping;
+    try { renderer.compile(group, camera, from); } catch (e) { /* what fails here is built at its first draw */ }
+    delete from.traverseVisible;
+    from.environment = wasSky;
+    renderer.setRenderTarget(wasTarget);
+    renderer.toneMapping = wasMapping;
+  }
   // (a graphics change builds the shaders too, in the background. A race started meanwhile builds its own, all of them, once its
   // circuit stands, so the first one stops. Until 2026-12-25 it went on beside it: after its 30 seconds it drew the cars, but
   // the floodlights had gone off with the circuit left behind, so these were other shaders than the ones it had prepared.
@@ -13562,16 +13585,9 @@ void main() {
       return jobs;
     };
     const firstOfHour = step => { const hr = Array.isArray(step) ? step[1] : 'now'; return steps.find(q => (Array.isArray(q) ? q[1] : 'now') === hr) === step; };
-    // a few jobs of one context compiled together (one pass over the scene's lights)
-    const compileJobs = js => {
-      const j0 = js[0], ts = j0[2] || scene; // (the shadow passes draw with no scene: compiled against the race's, for its lights)
-      const grp = new THREE.Group();
-      grp.children = js.map(j => { const pr = Object.create(j[0]); pr.material = j[1]; pr.children = []; pr.parent = null; pr.visible = true; return pr; });
-      const wasEnv = ts.environment, wasT = renderer.getRenderTarget(), wasTm = renderer.toneMapping;
-      try { if (j0[3]) ts.environment = j0[3]; renderer.setRenderTarget(j0[4]); renderer.toneMapping = j0[5]; renderer.compile(grp, camera, ts); }
-      catch (e) { /* compile is best effort */ } finally { ts.environment = wasEnv; renderer.setRenderTarget(wasT); renderer.toneMapping = wasTm; }
-    };
     const ylog = (label, t) => { if (G.__ylog) G.__ylog.push(['pc ' + label, Math.round((performance.now() - t) * 10) / 10]); };
+    // (under the menu the card gets no more before it is through with the last: a full queue makes the page wait)
+    const breath = () => (inMenu ? F1.R3FirstUse.cardDone(renderer) : U.wait(0));
     const listed = (async () => {
       await U.wait(0);
       for (const step of steps) {
@@ -13591,18 +13607,17 @@ void main() {
         for (let k = 0; k < jobs.length;) {
           const tp = performance.now();
           // (the slice's 8 ms count from inside pose: posing walks the whole scene, and counted in
-          // it left a town circuit's slices room for one batch each. Batches of a few of one
-          // context: each compile call walks the scene's lights once)
+          // it left a town circuit's slices room for one batch each)
           pose(step, () => {
-            const tc = performance.now();
+            const tc = performance.now(), lights = lightsShown();
             while (k < jobs.length && performance.now() - tc < 8) {
               const c = ctxOf(jobs[k]), js = [];
               while (k < jobs.length && js.length < PIECE.compiled && ctxOf(jobs[k]) === c) js.push(jobs[k++]);
-              compileJobs(js);
+              compileDraws(js, lights);
             }
           });
           ylog('compile', tp);
-          await U.wait(0);
+          await breath();
         }
       }
       target();
@@ -13620,6 +13635,7 @@ void main() {
       const t2 = performance.now();
       U.measure('shaders: wait', t1, t2);
       if (over()) return;
+      if (inMenu) await F1.R3FirstUse.learn(renderer, over);
       const passes = [], nCars = Math.max(1, live.size), CARS = PIECE.cars;
       for (const step of steps) {
         const kids = state.root ? state.root.children.length : 0, CH = PIECE.chunks;
@@ -13632,50 +13648,53 @@ void main() {
       for (const [step, whole, chunk, cars] of passes) {
         await U.wait(0);
         if (over()) { bodies.forEach(b => F1.R3Car.setLod(b, 0, true)); restore(); return; }
-        const td = performance.now();
-        target();
-        pose(step, probeEnv => {
-          // And drawn once for real, off screen, into the target the frame draws into: on Direct3D
-          // (ANGLE) a program's final form is only built at its first draw call, so a program that is
-          // compiled and linked still held the frame the first time anything used it: the grid's first
-          // frames, and later the first car to change level, the first smoke. Nothing is culled for
-          // this draw, so every mesh in the scene goes through its program at each level.
-          if (!F1.R3Post.Q.on || !F1.R3Post.sceneTarget) return;
-          // (and what draws nothing until it is needed, the smoke, the sparks, the debris, draws one
-          // point or one instance: their first real draw was a second after the lights went out)
-          const unc = [], was = LP.ready, empty = [];
-          scene.traverse(o => {
-            if (o.frustumCulled) { o.frustumCulled = false; unc.push(o); }
-            const g = o.geometry;
-            if (!g || !(o.isMesh || o.isPoints || o.isLine)) return;
-            if (g.drawRange.count === 0) { empty.push([g.drawRange, 'count', 0]); g.drawRange.count = o.isPoints ? 1 : 3; }
-            if (o.isInstancedMesh && o.count === 0) { empty.push([o, 'count', 0]); o.count = 1; }
-            if (g.isInstancedBufferGeometry && g.instanceCount === 0) { empty.push([g, 'instanceCount', 0]); g.instanceCount = 1; }
+        const td = performance.now(), drawPass = () => {
+          target();
+          pose(step, probeEnv => {
+            // And drawn once for real, off screen, into the target the frame draws into: on Direct3D
+            // (ANGLE) a program's final form is only built at its first draw call, so a program that is
+            // compiled and linked still held the frame the first time anything used it: the grid's first
+            // frames, and later the first car to change level, the first smoke. Nothing is culled for
+            // this draw, so every mesh in the scene goes through its program at each level.
+            if (!F1.R3Post.Q.on || !F1.R3Post.sceneTarget) return;
+            // (and what draws nothing until it is needed, the smoke, the sparks, the debris, draws one
+            // point or one instance: their first real draw was a second after the lights went out)
+            const unc = [], was = LP.ready, empty = [];
+            scene.traverse(o => {
+              if (o.frustumCulled) { o.frustumCulled = false; unc.push(o); }
+              const g = o.geometry;
+              if (!g || !(o.isMesh || o.isPoints || o.isLine)) return;
+              if (g.drawRange.count === 0) { empty.push([g.drawRange, 'count', 0]); g.drawRange.count = o.isPoints ? 1 : 3; }
+              if (o.isInstancedMesh && o.count === 0) { empty.push([o, 'count', 0]); o.count = 1; }
+              if (g.isInstancedBufferGeometry && g.instanceCount === 0) { empty.push([g, 'instanceCount', 0]); g.instanceCount = 1; }
+            });
+            LP.ready = !!probeEnv;
+            // (the shadow maps are drawn for it too: once as the race draws them, the cars as their
+            // batched stand-ins, and once with every car in full, as a car beside the camera is)
+            const SH = F1.R3Shadow && F1.R3Shadow.S, full = G.__shFull;
+            // (the scenery a chunk of it at a time, or not at all: only the cars change between levels)
+            const R = state.root, rootVis = R ? R.visible : true, kidVis = [], carVis = [];
+            if (R && chunk) R.children.forEach((o, i) => { kidVis.push(o.visible); o.visible = o.visible && i >= chunk[0] && i < chunk[1]; });
+            else if (R) R.visible = false;
+            if (cars) [...live.values()].forEach((o, i) => { carVis.push([o, o.visible]); o.visible = o.visible && i >= cars[0] && i < cars[1]; });
+            try {
+              if (SH && SH.all) for (const l of SH.all) if (l.castShadow) l.shadow.needsUpdate = true;
+              G.__shFull = whole;
+              renderer.setRenderTarget(F1.R3Post.sceneTarget()); renderer.render(scene, camera);
+            } catch (e) { /* best effort */ } finally {
+              if (R && chunk) R.children.forEach((o, i) => { o.visible = kidVis[i]; });
+              if (R) R.visible = rootVis;
+              for (const [o, v] of carVis) o.visible = v;
+            }
+            ylog('draw ' + whole + ' ' + (chunk ? chunk.join('-') : 'cars ' + (cars ? cars.join('-') : '')), td);
+            G.__shFull = full;
+            LP.ready = was;
+            for (const o of unc) o.frustumCulled = true;
+            for (const [o, k, v] of empty) o[k] = v;
           });
-          LP.ready = !!probeEnv;
-          // (the shadow maps are drawn for it too: once as the race draws them, the cars as their
-          // batched stand-ins, and once with every car in full, as a car beside the camera is)
-          const SH = F1.R3Shadow && F1.R3Shadow.S, full = G.__shFull;
-          // (the scenery a chunk of it at a time, or not at all: only the cars change between levels)
-          const R = state.root, rootVis = R ? R.visible : true, kidVis = [], carVis = [];
-          if (R && chunk) R.children.forEach((o, i) => { kidVis.push(o.visible); o.visible = o.visible && i >= chunk[0] && i < chunk[1]; });
-          else if (R) R.visible = false;
-          if (cars) [...live.values()].forEach((o, i) => { carVis.push([o, o.visible]); o.visible = o.visible && i >= cars[0] && i < cars[1]; });
-          try {
-            if (SH && SH.all) for (const l of SH.all) if (l.castShadow) l.shadow.needsUpdate = true;
-            G.__shFull = whole;
-            renderer.setRenderTarget(F1.R3Post.sceneTarget()); renderer.render(scene, camera);
-          } catch (e) { /* best effort */ } finally {
-            if (R && chunk) R.children.forEach((o, i) => { o.visible = kidVis[i]; });
-            if (R) R.visible = rootVis;
-            for (const [o, v] of carVis) o.visible = v;
-          }
-          ylog('draw ' + whole + ' ' + (chunk ? chunk.join('-') : 'cars ' + (cars ? cars.join('-') : '')), td);
-          G.__shFull = full;
-          LP.ready = was;
-          for (const o of unc) o.frustumCulled = true;
-          for (const [o, k, v] of empty) o[k] = v;
-        });
+        };
+        if (inMenu) await F1.R3FirstUse.inPortions(renderer, drawPass, over);
+        else drawPass();
         shaderJob.drawn++;
       }
       // (what the reflection cube shows only in a tunnel or by night, drawn once: its shaders were built at the

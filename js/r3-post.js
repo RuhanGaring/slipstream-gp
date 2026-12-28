@@ -1505,7 +1505,8 @@
     }
     // 5b. auto exposure: measure, then ease the stored multiplier toward the target
     let aeOn = 0;
-    if (Q.autoExp > 0 && RT.ae && !aeMat.userData.broken) {
+    // (not from half a picture: its pixel went to 0, and the race faded up from black over three seconds)
+    if (Q.autoExp > 0 && RT.ae && !aeMat.userData.broken && !F1.R3FirstUse.partial()) {
       const a = aeMat.uniforms, speed = Q.aeSnap ? 1 : view.dt > 0 ? 1 - Math.exp(-Math.min(view.dt, 0.1) * Q.aeSpeed) : 0; // (aeSnap: a still-frame tool, E:/f1/env/studio, settles the meter at once on a paused race)
       a.tScene.value = src; a.tPrev.value = RT.ae[aeI].texture; a.uKey.value = Q.aeKey * aeNightK; a.uMin.value = Q.aeMin * aeNightK * (1 - aeNightW) + aeNightMin * aeNightW; a.uMax.value = Math.max(Q.aeMax * aeNightMax, a.uMin.value);
       a.uServo.value.set(film ? Math.min(view.dt, 0.05) : 0, OC.K.iris);
