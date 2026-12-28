@@ -609,7 +609,14 @@
   };
 
   // ---- instances: list of { x, y, z, h (heading about +Y, 0: local +X along world +X), s (scale or [x, y, z]), v (variant) }
-  K.instances = (root, asset, list, o = {}) => {
+  // (a stepped builder run in one go, for the callers that do not build in steps)
+  const inOneGo = work => {
+    let r = work.next();
+    while (!r.done) r = work.next();
+    return r.value;
+  };
+  K.instances = (root, asset, list, o) => inOneGo(K.instancesG(root, asset, list, o));
+  K.instancesG = function* (root, asset, list, o = {}) {
     const a = K.assets[asset];
     if (!a || !list.length) return [];
     const cell = o.cell || 80, cells = new Map();
@@ -626,7 +633,9 @@
       let r = 0;
       for (const it of its) r = Math.max(r, Math.hypot(it.x - cx, it.z - cz));
       r += Math.max(va.x1 - va.x0, 1);
-      const meshes = va.lods.map((raws, l) => {
+      const meshes = [];
+      for (const [l, raws] of va.lods.entries()) {
+        yield 'kit pieces';
         if (!va.geos[l]) va.geos[l] = {};
         const ms = [];
         for (const part in raws) {
@@ -645,8 +654,8 @@
           K.stats.tris += its.length * raws[part].idx.length / 3;
           ms.push(im);
         }
-        return ms;
-      });
+        meshes.push(ms);
+      }
       out.push(chunkOf(root, cx, cz, r, meshes, o));
     }
     return out;
@@ -880,7 +889,8 @@
   // o: { cell (m, 300), lod, far, cast, lods (how many LODs to build: 1 for props always seen at LOD0),
   //      ad: { asset: material } (an asset's print face; none: not drawn) }
   // Clutter is many assets of one atlas: merged, a cluster of them is a draw per atlas instead of a draw per asset.
-  K.merge = (root, list, o = {}) => {
+  K.merge = (root, list, o) => inOneGo(K.mergeG(root, list, o));
+  K.mergeG = function* (root, list, o = {}) {
     const cell = o.cell || 300, cells = new Map(), out = [];
     for (const it of list) {
       if (!K.assets[it.a]) continue;
@@ -908,6 +918,7 @@
         }
         const ms = [];
         for (const [mt, parts] of by) {
+          yield 'merged props';
           let nv = 0, ni = 0, two = false, colr = false;
           for (const [rw, it] of parts) { nv += rw.pos.length / 3; ni += rw.idx.length; if (rw.kuv) two = true; if (it.c) colr = true; }
           const pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), kuv = two ? new Float32Array(nv * 2) : null;

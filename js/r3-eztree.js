@@ -453,13 +453,24 @@
   const IMP = { F: 160, SS: 4, AZ: 16, EL: [0, 35], rt: null, rtN: null, built: 0, list: null };
   E.IMP = IMP;
   E.impBuild = renderer => {
+    const it = E.impBuildG(renderer);
+    for (;;) {
+      const r = it.next();
+      if (r.done) return r.value;
+    }
+  };
+  function impTargets(W, H) {
+    if (IMP.rt && IMP.rt.width === W && IMP.rt.height === H) return;
+    if (IMP.rt) for (const old of [IMP.rt, IMP.rtN]) old.dispose();
+    const mk = (w, h) => new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 1 });
+    IMP.rt = mk(W, H);
+    IMP.rtN = mk(W / 2, H / 2);
+  }
+  // (a kind of tree at a time, the renderer between two of them as it was found)
+  E.impBuildG = function* (renderer) {
     if (!data || !atlas || !renderer) return false;
     const list = ['broad', 'fir', 'bush', 'palm'].flatMap(k => data[k]), F = IMP.F, W = F * IMP.AZ, H = F * IMP.EL.length * list.length, T = F * IMP.SS;
-    if (!IMP.rt || IMP.rt.width !== W || IMP.rt.height !== H) {
-      if (IMP.rt) { IMP.rt.dispose(); IMP.rtN.dispose(); }
-      const mk = (w, h) => new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 1 });
-      IMP.rt = mk(W, H); IMP.rtN = mk(W / 2, H / 2);
-    }
+    impTargets(W, H);
     const big = new THREE.WebGLMultipleRenderTargets(T, T, 2, { depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     const mB = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { map: { value: atlas }, nmap: LF.uLeafN, uLfN: LF.uLfN }, vertexColors: true, side: THREE.DoubleSide,
       vertexShader: 'out vec2 vUv; out vec3 vC; out vec3 vN; out vec3 vP; void main() { vUv = uv; vC = color; vN = normal; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -482,10 +493,10 @@
         '  if (sq > 0.5) { a /= float(n * n); c = vec4(w > 0.0 ? sqrt(s.rgb / w) * a : vec3(0.0), a); } else c = s / w; }'].join('\n') });
     const sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 10), mesh = new THREE.Mesh(list[0].full, mB); mesh.frustumCulled = false; sc.add(mesh);
     const scD = new THREE.Scene(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mD); quad.frustumCulled = false; scD.add(quad);
-    const prev = { rt: renderer.getRenderTarget(), ac: renderer.autoClear, cc: renderer.getClearColor(new THREE.Color()), ca: renderer.getClearAlpha(), sh: renderer.shadowMap.autoUpdate };
-    renderer.autoClear = false; renderer.shadowMap.autoUpdate = false;
     const C = new THREE.Vector3(0, 0.5, 0), gl = renderer.getContext(), c0 = new Float32Array([0, 0, 0, 0]), c1 = new Float32Array([0.5, 0.5, 0.5, 0.6]);
-    list.forEach((v, vi) => {
+    const drawKind = (v, vi) => {
+      const prev = { rt: renderer.getRenderTarget(), ac: renderer.autoClear, cc: renderer.getClearColor(new THREE.Color()), ca: renderer.getClearAlpha(), sh: renderer.shadowMap.autoUpdate };
+      renderer.autoClear = false; renderer.shadowMap.autoUpdate = false;
       const p = v.full.attributes.position; let r = 0; for (let k = 0; k < p.count; k++) r = Math.max(r, Math.hypot(p.getX(k), p.getZ(k)));
       const hw = r * 1.03, e1 = IMP.EL[IMP.EL.length - 1] * Math.PI / 180, hh = Math.max(0.5, 0.5 * Math.cos(e1) + hw * Math.sin(e1)) * 1.03;
       v.imp = { row: vi * IMP.EL.length, hw, hh };
@@ -499,9 +510,16 @@
             mD.uniforms.t.value = big.texture[k]; mD.uniforms.n.value = n; mD.uniforms.sq.value = k ? 0 : 1; mD.uniforms.o.value.set(rt.viewport.x, rt.viewport.y);
             renderer.setRenderTarget(rt); renderer.render(scD, cam);
           } } });
-    });
-    renderer.setRenderTarget(prev.rt); renderer.autoClear = prev.ac; renderer.setClearColor(prev.cc, prev.ca); renderer.shadowMap.autoUpdate = prev.sh;
-    mB.dispose(); mD.dispose(); big.dispose(); quad.geometry.dispose();
+      renderer.setRenderTarget(prev.rt); renderer.autoClear = prev.ac; renderer.setClearColor(prev.cc, prev.ca); renderer.shadowMap.autoUpdate = prev.sh;
+    };
+    try {
+      for (let vi = 0; vi < list.length; vi++) {
+        drawKind(list[vi], vi);
+        yield 'tree pictures';
+      }
+    } finally { // (given up half way too: they are all made again then)
+      for (const made of [mB, mD, big, quad.geometry]) made.dispose();
+    }
     IMPU.uImpA.value = IMP.rt.texture; IMPU.uImpN.value = IMP.rtN.texture; IMPU.uImpG.value.set(IMP.AZ, list.length * IMP.EL.length, e1of());
     for (const v of list) { const g = v.impGeo || (v.impGeo = impQuad()); const a = g.attributes.aImp; for (let k = 0; k < 4; k++) a.setXYZW(k, v.imp.row, v.imp.hw, v.imp.hh, 0); a.needsUpdate = true;
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.5, 0), Math.hypot(v.imp.hw, v.imp.hh)); }
@@ -515,6 +533,14 @@
     g.setAttribute('aImp', new THREE.Float32BufferAttribute(new Float32Array(16), 4)); g.setIndex([0, 1, 2, 0, 2, 3]);
     return g;
   }
+  // the pictures made ahead in steps, for a circuit built in steps (E.impOf makes them in one go otherwise)
+  E.impReadyG = function* (renderer) {
+    if (IMP.built) return;
+    try { yield* E.impBuildG(renderer); } catch (e) {
+      console.warn('Slipstream: tree impostors failed', e);
+      IMP.built = -1;
+    }
+  };
   // the impostor card of a variant (null if the pictures could not be made: the old far model then)
   E.impOf = (v, renderer) => { if (!IMP.built) { try { E.impBuild(renderer); } catch (e) { console.warn('Slipstream: tree impostors failed', e); IMP.built = -1; } } return IMP.built > 0 ? v.impGeo : null; };
   // ---- the rings: every tree as (variant, position, matrix, colour, shrub) on a 50 m grid

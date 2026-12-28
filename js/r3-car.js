@@ -994,14 +994,7 @@
     for (const other of built.values()) if (other.id === MD.id) return other;
     return MD;
   }
-  function mergedBody(MD, L) {
-    if (L.merged) return L.merged;
-    const first = firstOfModel(MD), level = MD.lods.indexOf(L);
-    if (first !== MD && level >= 0) {
-      L.merged = mergedBody(first, first.lods[level]);
-      MD.flap = first.flap;
-      return L.merged;
-    }
+  function mergeParts(MD, L) {
     const groups = new Map();
     for (const p of L.body) {
       const pm = canonMat(MD, p.m), mat = MD.mats[pm], cast = castsShadow(p.G, mat), A = p.G.attributes;
@@ -1029,7 +1022,29 @@
       out.computeBoundingSphere(); out.computeBoundingBox();
       L.merged.push({ G: out, m, cast });
     }
-    if (L === MD.lods[0]) { splitFlap(MD, L.merged); splitHalo(MD, L.merged); trimColumn(MD, L.merged); trimBelts(MD, L.merged); easeRim(MD, L.merged); }
+  }
+  // The body of one detail level, merged and, on the closest one, cut apart; a step at a time. Whoever needs it meanwhile
+  // (mergedBody) does the steps that are left.
+  function* mergedBodyG(MD, L) {
+    const first = firstOfModel(MD), level = MD.lods.indexOf(L);
+    if (first !== MD && level >= 0) {
+      yield* mergedBodyG(first, first.lods[level]);
+      L.merged = first.lods[level].merged;
+      MD.flap = first.flap;
+      return;
+    }
+    if (!L.merged) {
+      mergeParts(MD, L);
+      L.cuts = L === MD.lods[0] ? [splitFlap, splitHalo, trimColumn, trimBelts, easeRim] : [];
+      yield 'car body';
+    }
+    while (L.cuts.length) {
+      L.cuts.shift()(MD, L.merged);
+      yield 'car body cut';
+    }
+  }
+  function mergedBody(MD, L) {
+    for (const step of mergedBodyG(MD, L)) void step;
     return L.merged;
   }
 
@@ -1481,6 +1496,75 @@
     if (d.hubs && d.hubs[0]) { d.hubs[0].visible = true; w.add(d.hubs[0]); }
   }
 
+  // A model's tyre is two meshes (tread over the shoulders, and sidewall) meeting in a ring, each
+  // with its own normals, so the light broke along the join. Once per model, the normals of every
+  // vertex the tyre's meshes share (same place, a tenth of a millimetre) are averaged across both,
+  // and the tyre shades as one surface.
+  function weldTyre(parts) {
+    const TENTH_MM = 1e4, sums = new Map();
+    const placeOf = (P, i) => Math.round(P.getX(i) * TENTH_MM) + ',' + Math.round(P.getY(i) * TENTH_MM) + ',' + Math.round(P.getZ(i) * TENTH_MM);
+    const shaded = parts.map(p => p.G.attributes).filter(A => A.normal);
+    for (const { position: P, normal: N } of shaded) {
+      for (let i = 0; i < P.count; i++) {
+        const place = placeOf(P, i), sum = sums.get(place) || [0, 0, 0];
+        sum[0] += N.getX(i);
+        sum[1] += N.getY(i);
+        sum[2] += N.getZ(i);
+        sums.set(place, sum);
+      }
+    }
+    for (const { position: P, normal: N } of shaded) {
+      for (let i = 0; i < P.count; i++) {
+        const sum = sums.get(placeOf(P, i)), l = Math.hypot(sum[0], sum[1], sum[2]) || 1;
+        N.setXYZ(i, sum[0] / l, sum[1] / l, sum[2] / l);
+      }
+      N.needsUpdate = true;
+    }
+  }
+  function* weldTyresG(MD) {
+    for (const L of MD.lods) for (const wheel of Object.values(L.wheels)) {
+      if (wheel.welded) continue;
+      wheel.welded = true; // (each wheel for itself: whoever needs a car meanwhile finishes what is left)
+      const parts = wheel.parts.filter(p => isTyre(MD, p.m));
+      if (parts.length) weldTyre(parts);
+      yield 'car tyre';
+    }
+  }
+  function weldTyres(MD) { for (const step of weldTyresG(MD)) void step; }
+  // which wheel each tyre vertex belongs to, for its wear: once per model
+  function markWheels(MD) {
+    if (MD.wiDone) return;
+    MD.wiDone = true;
+    const TS = tyShape(MD);
+    ['FL', 'FR', 'RL', 'RR'].forEach((key, wi) => {
+      for (const L of MD.lods) for (const { G: g } of L.wheels[key].parts) {
+        const n = g.attributes.position.count;
+        if (!g.attributes.aWi) g.setAttribute('aWi', new THREE.BufferAttribute(new Uint8Array(n).fill(wi), 1));
+        if (g.attributes.aTyS) continue;
+        const shape = new Float32Array(n * 2);
+        for (let i = 0; i < n; i++) shape.set(TS[key], i * 2);
+        g.setAttribute('aTyS', new THREE.BufferAttribute(shape, 2));
+      }
+    });
+  }
+  // What a car model needs once, however many cars are made of it, a part at a time: makeModelCar finds it ready and only
+  // puts a car together. In its order: each part is made from the ones before it.
+  function* prepareG(team) {
+    const MD = modelFor(team);
+    if (!MD) return;
+    yield 'car model';
+    for (const L of MD.lods) yield* mergedBodyG(MD, L);
+    shadowBody(MD);
+    yield 'car shadow';
+    yield* weldTyresG(MD);
+    markWheels(MD);
+    wheelsLowGeo(MD);
+    yield 'car wheels';
+    farGeo(MD);
+    yield 'car far off';
+    whlGeo(MD);
+    yield 'car wheels merged';
+  }
   function makeModelCar(team, num, comp) {
     const MD = modelFor(team);
     const root = new THREE.Group();
@@ -1557,40 +1641,9 @@
         if (flapPivot.children.length > 1 && !G.__noCasterMerge) { const r = mergeCasters(flapPivot, flapPivot.children.slice()); shBody.meshes.push(...r.meshes); shBody.parts.push(...r.parts); }
       }
     }
-    // A model's tyre is two meshes (tread over the shoulders, and sidewall) meeting in a ring, each
-    // with its own normals, so the light broke along the join. Once per model, the normals of every
-    // vertex the tyre's meshes share (same place, a tenth of a millimetre) are averaged across both,
-    // and the tyre shades as one surface.
-    if (!MD.tyresWelded) {
-      MD.tyresWelded = true;
-      for (const L of MD.lods) for (const key of Object.keys(L.wheels)) {
-        const parts = L.wheels[key].parts.filter(p => surface(MD.mats[p.m].name || '') === 'tyre');
-        if (!parts.length) continue;
-        const acc = new Map(), kOf = (P, i) => Math.round(P.getX(i) * 1e4) + ',' + Math.round(P.getY(i) * 1e4) + ',' + Math.round(P.getZ(i) * 1e4);
-        for (const p of parts) {
-          const P = p.G.attributes.position, N = p.G.attributes.normal;
-          if (!N) continue;
-          for (let i = 0; i < P.count; i++) { const k = kOf(P, i), a = acc.get(k) || [0, 0, 0]; a[0] += N.getX(i); a[1] += N.getY(i); a[2] += N.getZ(i); acc.set(k, a); }
-        }
-        for (const p of parts) {
-          const P = p.G.attributes.position, N = p.G.attributes.normal;
-          if (!N) continue;
-          for (let i = 0; i < P.count; i++) { const a = acc.get(kOf(P, i)), l = Math.hypot(a[0], a[1], a[2]) || 1; N.setXYZ(i, a[0] / l, a[1] / l, a[2] / l); }
-          N.needsUpdate = true;
-        }
-      }
-    }
+    weldTyres(MD);
     // wheels: one pivot per corner (steers), spinning group inside, both LODs
-    // (which wheel each tyre vertex belongs to, for its wear: once per model)
-    if (!MD.wiDone) {
-      MD.wiDone = true;
-      const TS = tyShape(MD);
-      ['FL', 'FR', 'RL', 'RR'].forEach((key, wi) => { for (const L of MD.lods) for (const p of L.wheels[key].parts) {
-        const n = p.G.attributes.position.count;
-        if (!p.G.attributes.aWi) p.G.setAttribute('aWi', new THREE.BufferAttribute(new Uint8Array(n).fill(wi), 1));
-        if (!p.G.attributes.aTyS) { const a = new Float32Array(n * 2); for (let i = 0; i < n; i++) { a[i * 2] = TS[key][0]; a[i * 2 + 1] = TS[key][1]; } p.G.setAttribute('aTyS', new THREE.BufferAttribute(a, 2)); }
-      } });
-    }
+    markWheels(MD);
     for (const key of ['FL', 'FR', 'RL', 'RR']) {
       const W0 = MD.lods[0].wheels[key];
       const pivot = new THREE.Group();
@@ -2646,7 +2699,7 @@
     scene.traverse(o => { const ck = o.userData && o.userData.cockpit; if (ck && ck.arms) { ck.steer = null; updateCockpit(o, 0); } });
   }
 
-  F1.R3Car = { liteCar, model: team => modelFor(team), haloShadow, bodyTune, BODY_DEF, allParts, updateHead, debugHands, makeCar: makeAnyCar, mergeWheels, wheelParts, setCompound, setLod, updateCockpit, velHull, hasModel: team => !!modelFor(team), loft, box, beam, merge };
+  F1.R3Car = { liteCar, model: team => modelFor(team), haloShadow, bodyTune, BODY_DEF, allParts, updateHead, debugHands, makeCar: makeAnyCar, prepareG, mergeWheels, wheelParts, setCompound, setLod, updateCockpit, velHull, hasModel: team => !!modelFor(team), loft, box, beam, merge };
   // (the F7 panel's body values, loaded before this file was)
   if (F1.TyreTune && F1.TyreTune.applyBody) F1.TyreTune.applyBody();
 })(typeof window !== 'undefined' ? window : globalThis);

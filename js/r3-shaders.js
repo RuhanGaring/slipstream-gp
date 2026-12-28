@@ -1354,16 +1354,10 @@
   let _grain = null;
   function grainTex() {
     if (_grain) return _grain;
-    let sd = 1234567;
-    const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; }, mips = [];
-    for (let n = 1024; n >= 1; n >>= 1) {
-      const a = new Float32Array(n * n), d = new Uint8Array(n * n), m = n - 1;
-      for (let i = 0; i < a.length; i++) a[i] = rnd() + rnd() - 1;
-      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-        const c = a[y * n + x] + 0.35 * (a[y * n + ((x + 1) & m)] + a[y * n + ((x - 1) & m)] + a[((y + 1) & m) * n + x] + a[((y - 1) & m) * n + x]);
-        d[y * n + x] = Math.max(0, Math.min(255, 127.5 + (n < 4 ? 0 : c * 103)));
-      }
-      mips.push({ data: d, width: n, height: n });
+    const all = F1.R3Painters.pixels('specks'), mips = [];
+    for (let n = 1024, at = 0; n >= 1; n >>= 1) {
+      mips.push({ data: all.subarray(at, at + n * n), width: n, height: n });
+      at += n * n;
     }
     const t = _grain = new THREE.DataTexture(mips[0].data, 1024, 1024, THREE.RedFormat, THREE.UnsignedByteType);
     t.mipmaps = mips; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;

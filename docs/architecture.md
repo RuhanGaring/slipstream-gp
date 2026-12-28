@@ -18,6 +18,7 @@ or a few names on the shared object `F1` (`F1.Race`, `F1.R3`, `F1.UI` ...). thre
 | Race | `race.js`, `stewards.js`, `netsim.js` | the race object: cars, clock, flags, pit stops, contact, who caused a collision, result |
 | Threads | `simworker.js`, `thinkpool.js`, `softworker.js`, `gen2pool.js`, `learnjob.js` | nothing: they carry the parts above to other threads |
 | Game control | `game.js` | the frame loop, settings, saves, which state the game is in |
+| Start | `startup.js`, `shadercount.js` | what is made before the menu and what under it, the shaders counted as they are built |
 | Input | `keyboard.js`, `keymap.js`, `touch.js`, `mousesteer.js`, `pads.js`, `controls.js` | the player's devices; `controls.js` turns them into the car's `ctl` |
 | 3D picture | `render3d.js` and `r3-*.js` | the scene, the cars' models, light, weather, cameras, post-processing |
 | 2D picture | `render.js`, `sprites.js` | the circuit's 2D world (`Game.world`, which the 3D scenery is placed from too) and the renderer for machines without WebGL |
@@ -44,6 +45,13 @@ kept so that saved circuits come out exactly the same. Do not tidy, fix or share
 
 `Game.state` says what the frame is about: `menu`, `loading`, `race`, `rewind` (a flashback), `replay`, `results`.
 Only `setState` in `game.js` writes it, and once `net.js`, when a session ends while the race is still loading.
+
+## The start
+
+`startup.js` works through two lists. `beforeMenu` is what the menu itself needs, behind the boot screen. `behindMenu` is what the
+next race needs: textures, cars, the circuit it will most likely be on, its shaders. That second list runs while the menu is
+used, so everything in it is a generator (`R3.stepG`) or a chain of short tasks: nothing may hold the page for long. A race that
+is started early calls `standAside`. It waits for the part that cannot be left half done (`busy`) and makes the rest itself.
 
 ## Threads
 

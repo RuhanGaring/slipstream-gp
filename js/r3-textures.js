@@ -363,17 +363,28 @@
   // Tileable low-frequency noise (R and G are independent fields) used to break up
   // texture repetition over large areas.
   T.macro = () => get('macro', () => {
-    const n = 256, c = cv(n, n), g = c.getContext('2d'), img = g.createImageData(n, n), d = img.data, r = U.rng(23);
-    const waves = ch => Array.from({ length: 14 }, (_, k) => [1 + Math.floor(r() * (2 + k)), 1 + Math.floor(r() * (2 + k)) * (r() < 0.5 ? -1 : 1), r() * 6.283, 1 / (1 + k * 0.6), ch]);
-    const W = [waves(0), waves(1)];
+    const n = 256, WAVES = 14, c = cv(n, n), g = c.getContext('2d'), img = g.createImageData(n, n), d = img.data, r = U.rng(23);
+    // A wave's height depends only on fx x + fy y, a few thousand whole numbers for the 65,536 points: worked out once each
+    const wave = k => {
+      const fx = 1 + Math.floor(r() * (2 + k)), fy = 1 + Math.floor(r() * (2 + k)) * (r() < 0.5 ? -1 : 1);
+      const phase = r() * 6.283, height = 1 / (1 + k * 0.6), lowest = Math.min(0, fy * (n - 1));
+      const at = Float64Array.from({ length: (fx + Math.abs(fy)) * (n - 1) + 1 }, (_, q) => Math.sin((lowest + q) / n * 6.283 + phase) * height);
+      return { fx, fy, height, lowest, at };
+    };
+    const field = () => {
+      const waves = Array.from({ length: WAVES }, (_, k) => wave(k));
+      return { waves, most: waves.reduce((sum, w) => sum + w.height, 0) };
+    };
+    const fields = [field(), field()];
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
       const i = (y * n + x) * 4;
-      for (const ch of [0, 1]) {
-        let v = 0, s = 0;
-        for (const [fx, fy, ph, a] of W[ch]) { v += Math.sin((fx * x + fy * y) / n * 6.283 + ph) * a; s += a; }
-        d[i + ch] = (v / s * 0.5 + 0.5) * 255;
-      }
-      d[i + 2] = 128; d[i + 3] = 255;
+      fields.forEach(({ waves, most }, ch) => {
+        let v = 0;
+        for (const w of waves) v += w.at[w.fx * x + w.fy * y - w.lowest];
+        d[i + ch] = (v / most * 0.5 + 0.5) * 255;
+      });
+      d[i + 2] = 128;
+      d[i + 3] = 255;
     }
     g.putImageData(img, 0, 0);
     return tex(c, false);

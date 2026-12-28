@@ -55,13 +55,12 @@
     const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => A.v(c.x + (r.x * a + u.x * b) * h, c.y + (r.y * a + u.y * b) * h, c.z + (r.z * a + u.z * b) * h, n.x, n.y, n.z, uv0 ? 1 - (a + 1) / 2 : (a + 1) / 2, (b + 1) / 2, ao, lod));
     A.t(q[0], q[1], q[2]); A.t(q[0], q[2], q[3]);
   }
-  function rngOf(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
   // Broadleaf (oak, ash, plane, lime): an ellipsoid crown of 9 to 13 clumps on limbs.
   // shape: 0 round (lime, maple), 1 tall oval (poplar, hornbeam), 2 spreading (oak, plane: low, wide),
   // 3 irregular (two leaders, a lopsided crown)
   function broadleaf(seed, shape) {
-    const rnd = rngOf(seed), leaf = new Acc(), bark = new Acc();
+    const rnd = F1.R3Painters.weylRandom(seed), leaf = new Acc(), bark = new Acc();
     const tH = [0.2, 0.18, 0.17, 0.22][shape] + rnd() * 0.08, lean = V((rnd() - 0.5) * 0.06, 0, (rnd() - 0.5) * 0.06);
     const rx = [0.29, 0.13, 0.4, 0.3][shape], ry = [0.36, 0.42, 0.27, 0.34][shape];
     const cC = V(lean.x, 1 - ry * 1.02, lean.z), cR = V(rx + rnd() * 0.06, ry, rx + rnd() * 0.06);
@@ -98,7 +97,7 @@
   // Conifer (spruce, fir): a straight trunk to the tip, whorls of branch cards drooping outward,
   // and a dark inner cone so the tree reads dense as a real spruce does.
   function conifer(seed) {
-    const rnd = rngOf(seed), leaf = new Acc(), bark = new Acc();
+    const rnd = F1.R3Painters.weylRandom(seed), leaf = new Acc(), bark = new Acc();
     const base = 0.06 + rnd() * 0.05, R0 = 0.18 + rnd() * 0.04;
     tube(bark, [V(0, -0.02, 0), V(0, 0.42, 0), V(0, 0.78, 0)], 0.018, 0.006, 6, 0.85);
     const trunkN = bark.i.length;
@@ -155,56 +154,12 @@
     return { leaf: leaf.geo(), bark: bark.geo(), trunkN };
   }
 
-  // Textures, drawn once: broadleaf clumps (left half: the leaf photo when present, else drawn
-  // leaves) and conifer branches (right half: a stem with needles), on one canvas.
+  // The texture, drawn once (js/r3-painters.js): broadleaf clumps on the left half, conifer branches on the right, bark below
   let tex = null;
-  function texture(leafImg) {
+  function texture() {
     if (tex) return tex;
-    const W = 1024, H = 768, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const x = cv.getContext('2d'), rnd = rngOf(77);
-    // left: a leaf clump as twigs, each a spray of small leaves, with sky between them (about half
-    // the card is leaf); an irregular outline so no card edge reads as a circle
-    for (let k = 0; k < 170; k++) {
-      const a = rnd() * Math.PI * 2, r = Math.pow(rnd(), 0.62) * 205, tx = 256 + Math.cos(a) * r, ty = 256 + Math.sin(a) * r * 0.9;
-      const da = a + (rnd() - 0.5) * 1.2, len = 30 + rnd() * 50;
-      x.strokeStyle = 'rgba(60,48,34,0.9)'; x.lineWidth = 2; x.beginPath(); x.moveTo(tx, ty); x.lineTo(tx + Math.cos(da) * len, ty + Math.sin(da) * len); x.stroke();
-      const nl = 16 + Math.floor(rnd() * 10), cd = 0.62 + 0.38 * Math.min(1, r / 200);
-      for (let j = 0; j < nl; j++) {
-        const q = rnd(), px = tx + Math.cos(da) * len * q + (rnd() - 0.5) * 22, py = ty + Math.sin(da) * len * q + (rnd() - 0.5) * 22;
-        const g = (0.7 + rnd() * 0.5) * cd, yel = rnd() * 0.2;
-        x.fillStyle = 'rgb(' + Math.round((96 + yel * 80) * g) + ',' + Math.round(128 * g) + ',' + Math.round(70 * g) + ')';
-        x.save(); x.translate(px, py); x.rotate(rnd() * 6.3); x.beginPath(); x.ellipse(0, 0, 6 + rnd() * 4, 3 + rnd() * 1.6, 0, 0, Math.PI * 2); x.fill(); x.restore();
-      }
-    }
-    // right: a conifer branch, the stem along v (bottom to top), needles out to both sides
-    x.save(); x.translate(512, 0);
-    for (let s = 0; s < 6; s++) {
-      const sx = 256 + (s - 2.5) * 30 * (s % 2 ? 1 : -1) * 0.2, top = 20 + s * 6;
-      x.strokeStyle = 'rgb(70,52,36)'; x.lineWidth = 5; x.beginPath(); x.moveTo(256, 500); x.lineTo(sx, top); x.stroke();
-      for (let k = 0; k < 900; k++) {
-        const t = rnd(), py = 500 - t * (500 - top), px = 256 + (sx - 256) * t, side = rnd() < 0.5 ? -1 : 1, w = (1 - t * 0.55) * (170 + rnd() * 60) * (0.55 + 0.45 * Math.sin(t * 3.14));
-        const g = 55 + rnd() * 45; x.strokeStyle = `rgb(${Math.round(g * 0.5)},${Math.round(g * 0.9)},${Math.round(g * 0.42)})`; x.lineWidth = 2 + rnd() * 1.5;
-        x.beginPath(); x.moveTo(px, py); x.lineTo(px + side * w * (0.6 + rnd() * 0.4), py + 18 + rnd() * 30); x.stroke();
-      }
-    }
-    x.restore();
-    // bottom strip: bark, grey-brown with vertical fissures (trunks and limbs are drawn with this part)
-    x.fillStyle = 'rgb(92,80,68)'; x.fillRect(0, 640, W, 128);
-    for (let k = 0; k < 900; k++) { const px = rnd() * W, py = 640 + rnd() * 128, g = 50 + rnd() * 70; x.strokeStyle = 'rgb(' + Math.round(g * 1.05) + ',' + Math.round(g * 0.92) + ',' + Math.round(g * 0.78) + ')'; x.lineWidth = 1 + rnd() * 3; x.beginPath(); x.moveTo(px, py); x.lineTo(px + (rnd() - 0.5) * 6, py + 10 + rnd() * 40); x.stroke(); }
-    // the empty pixels take the colour of the leaves next to them (spread out a few times), so the
-    // filtered and mipmapped edges blend to green, not to the canvas's black: no dark halo round a crown
-    const id = x.getImageData(0, 0, W, H), d = id.data;
-    for (let pass = 0; pass < 6; pass++) {
-      const src = new Uint8ClampedArray(d);
-      for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) {
-        const i = (yy * W + xx) * 4; if (src[i + 3] > 8) continue;
-        let r = 0, g = 0, b = 0, n = 0;
-        for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = xx + ox * (1 << pass), Y = yy + oy * (1 << pass); if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const j = (Y * W + X) * 4; if (src[j + 3] > 8) { r += src[j]; g += src[j + 1]; b += src[j + 2]; n++; } }
-        if (n) { d[i] = r / n; d[i + 1] = g / n; d[i + 2] = b / n; d[i + 3] = 1; }
-      }
-    }
-    for (let i = 0; i < d.length; i += 4) { if (d[i + 3] === 1) d[i + 3] = 0; else if (d[i + 3] < 8 && !d[i] && !d[i + 1]) { d[i] = 70; d[i + 1] = 96; d[i + 2] = 48; } }
-    tex = new THREE.DataTexture(d, W, H, THREE.RGBAFormat); tex.flipY = true; tex.needsUpdate = true;
+    const { PICTURES: { leaves }, pixels } = F1.R3Painters;
+    tex = new THREE.DataTexture(pixels('leaves'), leaves.w, leaves.h, THREE.RGBAFormat); tex.flipY = true; tex.needsUpdate = true;
     tex.magFilter = THREE.LinearFilter; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
     return tex;
   }

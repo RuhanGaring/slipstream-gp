@@ -1,0 +1,126 @@
+// The start of the game, in two halves. First what the menu needs, behind the boot screen: the files' check, the menus, the
+// sound. Then, with the menu up and answering, what the next race needs: textures, cars, the likely circuit, its shaders.
+// Until 2026-12-27 the menu waited for both, half a minute on every start.
+// A race started meanwhile waits for what cannot be left half done (busy) and has the rest left out (standAside): it makes
+// its own circuit and shaders.
+(function (G) {
+  'use strict';
+  const F1 = G.F1 = G.F1 || {}, U = F1.U;
+  const IDLE_BEFORE_DOWNLOAD = 2000; // ms: the offline copy goes on this long after the last of the race's things is ready
+
+  const bar = (p, text, right) => { if (G.__boot) G.__boot(p, text, right); };
+  const megabytes = bytes => (bytes / 1048576).toFixed(1);
+
+  let game = null;          // what js/game.js hands over (begin)
+  let downloadRest = null;  // the offline copy's background half (js/offline.js sync)
+  let up = false;           // the menu is on the screen
+  let aside = false;        // a race is loading: what is not begun yet is left out
+  let unbreakable = null;   // the part under way that a race has to wait for
+
+  // The game's files against the offline cache (js/offline.js): changed code is fetched now and the page opened again with
+  // it, once; all else comes in the background later.
+  async function checkFiles() {
+    const found = await F1.Offline.sync((done, total, left) => {
+      const text = left ? 'Updating the game' : 'Game files ready';
+      bar(0.88 * done / Math.max(1, total), text, `${megabytes(done)} / ${megabytes(total)} MB`);
+    }).catch(() => null);
+    try { // (sessionStorage can be blocked; the game still runs)
+      if (found && found.codeChanged && !sessionStorage.getItem('sgpReloaded')) {
+        sessionStorage.setItem('sgpReloaded', '1');
+        location.reload();
+        await new Promise(() => {});
+      }
+      sessionStorage.removeItem('sgpReloaded');
+    } catch (e) { /* no session storage */ }
+    downloadRest = found && found.rest;
+  }
+
+  // The sound is built here behind the boot screen (about 0.3 s: its rooms' echoes); it waits, paused, for the first click or
+  // key. Built on that click it was a freeze, in the race when the race was the first thing touched.
+  function buildSound() {
+    try { F1.Audio.init(); } catch (e) { console.warn('audio init:', e); }
+  }
+
+  // the small line in the menu's corner
+  function making(text) {
+    document.getElementById('making').textContent = text;
+  }
+  function countedShaders(work) {
+    const done = F1.ShaderCount.watch((text, n, all) => { if (!aside) making(`${text}  ${n} / ${all}`); });
+    return Promise.resolve(work()).finally(done);
+  }
+
+  const beforeMenu = () => [
+    [0.88, 'Checking game files', checkFiles],
+    [0.9, 'Preparing the menus', game.menus],
+    [0.92, 'Preparing the sound', buildSound],
+    [0.94, 'Preparing the circuit', game.circuit.plan],
+    [0.95, 'Preparing the scene', game.title],
+    [0.99, 'Almost there', game.pictures],
+  ];
+
+  const log = name => G.__bootLog.push([name, Math.round(performance.now()), game.renderer ? game.renderer.info.programs.length : 0]);
+
+  async function begin(from) {
+    game = from;
+    G.__bootLog = [['scripts', Math.round(performance.now())]]; // (when each part was done, ms since the page opened)
+    if (game.renderer) F1.R3Painters.ahead();
+    for (const [p, text, work] of beforeMenu()) {
+      bar(p, text);
+      await U.wait(20); // (the boot screen shows what comes before it holds the page)
+      const t0 = performance.now();
+      try { await work(); } catch (e) {
+        console.error(e);
+        bar(p, 'Could not start. Reload the page to try again.');
+        return;
+      }
+      U.measure('boot: ' + text, t0);
+      log(text);
+    }
+  }
+
+  // GPU-compressed photo textures where the browser can take them, else the JPEG copies, and the models a circuit is built
+  // with: the trees (js/r3-eztree.js) and the kit (js/r3-kit.js)
+  const loadTextures = () => (game.renderer ? Promise.all([F1.R3T.ready(game.renderer), F1.R3EzTree.load(), F1.Kit.load()]) : null);
+  const loadCars = () => F1.CarModels.loadAll([...new Set(F1.Data.TEAMS.map(t => t.car).filter(Boolean))]);
+
+  const loadPictures = () => Promise.all([loadTextures(), loadCars()]);
+
+  // needed: no race goes without it. whole: a race waits until it is through; what is neither ends by itself when a race loads
+  const behindMenu = () => [
+    { name: 'textures and cars', line: 'Loading textures and cars', work: loadPictures, needed: true, whole: true },
+    { name: 'circuit', line: 'Building the circuit', work: game.circuit.build, whole: true },
+    { name: 'shaders', work: () => (game.renderer ? countedShaders(game.circuit.warm) : null) },
+    { name: 'showroom', work: () => (game.renderer ? F1.R3Show.warm(() => aside) : null) },
+    { name: 'skies', work: () => (game.renderer ? F1.R3T.venuesLater() : null) },
+  ];
+
+  async function menuShown() {
+    up = true;
+    for (const { name, line, work, needed, whole } of behindMenu()) {
+      if (aside && !needed) break;
+      making(aside || !line ? '' : line);
+      const t0 = performance.now(), job = Promise.resolve().then(work).catch(e => console.warn('start:', name, e));
+      unbreakable = whole ? job : null;
+      await job;
+      unbreakable = null;
+      U.measure('boot: ' + name, t0);
+      log(name);
+    }
+    making('');
+    if (G.__game) G.__game.ready = true;
+    await U.wait(IDLE_BEFORE_DOWNLOAD);
+    if (downloadRest) downloadRest().catch(e => console.warn('offline download:', e));
+  }
+
+  F1.Startup = {
+    begin, menuShown,
+    menuUp: () => up,
+    standAside() {
+      aside = true;
+      making('');
+    },
+    // (null: nothing a race would have to wait for)
+    busy: () => unbreakable,
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
