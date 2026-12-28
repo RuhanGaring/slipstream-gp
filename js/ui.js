@@ -2438,9 +2438,11 @@
         <div class="ld-driver" style="--tc:${tc}"><i></i><span><b>${esc(o.driver[0])} ${esc(o.driver[1].toUpperCase())}</b><small>${o.team.name.toUpperCase()}  /  #${o.driver[3]}</small></span></div>
       </div>
       <div class="ld-foot">
-        <div class="ld-tip"><span class="lbl">TIP</span>${TIPS[Math.floor(Math.random() * TIPS.length)]}</div>
+        <div class="ld-tip"><span class="lbl">TIP</span><span class="ld-say">${TIPS[Math.floor(Math.random() * TIPS.length)]}</span></div>
         <div class="ld-prog"><div class="ld-bar"><i></i></div><div class="ld-state">LOADING CIRCUIT</div></div>
       </div>`;
+    // (a race started before all is loaded waits long: the boot screen's lines go on)
+    if (!F1.Startup.through()) G.WaitLines.talk(el.querySelector('.ld-say'));
     // (the card goes up before the circuit is built, which can take seconds: its numbers and map follow)
     if (tr) requestAnimationFrame(() => loadMap(el.querySelector('.ld-3d'), tr));
     return { el, items: [] };

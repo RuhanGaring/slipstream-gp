@@ -130,6 +130,7 @@
   F1.Startup = {
     begin, menuShown, finished,
     menuUp: () => up,
+    through: () => through,
     // whether what can wait may have most of the processor: behind a loading screen, which nobody plays on, and in the menu
     // once nothing is made behind it any more
     spare: () => game.state() === 'loading' || (through && game.state() === 'menu'),
