@@ -74,8 +74,11 @@
     uCarSelfK: { value: 0.7 }, uCarAOK: { value: 0.7 }, uCarAmb: { value: new THREE.Vector2(0.15, 2.5) }, uCarDeep: { value: 0.9 }, uCarDeepR: { value: new THREE.Vector4(0.35, 0.75, 0.55, 0.95) }, // (the car's shade light: x how much of the sky's colour it keeps, y its strength) // (how much of a car's own shade and of the road's occlusion on it shows)
     uCkAlb: { value: 0.05 }, // the bare carbon inside the cockpit: satin, a twentieth of the light comes back (js/r3-car.js)
     uCkShown: { value: 5 }, // how much lighter the camera shows the cockpit's deepest shade than it is (js/r3-cockpitlight.js)
-    uCkNight: { value: 6 }, // the same by night
+    uCkNight: { value: 5.5 }, // the same by night
     uCkVeil: { value: 0.005 }, // and what the camera's glass scatters over that shade, a share of the light outside
+    uCkFlat: { value: 0 }, // and how much lighter still by day (render3d.js lightLevels)
+    uCkCloud: { value: 0 }, // the cloud's light in the open, in place of the sun's
+    uCkSky: { value: new THREE.Color(1, 1, 1) }, // the sky's colour in the cockpit's shade (render3d.js cockpitSky)
     uCkBounce: { value: 1 }, // the light sunlit suit, gloves and paint throw into the cockpit (js/r3-cockpitlight.js)
     // (the sky in a wet road, wxSky below: uSkyAll the whole sky over the probe's share of it, the rest being the hemisphere's
     // even light, which has no reflection; uSkyEven the cloud drawn over the photographed sky, its level against the probe's

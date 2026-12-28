@@ -59,7 +59,10 @@
   };
   // the order of the colours in the shader, where each is called GC_ and its name
   const PARTS = ['main', 'panel', 'tips', 'cuff', 'hem', 'palm', 'grip', 'bars', 'stripe', 'pipe', 'print', 'num'];
-  const WHITEST = 0.62; // dyed cloth never sends back all of the light, white knit about six tenths
+  const WHITEST = 0.62; // dyed cloth never sends back all of the light, the brightest colour about six tenths
+  // (and white Nomex is not bleached: with half of the light its knit and folds still show in full sun)
+  const WHITEST_LUMA = 0.48;
+  const SUIT_WHITEST_LUMA = 0.4; // (a suit's heavier weave less: a thigh in the sun is not brighter than the glove above it)
   // A dye is never as pure as a paint: the fibres' own surfaces send some light back undyed, about three hundredths of
   // it, and the shade between the threads takes a quarter of the rest.
   const DYE = 0.75, UNDYED = 0.03;
@@ -67,9 +70,11 @@
   const CLOTH_TILE = '0.1'; // metres the scanned cloth covers: the glove's knit has a stitch every 0.8 mm
   const HOLLOW_DEPTH = 0.3; // how dark the hollows between the seams and folds are, of what the picture holds
 
-  function dyed(colour, team) {
+  function dyed(colour, team, whitest = WHITEST_LUMA) {
     const c = new THREE.Color(team[colour] || colour), brightest = Math.max(c.r, c.g, c.b);
     if (brightest > WHITEST) c.multiplyScalar(WHITEST / brightest);
+    const luma = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    if (luma > whitest) c.multiplyScalar(whitest / luma);
     return c.multiplyScalar(DYE).addScalar(UNDYED);
   }
   // Loose fibres standing off the cloth scatter light at a grazing look: a pale rim, half in the cloth's own colour.
@@ -77,9 +82,9 @@
   function rimColour(dye) {
     return new THREE.Color(...dye.toArray().map(v => (FIBRES + Math.min(v, BRIGHTEST_RIM)) / 2));
   }
-  // the race suit's cloth away from the arms: its colour, and its sheen's
+  // the race suit's cloth: its colour, and its sheen's away from the arms
   function suitColours(team) {
-    const dye = dyed(BASE, team);
+    const dye = dyed(BASE, team, SUIT_WHITEST_LUMA);
     return { dye, sheen: rimColour(dye).multiplyScalar(SUIT_SHEEN) };
   }
   function kitColours(team) {
@@ -311,7 +316,7 @@
     const prints = placePrints(sheet, team.id, side, number);
     const uniforms = {
       uGloveCol: { value: kitColours(team) },
-      uSuitCol: { value: dyed(BASE, team) },
+      uSuitCol: { value: suitColours(team).dye },
       uFabric: { value: fabric },
       uGloveRelief: relief,
       uGloveMask: mask,

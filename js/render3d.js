@@ -1751,11 +1751,16 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
   };
   // state.envE: the level the reflection and light probe was built at (the clear sky's at that hour)
   const HEMI = [0.2, 0.6]; // (the share of the sky's light given evenly from all over, clear and under full cloud: cloud light has no direction)
+  const COCKPIT_FLAT = 4.0; // how much lighter an onboard camera shows a cockpit's shade by day (js/r3-cockpitlight.js)
   function lightLevels(oc, k) {
     const e = state.sunEl != null ? state.sunEl : 45, S3 = F1.R3S.U, S = skyUnits(e, oc, k), h = HEMI[0] + (HEMI[1] - HEMI[0]) * oc, T = SV('ambT', 1);
     const A = (1 - h) * S / Math.max(1e-9, state.envE || S);
     state.skyS = S; state.envA = A; state.hemiE = h * S;
     S3.uAmbK.value = A * T; S3.uSkyK.value = A; S3.uSkyAll.value = 1 / (1 - h);
+    // (by the clear day's sun at this hour: a cloudy day is as light to a camera, a night is not)
+    const clearSun = sunUnits(e, 0);
+    S3.uCkFlat.value = COCKPIT_FLAT * clearSun / Math.max(1e-9, clearSun + skyUnits(e, 0, 0));
+    S3.uCkCloud.value = oc * S;
     // the light on the open road, and the exposure for it
     const E = sunUnits(e, oc) * Math.max(0, Math.sin(e * D2R)) + S + (state.floodE || 0) * (1 - 0.15 * k);
     state.lightE = E; state.exposure = CAM.exp; const Ec = camE(sunUnits(e, oc), e, S) + (state.floodE || 0) * (1 - 0.15 * k); state.airE = Ec; state.airSun = camE(sunUnits(e, oc), e, 0); state.todExp = camK(Ec, (state.floodE || 0) / Ec); state.wxExp = 1;
@@ -14259,6 +14264,21 @@ void main() {
     { const hi = Math.max(1, SV('ambSkyCap', 1.2)), lo = 1 - 0.45 * (hi - 1), dn = Math.max(1 - T.r, 1 - T.g, 1 - T.b, 0), up = Math.max(T.r - 1, T.g - 1, T.b - 1, 0);
       const m = Math.min(1, dn > 1e-6 ? (1 - lo) / dn : 1, up > 1e-6 ? (hi - 1) / up : 1);
       if (m < 1) T.setRGB(1 + (T.r - 1) * m, 1 + (T.g - 1) * m, 1 + (T.b - 1) * m).multiplyScalar(1 / Math.max(1e-6, lumC(T))); }
+    cockpitSky(T);
+  }
+  // The sky's colour for the cockpit's shade (js/r3-cockpitlight.js), from the colour the road's shade has: that one is kept
+  // weak, and nearer to violet than the sky is, for grey asphalt; carbon and white cloth in a car show the sky's own blue.
+  // A warm sky's colour and a cloudy sky's grey stay as they are. The luminance is 1.
+  const COCKPIT_SKY = { strength: 6.5, green: 0.5 }; // (green: how far it lies from red to blue)
+  function cockpitSky(road) {
+    const sky = F1.R3S.U.uCkSky.value, blue = (road.b - road.r) * COCKPIT_SKY.strength;
+    if (blue <= 0) {
+      sky.copy(road);
+      return;
+    }
+    sky.setRGB(0, COCKPIT_SKY.green * blue, blue);
+    const red = Math.max(0, 1 - lumC(sky));
+    sky.setRGB(red, sky.g + red, sky.b + red);
   }
   // the picture's saturation and the grass's: the same on every circuit (F7, Saturation)
   const satOf = () => Math.max(0, SV('satAll', 1.67) * (1 + ((state.todSat || 1) - 1) * SV('satTod', 1)));
