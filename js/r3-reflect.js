@@ -595,6 +595,7 @@
   const FRAGMENT_TOP = [
     '#define ENVMAP_TYPE_CUBE_UV',
     'uniform sampler2D uEnv; uniform float uEnvK; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uSky; uniform vec3 uGround;',
+    'uniform vec3 uFloor;',
     'uniform vec3 uFogCol; uniform float uFogD; uniform sampler2D uSh[3]; uniform mat4 uShM[3]; uniform int uShOn;',
     'varying vec3 vCol; varying vec3 vEm; varying vec3 vW; varying vec3 vN;',
     '#include <common>', '#include <packing>',
@@ -631,6 +632,8 @@
     '  vec3 spec = textureCubeUV(uEnv, reflect(-v, n), 0.8).rgb * uEnvK * (0.04 * fab.x + fab.y) * 0.82;',
     '  vec3 c = cSurf * (amb + uSunCol * ndl * vis * RECIPROCAL_PI) + spec + vEm;',
     '  float d = length(vW - cameraPosition), f = exp(-uFogD * uFogD * d * d);',
+    // (by night the lamps light the track, and nothing above knows of them: uFloor, on the level ground under and round the car)
+    '  c += uFloor * smoothstep(0.7, 0.9, abs(n.y)) * step(vW.y, cameraPosition.y) * (1.0 - smoothstep(50.0, 80.0, d));',
     // (alpha: how far off it is, over 300 m; the sky leaves 1. The wet road reads it, js/r3-post.js wBase)
     // (and nothing out of range reaches the filter: a NaN or an infinity there spreads over the whole map)
     '  gl_FragColor = vec4(clamp(mix(uFogCol, c, f), 0.0, 6e4), min(d / 300.0, 0.98));',
@@ -642,6 +645,7 @@
     const U = {
       uEnv: { value: null }, uEnvK: { value: 1 }, uSunDir: R3S ? R3S.uSunDir : { value: new THREE.Vector3(0, 1, 0) }, uSunCol: R3S ? R3S.uSunOnly : { value: new THREE.Color(1, 1, 1) },
       uSky: { value: new THREE.Color() }, uGround: { value: new THREE.Color() }, uFogCol: { value: new THREE.Color() }, uFogD: { value: 0 },
+      uFloor: { value: new THREE.Color() },
       uSh: { value: [null, null, null] }, uShM: { value: [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()] }, uShOn: { value: 0 },
     };
     const readCube = THREE.ShaderChunk.cube_uv_reflection_fragment.replace('#ifdef ENVMAP_TYPE_CUBE_UV', '#if 1');

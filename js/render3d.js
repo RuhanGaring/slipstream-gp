@@ -13070,7 +13070,13 @@ void main() {
   // up in the car's frame, how far the aim point 30 m ahead drops, and metres to the right; G.__tcamOff and G.__tcamFov override them.
   // `broadcast` is the default (settings.tcamFrame): Formula 1's own onboard camera of 2025 and 2026, by the horizon, the
   // front tyres and the halo's top in three of its pictures. It sits in the pod's left arm and looks 19 degrees down. (Its driver's helmet fills the bottom edge. Ours sits lower and closer to the camera, under the picture.)
-  const TCAM_FRAMES = { game: { off: [0.1, -0.02, -0.25], fov: 60 }, broadcast: { off: [0.07, 0.01, -8.4, -0.07], fov: 52 } };
+  // `back`: at least so many times the front wheels' half width behind their axle. fw48 and vf26 have the axle 5 to 11 cm nearer
+  // the airbox than the other models and a wider track, and showed the tyres 2 per cent further out on each side. `rise`: how
+  // far up for each metre that moves it back, to see over the airbox's lip.
+  const TCAM_FRAMES = {
+    game: { off: [0.1, -0.02, -0.25], fov: 60 },
+    broadcast: { off: [0.07, 0.01, -8.4, -0.07], fov: 52, back: 1.805, rise: 0.75 },
+  };
   const tcamFrame = () => TCAM_FRAMES[F1.Game && F1.Game.settings.tcamFrame] || TCAM_FRAMES.broadcast;
   const CHASE_NEAR = [5.65, 0, 1.4, 42, 0.143, 0.8, 0.00214], CHASE_FAR = [9.5, 0.014, 2.9, 56, 0.12, 0.85];
   const ON_CAR = ['chase', 'far', 'tcam', 'cockpit', 'helmet', 'nose', 'side']; // cameras on or just behind a car
@@ -13211,9 +13217,11 @@ void main() {
       if (bu && bu.tcamEye) {
         om.updateMatrixWorld(true);
         // (moved from the pod's nose, metres forward, up and to the right in the car's frame: see TCAM_FRAMES)
-        const to = G.__tcamOff || tcamFrame().off, ep = bu.tcamEye.position, lp = bu.tcamLook.position, side = to[3] || 0;
-        bu.tcamEye.parent.localToWorld(camera.position.set(ep.x + to[0], ep.y + to[1], ep.z + side));
-        bu.tcamLook.parent.localToWorld(C.look.set(lp.x + to[0], lp.y + to[1] + (to[2] || 0), lp.z + side));
+        const fr = tcamFrame(), to = G.__tcamOff || fr.off, ep = bu.tcamEye.position, lp = bu.tcamLook.position, side = to[3] || 0;
+        const front = bu.tcamEye.userData, back = fr.back ? Math.max(0, ep.x + to[0] - (front.axle - fr.back * front.half)) : 0;
+        const dx = to[0] - back, dy = to[1] + back * (fr.rise || 0);
+        bu.tcamEye.parent.localToWorld(camera.position.set(ep.x + dx, ep.y + dy, ep.z + side));
+        bu.tcamLook.parent.localToWorld(C.look.set(lp.x + dx, lp.y + dy + (to[2] || 0), lp.z + side));
         camera.up.set(0, 1, 0).applyQuaternion(om.userData.body.getWorldQuaternion(new THREE.Quaternion()));
         camera.lookAt(C.look);
         camShift('tcam', om);
@@ -14063,11 +14071,11 @@ void main() {
       }
     }
     // night: the tower lamps as the bright shapes they are (the heads, from the circuit's own instances), and
-    // the lit track as a pool of light round the car; both only while the floodlights are on
+    // the lit track round the car; both only while the floodlights are on
+    PX.mat.uniforms.uFloor.value.setRGB(0, 0, 0);
     {
       const FB = state.root.userData.flood, on = !!(FB && FB.grp.visible && state.todOn);
       if (FB && !FB.pl) {
-        const fm = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, side: THREE.DoubleSide });
         // (a tower's projector shines along its beam and spills a tenth beside it; a town's lamp a fifth along the road (race
         // lighting is aimed to keep the glare out of the drivers' eyes; at a half, its patch on a wet road was one white sheet); neither shines behind; its distance goes in the alpha, as the
         // rest of the copy's does, for the wet road's parallax. A street lamp's face is a few centimetres of the cube's
@@ -14079,19 +14087,15 @@ void main() {
         FB.plS = FB.city ? 4 : 1.3;
         const pl = new THREE.InstancedMesh(FB.lamp.geometry.clone().scale(FB.plS, FB.plS, 1), pm, FB.n); pl.instanceMatrix = FB.lamp.instanceMatrix;
          pl.userData.keep = true; pl.frustumCulled = false;
-        const fl2 = new THREE.Mesh(new THREE.CircleGeometry(70, 40).rotateX(-Math.PI / 2), fm); fl2.userData.keep = true; fl2.frustumCulled = false;
-        FB.pl = pl; FB.plMat = pm; FB.plFloor = fl2; FB.plFloorMat = fm;
+        FB.pl = pl; FB.plMat = pm;
       }
-      if (FB && FB.pl.parent !== PX.scene) { PX.scene.add(FB.pl, FB.plFloor); }
+      if (FB && FB.pl.parent !== PX.scene) { PX.scene.add(FB.pl); }
       if (FB && FB.pl) {
         // (a kept picture has none: the lamps slide along the car, js/r3-mirrorlamps.js)
-        FB.plFloor.visible = on;
         FB.pl.visible = on && !at;
         if (on && state.tod0) {
           FB.plMat.uniforms.uCol.value.copy(FLOOD_C).multiplyScalar((state.tod0.Fh || 0) * (FB.lampR || 0) / (FB.plS * FB.plS)); // (each head as bright as the light it puts on the track asks for)
-          FB.plFloorMat.color.copy(FLOOD_C).multiplyScalar((state.tod0.Fh || 0) * 0.1 / Math.PI * (1 - (state.tunApplied || 0)));
-          const fm2 = at || focus && live.get(focus);
-          if (fm2) FB.plFloor.position.set(fm2.position.x, fm2.position.y - 0.02, fm2.position.z);
+          PX.mat.uniforms.uFloor.value.copy(FLOOD_C).multiplyScalar((state.tod0.Fh || 0) * 0.1 / Math.PI * (1 - (state.tunApplied || 0)));
         }
       }
     }
