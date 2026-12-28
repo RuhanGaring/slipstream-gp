@@ -940,7 +940,7 @@
       const race = prebuild.race, stale = () => launching || Game.world.tr !== race.track; // (a lobby's circuit may stand by now)
       if (!R3ok || !race || stale()) return null;
       await R3.prepareSky();
-      await R3.stepG(R3.makeCarsG(race.cars), 8, stale);
+      await everyCar(race, stale);
       await R3.stepG(R3.sendTexturesG(), 8, stale);
       if (stale()) return null;
       // (before the shaders: each picture's mean colour is read back from the card, and behind a queue of shaders to build
@@ -1627,11 +1627,19 @@
     Game.settleMs = Math.round(performance.now() - t0);
     settleTok = { n: settled };
   }
+  // The race's cars, and the safety car of a race that has one: they stand in the scene before its shaders are asked for. The
+  // safety car's three held the first pictures of an early race for 2 s. (Its model is a download of its own: on a slow
+  // line the race goes on without it, and it joins later)
+  const SAFETY_CAR_WAIT = 5000; // ms
+  function everyCar(race, gone) {
+    const safetyCar = race.sc && Promise.race([R3.scLoadFile(), U.wait(SAFETY_CAR_WAIT)]);
+    return Promise.all([R3.stepG(R3.makeCarsG(race.cars), 8, gone), safetyCar]);
+  }
   // Behind the loading screen, once the reflections' copy is there: made beside the shaders on a first visit it took 35 s and
   // not 5, each of its pictures read back from the card behind a queue of shaders to build
   async function carsAndShaders(race, gone) {
     if (!R3ok) return;
-    await R3.stepG(R3.makeCarsG(race.cars), 8, gone);
+    await everyCar(race, gone);
     if (!gone()) await R3.precompile(race.cars, race);
   }
   // (js/r3-glove.js: the holds of every car's gloves, one a step)

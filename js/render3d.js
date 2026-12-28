@@ -1551,11 +1551,12 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.35, metalness: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
   }
+  // (what it returns is done once the car stands in the scene, hidden)
   function scLoadFile() {
     if (scLoad) return scLoad;
     const t = document.querySelector('script[src*="render3d.js"]'), m = t && t.src.match(/\?v=\w+/);
-    scLoad = new Promise((res, rej) => { const el = document.createElement('script'); el.src = 'js/assets/safetycar.js' + (m ? m[0] : ''); el.onload = res; el.onerror = rej; document.head.appendChild(el); });
-    scLoad.then(() => stepG(buildSafetyCarG(F1.SCFile))).then(car => {
+    const loaded = new Promise((res, rej) => { const el = document.createElement('script'); el.src = 'js/assets/safetycar.js' + (m ? m[0] : ''); el.onload = res; el.onerror = rej; document.head.appendChild(el); });
+    scLoad = loaded.then(() => stepG(buildSafetyCarG(F1.SCFile))).then(car => {
       scCar = car;
       delete F1.SCFile;
       scCar.visible = false;
