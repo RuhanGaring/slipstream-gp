@@ -163,6 +163,7 @@
   function create(cfg) {
     const tr = getTrack(cfg.track), runUp = cfg.flying ? runUpSpeed(tr, cfg) : 0;
     tr.marbK = 0; if (tr.rubber) tr.rubber.fill(0.3); // green track at the start of every session
+    AI.newRace(tr);
     const mode = cfg.mode || 'arcade';
     const sim = mode !== 'arcade';
     const diff = Data.DIFFICULTY[cfg.difficulty == null ? 2 : cfg.difficulty];

@@ -22,9 +22,10 @@
   const U = F1.U;
   const Tracks = F1.Tracks;
   const { P } = F1.AITune;
-  const { pitRun, HOT_LOAD, loadAt, relS, insideOf, bucket10, nextCornerSign, edgeOf, laneTable, halfOf, outBy, upcomingZone } = F1.AIRoad;
+  const { pitRun, HOT_LOAD, loadAt, relS, insideOf, bucket10, nextCornerSign, edgeOf } = F1.AIRoad;
+  const { laneTable, forgetLanes, halfOf, outBy, upcomingZone } = F1.AIRoad;
   const { cornerMap, readGrip, gripAt, makeBrain, wetPlan } = F1.AIDriver;
-  const { hurtV, brakesOf, brakesAt, lift, tight, stopCap, stopDist } = F1.AIPedals;
+  const { hurtV, brakesOf, brakesAt, lift, tight, stopCap, stopDist, forgetStops } = F1.AIPedals;
   const { control } = F1.AIWheel;
   const { ownWay, ownD, ownAt, ways } = F1.AIOwn;
   const { yieldsTo, trails, sense, hazard, follow } = F1.AILook;
@@ -516,5 +517,14 @@
     watchStuck(race, car, dt);
   }
 
-  F1.AI = { P, makeBrain, drive, forget, onContact, pitDrive, sense, relS, upcomingZone, wetPlan, pitOpen, edgeOf, pitLaneV, canJoinLane };
+  // What the drivers work out once and share is worked out with the numbers of whoever asks first (what a lane costs through
+  // the bends, how far a car needs to stop): a race starts without that of the race before it.
+  function newRace(tr) {
+    forgetLanes(tr);
+    forgetStops();
+  }
+
+  F1.AI = {
+    P, makeBrain, drive, newRace, forget, onContact, pitDrive, sense, relS, upcomingZone, wetPlan, pitOpen, edgeOf, pitLaneV, canJoinLane,
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

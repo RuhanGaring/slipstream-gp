@@ -174,9 +174,16 @@
   // places across the road is laid out for the lap, the best one in that room as in ownWay, and driven at the plan's grip and brakes. k: share of the
   // plan's speed. A narrow road, a tight inside or a long way round the outside is all in there
   const LANES = 6, LANE_M = 4;
+  // (made with the plan of the driver who asks first, and shared by all of a race: another race takes it over only where its own
+  // first one has the very same plan, or it would not be the same race as in a page just opened)
+  const sameNumbers = (a, b) => a === b || !!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]);
+  const samePlan = (a, b) => a.mu === b.mu && a.kA === b.kA && sameNumbers(a, b) && sameNumbers(a.muAt, b.muAt)
+    && sameNumbers(a.load, b.load);
+  const forgetLanes = tr => { if (tr.aiLanes) tr.aiLanes.checked = false; };
   function laneTable(tr, prof) {
-    if (tr.aiLanes && tr.aiLanes.line === tr.line) return tr.aiLanes;
-    const st = Math.max(1, Math.round(LANE_M / tr.ds)), n = Math.floor(tr.N / st), h = tr.L / n, O = tr.line.off, K = tr.line.kap, T = { line: tr.line, st, n, k: [] };
+    const known = tr.aiLanes;
+    if (known && known.line === tr.line && (known.checked || (known.checked = samePlan(known.prof, prof)))) return known;
+    const st = Math.max(1, Math.round(LANE_M / tr.ds)), n = Math.floor(tr.N / st), h = tr.L / n, O = tr.line.off, K = tr.line.kap, T = { line: tr.line, prof, checked: true, st, n, k: [] };
     // (G: the lap runs on over its start for that many places, to have it closed)
     const FB = lineBend(tr), E = edgeOf(tr), G = 64, R = n + 2 * G, [e, B, lo, hi, F] = [0, 1, 2, 3, 4].map(() => new Float64Array(R)), V = new Float64Array(n);
     for (let sd = 0; sd < 2; sd++) for (let q = 0; q < LANES; q++) {
@@ -252,6 +259,6 @@
 
   F1.AIRoad = {
     pitRun, HOT_LOAD, loadAt, relS, insideOf, bucket10, runAfter, nextCornerSign, lineBend, turnOf, gripV, bendV, sweepIn, brakeRoom, relTo,
-    edgeOf, laneTable, laneK, across, slopeOf, turnIn, latV, halfOf, outBy, upcomingZone, profAt,
+    edgeOf, laneTable, forgetLanes, laneK, across, slopeOf, turnIn, latV, halfOf, outBy, upcomingZone, profAt,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

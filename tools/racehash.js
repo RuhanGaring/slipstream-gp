@@ -7,13 +7,16 @@
 //   node tools/racehash.js --twice            this folder against itself: does it repeat?
 //   --only=rain,pits     some of the races    --skip=a,b    leave fields of these names out (one that a change adds)
 //   --with='{"safetyCar":"off"}'            races of the last folder get these settings too: does an option change how cars drive?
+//   --after='{"team":4,"difficulty":1}'     the last folder drives another race with these settings on the circuit first, in
+//                        the same page: does it leave anything behind? (one folder: held against itself in a fresh page)
 //   JOBS=2 node ...      how many at once (half the processor's threads otherwise)
 // The sums hold for one version of Node only (sines and powers may differ in the last bit): compare folders, not notes.
 // Not in it: several players (tools/nettest.js), the race's own thread and what it sends the page (tools/rewindtest.js),
 // real keyboards, pads and wheels, and everything drawn. Of js/car.js step these races run 97 %: not the classic physics model.
 // Of js/race.js step not the end of a race, the player's own pit stop, a car put back on the road, front wing damage only.
 'use strict';
-const path = require('path'), os = require('os'), DT = 1 / 240;
+const path = require('path'), os = require('os'), DT = 1 / 240; // s
+const BEFORE = 20; // s of another race, with --after
 const FULL = { damage: 'full', abs: true, tc: 1, autoGear: true, steerAssist: 1 };
 const RACES = {
   // name: [circuit, seconds, settings, what happens on the way]
@@ -29,7 +32,7 @@ const RACES = {
 };
 
 if (require.main !== module) module.exports = { summer, addTiny }; // (tools/restarttest.js, tools/flystarttest.js)
-else if (process.argv[2] === '--race') run(process.argv[3], process.argv[4], (process.argv[5] || '').split(','), JSON.parse(process.argv[6] || '{}')).then(r => { process.stdout.write('\n@' + JSON.stringify(r) + '\n', () => process.exit(0)); }, e => { console.error(e); process.exit(1); });
+else if (process.argv[2] === '--race') run(process.argv[3], process.argv[4], (process.argv[5] || '').split(','), JSON.parse(process.argv[6] || '{}'), process.argv[7]).then(r => { process.stdout.write('\n@' + JSON.stringify(r) + '\n', () => process.exit(0)); }, e => { console.error(e); process.exit(1); });
 else main();
 
 // a small circuit imported from another game, as `tiny`
@@ -40,13 +43,25 @@ async function addTiny(F1) {
   F1.RealData.tiny = D;
 }
 
-async function run(root, name, skip, extra) {
+function driveBefore(R, cfg) {
+  const race = R.create(cfg);
+  race.autoPlayer = true;
+  race.thinkOff = true;
+  for (let k = 0; k < BEFORE / DT; k++) {
+    R.step(race, DT);
+    race.fx.length = race.events.length = 0;
+  }
+}
+
+async function run(root, name, skip, extra, after) {
   process.env.GEN2 = '1';
   const say = console.log; console.log = () => {};
   const F1 = require(path.resolve(root, 'tools/load.js'))(['util.js', 'tracks.js', 'car.js', 'damage.js', 'softbody.js', 'setup.js', 'raceline.js', 'lines.js', 'limits.js', 'data.js', 'ai.js', 'race.js', 'flashback.js', 'acmesh.js', 'accore.js']);
   const [track, secs, set, what] = RACES[name], R = F1.Race;
   if (track === 'tiny') await addTiny(F1);
-  const race = R.create(Object.assign({ track, mode: 'sim', laps: 5, difficulty: 4, team: 0, driver: 0, grid: 10, field: 20, weather: 'dry', assists: FULL }, set, extra));
+  const cfg = Object.assign({ track, mode: 'sim', laps: 5, difficulty: 4, team: 0, driver: 0, grid: 10, field: 20, weather: 'dry', assists: FULL }, set, extra);
+  if (after) driveBefore(R, Object.assign({}, cfg, JSON.parse(after)));
+  const race = R.create(cfg);
   const me = race.player, out = [], met = { stops: 0, sc: new Set(), hits: new Set(), out: new Set(), wet: 0, lap: 0, back: 0 };
   race.autoPlayer = what !== 'hands'; race.thinkOff = what !== 'think';
   race.physLod = name === 'arcade'; // (the lighter physics of cars far away, as on the slowest phones)
@@ -116,7 +131,7 @@ function main() {
   const crypto = require('crypto'), { spawn } = require('child_process'), args = process.argv.slice(2), opt = n => { const a = args.find(x => x.startsWith('--' + n + '=')); return a ? a.slice(n.length + 3) : ''; };
   const roots = args.filter(a => !a.startsWith('--')).map(d => path.resolve(d)), here = path.join(__dirname, '..');
   if (!roots.length) roots.push(here);
-  if (args.includes('--twice')) roots.splice(1, 9, roots[0]);
+  if (args.includes('--twice') || opt('after') && roots.length === 1) roots.splice(1, 9, roots[0]);
   const only = opt('only').split(',').filter(Boolean), names = Object.keys(RACES).filter(n => !only.length || only.includes(n)), t0 = Date.now();
   if (!names.length) { console.error('no race of that name; there are: ' + Object.keys(RACES).join(' ')); process.exit(2); }
   // (the longest first)
@@ -125,7 +140,7 @@ function main() {
   const md5 = o => crypto.createHash('md5').update(JSON.stringify(o)).digest('hex').slice(0, 12);
   const next = () => {
     while (going < Math.max(1, +process.env.JOBS || Math.floor(os.cpus().length / 2)) && queue.length) {
-      const [n, i] = queue.shift(), p = spawn(process.execPath, [__filename, '--race', roots[i], n, opt('skip'), i === roots.length - 1 ? opt('with') : ''], { stdio: ['ignore', 'pipe', 'pipe'] });
+      const [n, i] = queue.shift(), p = spawn(process.execPath, [__filename, '--race', roots[i], n, opt('skip'), i === roots.length - 1 ? opt('with') : '', i === roots.length - 1 ? opt('after') : ''], { stdio: ['ignore', 'pipe', 'pipe'] });
       going++; try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e) { /* gone already */ }
       let o = '', e = ''; p.stdout.on('data', d => { o += d; }); p.stderr.on('data', d => { e += d; });
       p.on('close', (code, sig) => { going--; const m = /\n@(.*)\n$/.exec(o); (got[n] = got[n] || [])[i] = m ? JSON.parse(m[1]) : { error: (sig || 'exit ' + code) + ' ' + e.trim().split('\n').slice(-12).join('\n') }; if (got[n].filter(Boolean).length === roots.length) tell(n); next(); });
