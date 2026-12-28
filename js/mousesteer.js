@@ -1,5 +1,5 @@
-// Mouse steering. Right click in a race toggles it. With pointer lock the mouse turns a virtual
-// wheel (relative movement); without it the cursor's distance from the screen
+// Mouse steering. Right click in a race toggles it. The mouse is locked and turns a virtual wheel
+// (relative movement). In a browser that never gives the lock, the cursor's distance from the screen
 // centre is the steering position. Deadzone, curve, smoothing, self-centring and
 // sensitivity come from Settings.
 (function (G) {
@@ -7,8 +7,12 @@
   const F1 = G.F1, U = F1.U, HUD = F1.HUD, Audio = F1.Audio;
 
   const CURVES = { linear: 1, progressive: 1.6, aggressive: 2.3 };
-  const PER_PX = 0.0025; // (of the full lock, with the mouse locked)
+  const PER_COUNT = 0.0034; // (of the full lock, for one step of the mouse)
   const FULL_AT = 0.4; // (without the lock: full lock at this share of the screen's width off its centre)
+  // The movement as the mouse sends it. Otherwise it comes from the hidden cursor, which Windows speeds up
+  // and the browser keeps putting back in the middle: a report of that move turned the wheel by itself.
+  const AS_SENT = { unadjustedMovement: true };
+  const NO_LOCK_AFTER = 4; // (seconds of driving; Chrome refuses the lock for a good second after Esc)
 
   class MouseSteer {
     // canvas: what the mouse is locked to; pause: stops the race when the player leaves the lock
@@ -22,6 +26,7 @@
       this.out = 0;
       this.x = null;
       this.locked = false;
+      this.unlockedFor = 0; // (seconds of driving)
       this.quiet = false; // (the game itself gives the lock back)
       this.forHud = { locked: false, raw: 0, out: 0, dead: 0 };
       this.listen();
@@ -35,32 +40,52 @@
       window.addEventListener('contextmenu', e => e.preventDefault());
       window.addEventListener('mousedown', e => {
         if (e.button === 2 && this.driving) this.set(!this.on);
+        else this.lockAgain();
       });
+      window.addEventListener('keydown', () => this.lockAgain());
       window.addEventListener('mousemove', e => this.moved(e));
       document.addEventListener('pointerlockchange', () => this.lockChanged());
     }
 
     moved(e) {
       if (!this.on) return;
+      this.v = U.clamp(this.v + e.movementX * PER_COUNT * this.gain, -1, 1);
+      this.x = e.clientX;
+    }
+
+    get gain() {
       const st = this.game.settings;
-      if (this.locked) this.v = U.clamp(this.v + e.movementX * PER_PX * st.mSens * (st.mInvert ? -1 : 1), -1, 1);
-      else this.x = e.clientX;
+      return st.mInvert ? -st.mSens : st.mSens;
+    }
+
+    // the browser gives no lock: the cursor's place steers
+    get byCursor() {
+      return !this.locked && this.unlockedFor > NO_LOCK_AFTER;
     }
 
     lockChanged() {
       this.locked = document.pointerLockElement === this.canvas;
-      if (!this.locked && this.on && !this.quiet && this.driving) this.pause();
-      this.quiet = false;
+      this.unlockedFor = 0;
+      if (this.locked && !(this.on && this.driving)) this.unlock(); // (given too late, over a menu)
+      else if (!this.locked && this.on && !this.quiet && this.driving) this.pause();
+      if (!this.locked) this.quiet = false;
     }
 
-    lock() {
-      const refused = () => { this.locked = false; };
+    async lock() {
+      const { canvas } = this;
       try {
-        const asked = this.canvas.requestPointerLock();
-        if (asked && asked.catch) asked.catch(refused);
+        await canvas.requestPointerLock(AS_SENT).catch(err => {
+          if (err.name !== 'NotSupportedError') throw err;
+          return canvas.requestPointerLock();
+        });
       } catch (err) {
-        refused();
+        // (refused: the mouse still steers, and lockAgain asks once more)
       }
+    }
+
+    // The browser refused the lock: ask at the next key or click, which it wants to see first
+    lockAgain() {
+      if (this.on && this.driving && !this.locked) this.lock();
     }
 
     unlock() {
@@ -73,6 +98,7 @@
     resume() {
       if (!this.on) return;
       this.v = 0;
+      this.unlockedFor = 0;
       this.lock();
     }
 
@@ -80,6 +106,7 @@
       this.on = on;
       this.v = this.out = this.raw = 0;
       this.x = null;
+      this.unlockedFor = 0;
       if (on) this.lock();
       else this.unlock();
       HUD.mouse(on ? this.bar() : null);
@@ -95,18 +122,18 @@
 
     // where the mouse has the steering, before the player's curve
     position(dt) {
-      const st = this.game.settings;
-      if (this.locked) {
-        // self-centring pulls the virtual wheel back when the mouse is still
-        if (st.mCentre > 0) this.v *= Math.exp(-st.mCentre * dt);
-        return this.v;
+      if (!this.locked) this.unlockedFor += dt;
+      if (this.byCursor && this.x != null) {
+        const width = window.innerWidth;
+        return U.clamp((this.x - width / 2) / (width * FULL_AT) * this.gain, -1, 1);
       }
-      const width = window.innerWidth;
-      return U.clamp((this.x - width / 2) / (width * FULL_AT) * st.mSens * (st.mInvert ? -1 : 1), -1, 1);
+      // self-centring pulls the virtual wheel back when the mouse is still
+      const { mCentre } = this.game.settings;
+      if (mCentre > 0) this.v *= Math.exp(-mCentre * dt);
+      return this.v;
     }
 
     steer(dt) {
-      if (!this.locked && this.x == null) return 0;
       const st = this.game.settings, raw = this.raw = this.position(dt), far = Math.abs(raw);
       const past = far <= st.mDead ? 0 : (far - st.mDead) / (1 - st.mDead);
       const want = Math.pow(past, CURVES[st.mCurve] || 1) * Math.sign(raw);
@@ -117,7 +144,7 @@
     // what the HUD's bar shows
     bar() {
       const { forHud } = this;
-      forHud.locked = this.locked;
+      forHud.locked = !this.byCursor;
       forHud.raw = this.raw;
       forHud.out = this.out;
       forHud.dead = this.game.settings.mDead;
