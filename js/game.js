@@ -97,9 +97,9 @@
     ultra: { aniso: 16, aoSamples: 16, shadowRes: 2, shadowSoft: 1, grassDensity: 1, grassDist: 180, grassLod: 17, liveRefl: 2 },
     high: { liveRefl: 1 },
     medium: { aoSamples: 8, grassDensity: 0.6, grassDist: 70, grassLod: 9 },
-    low: { onboardCam: 'clean', dprCap: 1, aniso: 4, grass: false, trees: 0.6, carNear: 22, carFar: 90, particles: 500, skids: 4500, dispHz: 8 },
-    potato: { onboardCam: 'clean', dprCap: 1, aniso: 2, grass: false, roadShade: false, trees: 0.33, boards: false, viewDist: 3000, carNear: 12, carFar: 60, carDraw: 350, particles: 300, skids: 3000, debris: 20, dispHz: 6, catchup: 8 },
-    rock: { onboardCam: 'clean', dprCap: 1, aniso: 1, grass: false, roadShade: false, trees: 0.12, treeDist: 700, boards: false, backdrop: false, viewDist: 1600, carNear: 2.5, carFar: 30, carDraw: 250, particles: 150, skids: 1500, debris: 10, dispHz: 4, rainK: 0.4, physLod: true, catchup: 8 },
+    low: { dprCap: 1, aniso: 4, grass: false, trees: 0.6, carNear: 22, carFar: 90, particles: 500, skids: 4500, dispHz: 8 },
+    potato: { dprCap: 1, aniso: 2, grass: false, roadShade: false, trees: 0.33, boards: false, viewDist: 3000, carNear: 12, carFar: 60, carDraw: 350, particles: 300, skids: 3000, debris: 20, dispHz: 6, catchup: 8 },
+    rock: { dprCap: 1, aniso: 1, grass: false, roadShade: false, trees: 0.12, treeDist: 700, boards: false, backdrop: false, viewDist: 1600, carNear: 2.5, carFar: 30, carDraw: 250, particles: 150, skids: 1500, debris: 10, dispHz: 4, rainK: 0.4, physLod: true, catchup: 8 },
   };
   for (const k in GFX_PRESETS) Object.assign(GFX_PRESETS[k], ADV, ADV_P[k], F1.GfxDetail.PRESETS[k]);
   Game.GFX_ADV = ADV;

@@ -1290,7 +1290,9 @@ float rmH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
     if (F1.Kit) F1.Kit.lodK = DETAIL.KIT_LOD[GFX.trackside];
     if (F1.R3EzTree) F1.R3EzTree.setLite(GFX.treeModels === 'simple');
     U_CROWDN.value = GFX.crowdDist;
-    F1.R3Shadow.setQuality(GFX.shadows, { res: GFX.shadowRes, dist: GFX.shadowDist, soft: GFX.shadowSoft, oneSlice: GFX.materials === 'simple' });
+    F1.R3Shadow.setQuality(GFX.shadows, {
+      res: GFX.shadowRes, dist: GFX.shadowDist, soft: GFX.shadowSoft, oneSlice: GFX.materials === 'simple',
+    });
     renderer.shadowMap.needsUpdate = true;
     if (state.grass) { state.grass.visible = grassOn(); F1.R3Grass.setQuality(state.grass, grassQ()); }
     if (state.wx) state.wx.density = GFX.rainK;
