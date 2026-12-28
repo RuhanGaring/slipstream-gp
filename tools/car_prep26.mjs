@@ -22,6 +22,10 @@
 // pair of names, up to 16 mm deep. raiseLayer lifts them through the winglet, so both names show twice. No rule tells
 // them from good lettering (steering wheels and other halos lie as deep and as covered), so after converting this car take
 // the hidden pieces of mclaren_decals out again (111 faces of the full level, see commit 57a8254).
+//
+// The same goes for r26.car. One picture serves the nose, read from the front, and the top of the halo, read from the
+// driver's seat. On both levels the halo patch's texture coordinates are turned by half a turn about the logo's middle:
+// sauber_decals.005 about (0.6787, 0.0447).
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
