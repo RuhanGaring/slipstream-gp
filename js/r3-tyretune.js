@@ -773,12 +773,13 @@
   // The car bodies' shading (js/r3-car.js bodyTune): for all cars, then each team's own on top
   // (multipliers multiply, the + values add). Everything but the tyres, rims, brake discs and mirrors' glass.
   // (the defaults for all cars are matched to F1 25 in clear daylight, 2026-12-29. Against the sunlit road, white paint is
-  // 3.5 to 4.3 times as bright there and red 0.2 to 0.35; with the sun at full ours were 6.6 and 0.9)
+  // 3.5 to 4.3 times as bright there and red 0.2 to 0.35; with the sun at full ours were 6.6 and 0.9. The colour
+  // brightness of 1.5 on top is the owner's, the same day)
   const BODY = [
     ['spec', 'Sun highlight (specular, x)', 0, 2, 1], ['env', 'Sky reflection (x)', 0, 2, 0.85],
     ['cc', 'Clear coat amount (x)', 0, 2, 1], ['ccr', 'Clear coat roughness (+)', -0.2, 0.6, 0],
     ['rough', 'Roughness (+)', -0.4, 0.6, 0], ['metal', 'Metalness (+)', -0.5, 1, -0.5],
-    ['bright', 'Colour brightness (x)', 0.3, 2, 1], ['sat', 'Colour saturation (x)', 0, 2, 1],
+    ['bright', 'Colour brightness (x)', 0.3, 2, 1.5], ['sat', 'Colour saturation (x)', 0, 2, 1],
     ['sun', 'Sunlit light (x)', 0, 2, 0.6], ['shade', 'Shade light (x)', 0, 3, 1],
   ];
   const TEAMS = ((F1.Data && F1.Data.TEAMS) || []).filter(t => t.car);
@@ -838,7 +839,7 @@
         // strength 3 since 2026-12-18; one saturation for every circuit and neutral sunlight since 2026-12-22; the cars' paint
         // matched to F1 25 since 2026-12-29)
         const OLD = { tunCarDay: 0.53, physDiffPower: 18, physDiffPre: 0, ambSky: 0.6, ambSkySat: 1, satAll: 2, satGAll: 1, lookWarm: 0.5, sunWB: 5500,
-          bd__spec: 2, bd__env: 0.38, bd__rough: -0.4, bd__sun: 1, bd_ferro_bright: 1.5, bd_ferro_sat: 0.55, bd_meridian_spec: 2 };
+          bd__spec: 2, bd__env: 0.38, bd__rough: -0.4, bd__bright: 1, bd__sun: 1, bd_ferro_bright: 1.5, bd_ferro_sat: 0.55, bd_meridian_spec: 2 };
         const sc = Object.assign({}, o.scene);
         for (const k in OLD) if (sc[k] === OLD[k]) delete sc[k];
         if (open && o.base === baseOf()) {
