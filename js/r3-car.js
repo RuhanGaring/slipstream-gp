@@ -528,15 +528,19 @@
     if (/disc/i.test(n)) return 'disc';
     if (/lcd|led|kers|indicator|revs|whitelight|tag_|light/i.test(n)) return 'lamp';
     if (/cinture|cockpit|black_s|^black|negro|plastic|foam|chrome_ao/i.test(n)) return 'trim';
-    if (/carbon|steeringwhee|_sw(\.|$)|^sw_/i.test(n)) return 'carbon';
+    if (/steeringwhee|_sw(\.|$)|^sw_/i.test(n)) return 'wheel';
+    if (/carbon/i.test(n)) return 'carbon';
     return 'paint'; // liveries, decals, details, generics, numbers, the T-cam pod
   }
   const SURF = {
     // gloss livery: a dielectric base coat under a clear coat (a touch satin, its sky reflection a
     // little under full: a race car's coat is dulled by dust, wax haze and fine wear)
     paint: { metalness: 0, roughness: 0.47, clearcoat: 1, clearcoatRoughness: 0.085, envMapIntensity: 0.88 },
-    // carbon fibre: resin-filled weave under a clear resin coat
-    carbon: { metalness: 0, roughness: 0.49, clearcoat: 0.6, clearcoatRoughness: 0.21, envMapIntensity: 0.88 },
+    // carbon fibre left bare (halo, wings, floor): a matte resin with a trace of gloss. Under a full coat the halo flashed
+    // white along its whole length in the sun
+    carbon: { metalness: 0, roughness: 0.55, clearcoat: 0.12, clearcoatRoughness: 0.5, envMapIntensity: 0.88 },
+    // the steering wheel: carbon under a clear resin coat
+    wheel: { metalness: 0, roughness: 0.49, clearcoat: 0.6, clearcoatRoughness: 0.21, envMapIntensity: 0.88 },
     tyre: { metalness: 0, roughness: 0.86 },
     rim: { metalness: 0.75, roughness: 0.36, clearcoat: 0.3, clearcoatRoughness: 0.3 },
     disc: { metalness: 0.6, roughness: 0.55 },
@@ -545,6 +549,13 @@
     trim: { metalness: 0, roughness: 0.82 },
     lamp: { metalness: 0, roughness: 0.4 },
   };
+  // A material's own colour. The weave's pictures are near black: twice as light, bare carbon in the sun is as grey as an
+  // onboard camera shows it.
+  const CARBON_LIGHT = 2;
+  function baseColour(o) {
+    const k = surface(o.n) === 'carbon' ? CARBON_LIGHT : 1;
+    return new THREE.Color().setRGB(o.c[0] * k, o.c[1] * k, o.c[2] * k);
+  }
   // The cockpit opening, in the car frame (the cars are placed so their steering wheels line up, so their cockpits do
   // too). In there the inboard faces of the painted bodywork are the bare, matt carbon of a real tub. How much light
   // reaches them, and every other surface in and round the opening, is js/r3-cockpitlight.js's.
@@ -626,7 +637,7 @@
   // reads its team's uniforms, at the near, mid and far levels alike, so a change shows at once.
   //   uBdA: sun highlight (x), sky reflection (x), clear coat (x), clear coat roughness (+)
   //   uBdB: roughness (+), metalness (+), colour brightness (x), colour saturation (x)
-  //   uBdC: sunlit diffuse light (x), shade diffuse light (x)
+  //   uBdC: sunlit diffuse light (x; the sun's only, the lamps at night keep theirs), shade diffuse light (x)
   const BODY_DEF = { spec: 1, env: 1, cc: 1, ccr: 0, rough: 0, metal: 0, bright: 1, sat: 1, sun: 1, shade: 1 }, BODY_ADD = { ccr: 1, rough: 1, metal: 1 };
   const BODY = new Map(), BODY_CAR = new Map(), BODY_ALL = Object.assign({}, BODY_DEF);
   const bodyKey = team => team.car + '|' + (team.hue || 0);
@@ -655,7 +666,7 @@
       // (after every other setting of the clear coat: the far level's per-vertex one, the cockpit's)
       .replace('#include <lights_fragment_begin>', '#ifdef USE_CLEARCOAT\n  material.clearcoat = clamp(material.clearcoat * uBdA.z, 0.0, 1.0); material.clearcoatRoughness = clamp(material.clearcoatRoughness + uBdA.w, 0.0525, 1.0);\n#endif\n#include <lights_fragment_begin>')
       // (the clear coat's own highlight and reflection too: on the paint they are most of the gloss)
-      .replace('#include <aomap_fragment>', '  reflectedLight.directSpecular *= uBdA.x; reflectedLight.indirectSpecular *= uBdA.y; reflectedLight.directDiffuse *= uBdC.x; reflectedLight.indirectDiffuse *= uBdC.y;\n#ifdef USE_CLEARCOAT\n  clearcoatSpecularDirect *= uBdA.x; clearcoatSpecularIndirect *= uBdA.y;\n#endif\n#include <aomap_fragment>');
+      .replace('#include <aomap_fragment>', '  reflectedLight.directSpecular *= uBdA.x; reflectedLight.indirectSpecular *= uBdA.y; reflectedLight.directDiffuse *= mix(uBdC.x, 1.0, uFloodOn); reflectedLight.indirectDiffuse *= uBdC.y;\n#ifdef USE_CLEARCOAT\n  clearcoatSpecularDirect *= uBdA.x; clearcoatSpecularIndirect *= uBdA.y;\n#endif\n#include <aomap_fragment>');
   }
   // A team running another's car in its own colours: the base colour's hue turned, its luma kept. The angle is a uniform
   // (cosine, sine; 1, 0 leaves the paint alone), so that every team's car is drawn by the same programs.
@@ -675,7 +686,7 @@
   function carMat(o, C, hue, BU) {
     const T = i => (i >= 0 ? C.tex[i] : null), kind = surface(o.n);
     const p = Object.assign({
-      color: new THREE.Color().setRGB(o.c[0], o.c[1], o.c[2]), map: T(o.map), normalMap: o.ns ? T(o.nmap) : null,
+      color: baseColour(o), map: T(o.map), normalMap: o.ns ? T(o.nmap) : null,
       emissiveMap: T(o.emap), emissive: new THREE.Color().setRGB(o.e[0], o.e[1], o.e[2]),
       side: THREE.DoubleSide, transparent: o.a === 'B', opacity: o.c[3], alphaTest: o.a === 'M' ? o.cut : 0,
     }, SURF[kind]);
@@ -912,7 +923,7 @@
         if (o.a === 'O') defines.SOLID = 1;
         if (surface(M.name || '') === 'tyre') defines[M.userData.tyMask ? 'TYMASK' : 'TYRE'] = 1;
         if (MD.hue && M.map) defines.HUE = 1;
-        const col = new THREE.Vector4(o.c[0], o.c[1], o.c[2], o.a === 'O' ? 1 : o.c[3]);
+        const base = baseColour(o), col = new THREE.Vector4(base.r, base.g, base.b, o.a === 'O' ? 1 : o.c[3]);
         const q = new THREE.Mesh(g, atlasMaterial(defines));
         q.frustumCulled = false;
         q.onBeforeRender = atlasDraw(M.map || null, col, turn);

@@ -772,21 +772,19 @@
   }
   // The car bodies' shading (js/r3-car.js bodyTune): for all cars, then each team's own on top
   // (multipliers multiply, the + values add). Everything but the tyres, rims, brake discs and mirrors' glass.
-  // (the defaults for all cars: the sun's highlight and the sky's reflection a little under full,
-  // the gloss read as a showroom's rather than a race car's in the open)
+  // (the defaults for all cars are matched to F1 25 in clear daylight, 2026-12-29. Against the sunlit road, white paint is
+  // 3.5 to 4.3 times as bright there and red 0.2 to 0.35; with the sun at full ours were 6.6 and 0.9)
   const BODY = [
-  // (env 0.38, was 1.5: the owner's, 2026-12-29. At 1.5 the red car measured like F1 25's Ferrari from its T-cam at Monza,
-  // with a broad sky sheen on all that faces up)
-    ['spec', 'Sun highlight (specular, x)', 0, 2, 2], ['env', 'Sky reflection (x)', 0, 2, 0.38],
+    ['spec', 'Sun highlight (specular, x)', 0, 2, 1], ['env', 'Sky reflection (x)', 0, 2, 0.85],
     ['cc', 'Clear coat amount (x)', 0, 2, 1], ['ccr', 'Clear coat roughness (+)', -0.2, 0.6, 0],
-    ['rough', 'Roughness (+)', -0.4, 0.6, -0.4], ['metal', 'Metalness (+)', -0.5, 1, -0.5],
+    ['rough', 'Roughness (+)', -0.4, 0.6, 0], ['metal', 'Metalness (+)', -0.5, 1, -0.5],
     ['bright', 'Colour brightness (x)', 0.3, 2, 1], ['sat', 'Colour saturation (x)', 0, 2, 1],
-    ['sun', 'Sunlit light (x)', 0, 2, 1], ['shade', 'Shade light (x)', 0, 3, 1],
+    ['sun', 'Sunlit light (x)', 0, 2, 0.6], ['shade', 'Shade light (x)', 0, 3, 1],
   ];
   const TEAMS = ((F1.Data && F1.Data.TEAMS) || []).filter(t => t.car);
-  // (each team's own starting values: sf26's red texture is darker and purer than the paint F1 25 shows; the silver car's are
-  // the owner's, more sun and less sky)
-  const TEAM_BODY = { ferro: { bright: 1.5, sat: 0.55 }, meridian: { spec: 2, env: 0.34 } };
+  // (each team's own starting values: sf26's red texture is a little purer than the paint F1 25 shows; w17's black halo is
+  // painted, not bare carbon, and under the whole sky it looked like grey plastic)
+  const TEAM_BODY = { ferro: { sat: 0.8 }, meridian: { env: 0.34 } };
   {
     const rows = [];
     for (const [p, label, min, max, def] of BODY) rows.push({ group: 'Car body: all cars', key: 'bd__' + p, label, type: 'f', min, max, step: 0.005, def, bd: '', p });
@@ -837,8 +835,11 @@
       if (o && o.values) {
         // (a tunnel value still at an earlier default was never touched: it takes the new default; the diff rows'
         // defaults show the 2026 car's own clutch pack since 2026-12-13, 8 per cent and 45 Nm; the shade's sky colour 2 and its
-        // strength 3 since 2026-12-18; one saturation for every circuit and neutral sunlight since 2026-12-22)
-        const OLD = { tunCarDay: 0.53, physDiffPower: 18, physDiffPre: 0, ambSky: 0.6, ambSkySat: 1, satAll: 2, satGAll: 1, lookWarm: 0.5, sunWB: 5500 }, sc = Object.assign({}, o.scene);
+        // strength 3 since 2026-12-18; one saturation for every circuit and neutral sunlight since 2026-12-22; the cars' paint
+        // matched to F1 25 since 2026-12-29)
+        const OLD = { tunCarDay: 0.53, physDiffPower: 18, physDiffPre: 0, ambSky: 0.6, ambSkySat: 1, satAll: 2, satGAll: 1, lookWarm: 0.5, sunWB: 5500,
+          bd__spec: 2, bd__env: 0.38, bd__rough: -0.4, bd__sun: 1, bd_ferro_bright: 1.5, bd_ferro_sat: 0.55, bd_meridian_spec: 2 };
+        const sc = Object.assign({}, o.scene);
         for (const k in OLD) if (sc[k] === OLD[k]) delete sc[k];
         if (open && o.base === baseOf()) {
           T().set(o.values);
