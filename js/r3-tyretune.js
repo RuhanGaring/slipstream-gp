@@ -153,6 +153,10 @@
     // F1 25's tree shade at Albert Park 0.98 against 0.75. The car's own shadow stays bluer, as F1 25's does)
     { group: 'Shade colour (sky tint)', key: 'ambSkyCap', label: 'Bluest the shade can go (blue channel of the light; 1.1 gives F1 25\u2019s street shade on screen)', type: 'f', min: 1, max: 6, step: 0.01, def: 1.1 },
     { group: 'Shade colour (sky tint)', key: 'ambHue', label: 'Clear sky\u2019s hue in the shade (240 blue, 180 cyan)', type: 'f', min: 180, max: 240, step: 1, def: 226 },
+    {
+      group: 'Shade colour (sky tint)', key: 'ambSkyOwn', type: 'f', min: 0, max: 1, step: 0.01, def: 0.5,
+      label: 'The sky\u2019s own blue on top, as in the cockpit (0 none, 1 all of it)',
+    },
     { group: 'Shade colour (sky tint)', key: 'ambTint', label: 'Your own tint on top (shadowed parts only)', type: 'c', def: '#ffffff' },
     { group: 'Shade colour (sky tint)', key: 'ambNight', label: 'Sky tint kept at night (share; the floodlights\u2019 fill is not the sky\u2019s)', type: 'f', min: 0, max: 1, step: 0.01, def: 0 },
     // the darks: what shades a car and the road round it

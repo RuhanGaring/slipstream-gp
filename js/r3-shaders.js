@@ -79,6 +79,7 @@
     uCkFlat: { value: 0 }, // and how much lighter still by day (render3d.js lightLevels)
     uCkCloud: { value: 0 }, // the cloud's light in the open, in place of the sun's
     uCkSky: { value: new THREE.Color(1, 1, 1) }, // the sky's colour in the cockpit's shade (render3d.js cockpitSky)
+    uCkTint: { value: new THREE.Color(1, 1, 1) }, // and of the shade's light there before that is added: its uAmbTint
     uCkBounce: { value: 1 }, // the light sunlit suit, gloves and paint throw into the cockpit (js/r3-cockpitlight.js)
     // (the sky in a wet road, wxSky below: uSkyAll the whole sky over the probe's share of it, the rest being the hemisphere's
     // even light, which has no reflection; uSkyEven the cloud drawn over the photographed sky, its level against the probe's

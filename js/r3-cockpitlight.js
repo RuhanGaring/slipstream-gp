@@ -410,6 +410,7 @@
   const DIRECT_SHARE = 'r3Dir / max(r3Dir + r3Ind, 1e-5)';
   const SHARE_LEFT_OPEN = '1.0 - vCk.a * r3Ind / max(r3Dir + r3Ind, 1e-5)';
   function patch(shader) {
+    shader.uniforms.uAmbTint = F1.R3S.U.uCkTint;
     const constants = `const float BRIGHTEST = ${F1.Assets.cockpitLight.brightest.toFixed(3)};\n`;
     shader.vertexShader = shader.vertexShader
       .replace('void main() {', constants + SHOWN + VERTEX_HEAD + 'void main() {')

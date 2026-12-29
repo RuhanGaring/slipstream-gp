@@ -14231,8 +14231,8 @@ void main() {
   // photograph). Only its colour is used (scaled to a luminance of 1), so the shade's brightness stays
   // what the Ambient slider sets. The F7 panel's Light tab: how much of the sky's colour (ambSky), how
   // strongly its colour counts (ambSkySat), a colour of the panel's own on top (ambTint), the share kept
-  // at night (ambNight), the clear sky's hue (ambHue). uAmbTint colours the ambient light only where the sun does not
-  // reach (js/r3-shaders.js), sunlit surfaces keep theirs.
+  // at night (ambNight), the clear sky's hue (ambHue), and how far it goes from there to the sky's own blue (ambSkyOwn).
+  // uAmbTint colours the ambient light only where the sun does not reach (js/r3-shaders.js), sunlit surfaces keep theirs.
   const _ambSky = new THREE.Color(), _ambP = new THREE.Color(), _ambU = new THREE.Color(), PROBE_MEAN = new WeakMap();
   function probeSkyMean(H) {
     let m = PROBE_MEAN.get(H);
@@ -14310,9 +14310,13 @@ void main() {
       const m = Math.min(1, dn > 1e-6 ? (1 - lo) / dn : 1, up > 1e-6 ? (hi - 1) / up : 1);
       if (m < 1) T.setRGB(1 + (T.r - 1) * m, 1 + (T.g - 1) * m, 1 + (T.b - 1) * m).multiplyScalar(1 / Math.max(1e-6, lumC(T))); }
     cockpitSky(T);
+    // (the cockpit has its own share of the sky's blue in its own light: it keeps the weak colour. The rest of the scene's
+    // shade takes half of that blue, the owner's choice of 2026-12-29: with all of it a street in shade turned teal)
+    F1.R3S.U.uCkTint.value.copy(T);
+    T.lerp(F1.R3S.U.uCkSky.value, SV('ambSkyOwn', 0.5));
   }
-  // The sky's colour for the cockpit's shade (js/r3-cockpitlight.js), from the colour the road's shade has: that one is kept
-  // weak, and nearer to violet than the sky is, for grey asphalt; carbon and white cloth in a car show the sky's own blue.
+  // The sky's own colour, for the cockpit's shade (js/r3-cockpitlight.js) and in part the scene's: from the weak colour found
+  // above, which is weaker and nearer to violet than the sky is; carbon and white cloth in a car show the sky's own blue.
   // A warm sky's colour and a cloudy sky's grey stay as they are. The luminance is 1.
   const COCKPIT_SKY = { strength: 6.5, green: 0.5 }; // (green: how far it lies from red to blue)
   function cockpitSky(road) {
