@@ -75,7 +75,7 @@
     uCkAlb: { value: 0.05 }, // the bare carbon inside the cockpit: satin, a twentieth of the light comes back (js/r3-car.js)
     uCkShown: { value: 5 }, // how much lighter the camera shows the cockpit's deepest shade than it is (js/r3-cockpitlight.js)
     uCkNight: { value: 5.5 }, // the same by night
-    uCkVeil: { value: 0.005 }, // and what the camera's glass scatters over that shade, a share of the light outside
+    uCkVeil: { value: 0 }, // and what the camera's glass scatters over that shade, a share of the light outside
     uCkFlat: { value: 0 }, // and how much lighter still by day (render3d.js lightLevels)
     uCkCloud: { value: 0 }, // the cloud's light in the open, in place of the sun's
     uCkSky: { value: new THREE.Color(1, 1, 1) }, // the sky's colour in the cockpit's shade (render3d.js cockpitSky)

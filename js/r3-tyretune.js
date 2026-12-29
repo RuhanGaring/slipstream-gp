@@ -253,7 +253,7 @@
     { group: 'Shade and darks', key: 'ckShown', label: 'Cockpit: shade as an onboard camera shows it (x)',
       type: 'f', min: 1, max: 12, step: 0.1, def: 5, u: 'uCkShown' },
     { group: 'Shade and darks', key: 'ckVeil', label: 'Cockpit: haze of the camera\u2019s glass over the shade',
-      type: 'f', min: 0, max: 0.04, step: 0.001, def: 0.005, u: 'uCkVeil' },
+      type: 'f', min: 0, max: 0.04, step: 0.001, def: 0, u: 'uCkVeil' },
     { group: 'Shade and darks', key: 'ckBounce', label: 'Cockpit: light from sunlit suit, gloves and paint (x)',
       type: 'f', min: 0, max: 3, step: 0.01, def: 1, u: 'uCkBounce' },
     { group: 'Shade and darks', key: 'ssao', label: 'Screen-space occlusion (corners, crevices)', type: 'f', min: 0, max: 1.5, step: 0.01, def: 0.6, post: 'ao' },
@@ -775,19 +775,18 @@
   // (the defaults for all cars: the sun's highlight and the sky's reflection a little under full,
   // the gloss read as a showroom's rather than a race car's in the open)
   const BODY = [
-  // (env 0.85 to 1.5, 2026-12-21: F1 25's Ferrari seen from its T-cam at Monza on a clear afternoon carries a broad sky
-  // sheen on its upper surfaces, its red lifted to sRGB mid (116-154, 40-66, 42-69) and sunlit (168-184, 58-94, 66-98);
-  // ours read (91-121, 15-19, 18-22) and (127-151, 33-40, 30-40), half as bright and a pure deep red)
-    ['spec', 'Sun highlight (specular, x)', 0, 2, 2], ['env', 'Sky reflection (x)', 0, 2, 1.5],
+  // (env 0.38, was 1.5: the owner's, 2026-12-29. At 1.5 the red car measured like F1 25's Ferrari from its T-cam at Monza,
+  // with a broad sky sheen on all that faces up)
+    ['spec', 'Sun highlight (specular, x)', 0, 2, 2], ['env', 'Sky reflection (x)', 0, 2, 0.38],
     ['cc', 'Clear coat amount (x)', 0, 2, 1], ['ccr', 'Clear coat roughness (+)', -0.2, 0.6, 0],
     ['rough', 'Roughness (+)', -0.4, 0.6, -0.4], ['metal', 'Metalness (+)', -0.5, 1, -0.5],
     ['bright', 'Colour brightness (x)', 0.3, 2, 1], ['sat', 'Colour saturation (x)', 0, 2, 1],
     ['sun', 'Sunlit light (x)', 0, 2, 1], ['shade', 'Shade light (x)', 0, 3, 1],
   ];
   const TEAMS = ((F1.Data && F1.Data.TEAMS) || []).filter(t => t.car);
-  // (each team's own starting values: sf26's red texture is darker and purer than the paint F1 25 shows (above); with
-  // these and the sky reflection at 1.5 it measures mid (111-146, 29-52, 32-40), sunlit (155-214, 49-86, 43-82))
-  const TEAM_BODY = { ferro: { bright: 1.5, sat: 0.55 } };
+  // (each team's own starting values: sf26's red texture is darker and purer than the paint F1 25 shows; the silver car's are
+  // the owner's, more sun and less sky)
+  const TEAM_BODY = { ferro: { bright: 1.5, sat: 0.55 }, meridian: { spec: 2, env: 0.34 } };
   {
     const rows = [];
     for (const [p, label, min, max, def] of BODY) rows.push({ group: 'Car body: all cars', key: 'bd__' + p, label, type: 'f', min, max, step: 0.005, def, bd: '', p });
@@ -829,19 +828,22 @@
   const fromOld = o => { const sc = Object.assign({}, o.scene); if (!(o.version >= 3)) for (const k of ['skyLv', 'carFill', 'duskFlood', 'nightLv', 'nightAeMax', 'nightBloom', 'nightLamps', 'sprayLit', 'ocWB', 'nightSat', 'sunAdapt']) delete sc[k]; return sc; };
   const baseOf = () => JSON.stringify([T().DEFAULTS, Object.fromEntries(Object.entries(SC.DEFAULTS).filter(([k]) => !/^(tun(Car|Wheel)|sat|gDead|gDSize|bd_|sun|glare|phys|px_|cam|ambSky|ambTint|ambNight|ambHue|look)/.test(k)))]);
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify({ base: baseOf(), values: T().values, scene: SC.values })); } catch (e) {} };
-  // the values kept from last time, unless the defaults have changed since
+  // the values kept from last time, unless the defaults have changed since; how the wheel feels in the hands is a player's
+  // own and stays in any case
   function restore() {
     if (!T()) return;
     try {
       const o = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (o && o.base === baseOf() && o.values) {
+      if (o && o.values) {
         // (a tunnel value still at an earlier default was never touched: it takes the new default; the diff rows'
         // defaults show the 2026 car's own clutch pack since 2026-12-13, 8 per cent and 45 Nm; the shade's sky colour 2 and its
         // strength 3 since 2026-12-18; one saturation for every circuit and neutral sunlight since 2026-12-22)
         const OLD = { tunCarDay: 0.53, physDiffPower: 18, physDiffPre: 0, ambSky: 0.6, ambSkySat: 1, satAll: 2, satGAll: 1, lookWarm: 0.5, sunWB: 5500 }, sc = Object.assign({}, o.scene);
         for (const k in OLD) if (sc[k] === OLD[k]) delete sc[k];
-        // (locked: only how the wheel feels in the hands, which is a player's own)
-        if (open) { T().set(o.values); SC.set(sc); } else SC.set(Object.fromEntries(SC_SCHEMA.filter(d => sc[d.key] != null && tabOf(SC, d) === 'ffb').map(d => [d.key, sc[d.key]])));
+        if (open && o.base === baseOf()) {
+          T().set(o.values);
+          SC.set(sc);
+        } else SC.set(Object.fromEntries(SC_SCHEMA.filter(d => sc[d.key] != null && tabOf(SC, d) === 'ffb').map(d => [d.key, sc[d.key]])));
       }
     } catch (e) {}
   }
