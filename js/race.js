@@ -309,6 +309,7 @@
     if (net) F1.NetSim.attach(race, cfg.net);
     if (cfg.ttArcade) arcadeTrial(race);
     if (cfg.fullBattery) fillBattery(race.player);
+    if (cfg.steadyTyres) race.player.steadyTyres = true; // (no wear and no change of temperature: js/car.js holdTyre)
     if (runUp) flyIn(race, runUp);
     return race;
   }

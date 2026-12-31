@@ -282,7 +282,7 @@
     antiDive: 0.22,
 
   };
-  // the default car is the overhaul (owner, 2026-12-02); the classic one only when a race asks for it (cfg.phys 'classic')
+  // the overhaul; the classic car only when a race asks for it (cfg.phys 'classic')
   const SPEC = Object.assign({}, SPEC_CLASSIC, SPEC_V2);
   // The overhaul with a freer car off the throttle ('free'), matched to measurements of LibreCorsa's 2026 car in the
   // same manoeuvres. The answer to the wheel was already level with it; these were not:
@@ -303,7 +303,10 @@
     brakeBias: 0.62, brakeMigP: 0.06, brakeMax: 34900,
   };
   const PHYSICS = { v2: SPEC, classic: SPEC_CLASSIC }; // (and 'free', once there are kits)
-  // the car of a physics model by its setting's name; the default for a name it does not know
+  // what the game is played with unless a player chose another (owner, 2026-12-31), and what every room of several players
+  // runs. A race that names no physics still runs SPEC, which the learned lines were driven on.
+  const DEFAULT_PHYSICS = 'free';
+  // the car of a physics model by its setting's name; SPEC for a name it does not know
   const specOf = phys => PHYSICS[phys] || SPEC;
   const muFit = (c3, Fz) => { const q = Math.min(16, Math.max(0.06, Fz / 1000)); return c3[0] + c3[1] * q + c3[2] * q * q; };
   // grip against camber (degrees), the reference's shape: a gain peaking at camOpt, less for positive camber
@@ -847,10 +850,16 @@
     return sens * (h0 - pk) + sens * d - sens * d * d / pk;
   }
 
-  // a new set of tyres on a wheel: no wear, graining, blisters, flat spot, dirt or heat history (pit stops, js/race.js; test laps)
+  // a tread as new: no wear, graining, blisters, flat spot or heat history
+  function freshTread(w) {
+    w.wear = w.grain = w.blister = w.flatSev = w.flatVib = w.cook = 0;
+    if (w.wz) w.wz[0] = w.wz[1] = w.wz[2] = 0; else w.wz = [0, 0, 0];
+    if (w.flat) w.flat.fill(0);
+  }
+  // a new set of tyres on a wheel, with nothing picked up off the road either (pit stops, js/race.js; test laps)
   function freshTyres(w) {
-    w.wear = 0; if (w.wz) w.wz[0] = w.wz[1] = w.wz[2] = 0; else w.wz = [0, 0, 0];
-    w.grain = 0; w.blister = 0; if (w.flat) w.flat.fill(0); w.flatSev = 0; w.flatVib = 0; w.dirt = 0; w.dirtT = 0; w.dirtM = 0; w.marb = 0; w.marbOn = 0; w.cook = 0;
+    freshTread(w);
+    w.dirt = w.dirtT = w.dirtM = w.marb = w.marbOn = 0;
   }
   // rain washes the rubber off the racing line, back toward a green track (0.3): in RUBBER_WASH seconds at full
   // rain, slower in lighter rain (js/race.js calls it every half second or so with the time since)
@@ -858,6 +867,11 @@
     const R = tr && tr.rubber; if (!R || !(rain > 0.02)) return;
     const k = 1 - Math.exp(-rain * dt / RUBBER_WASH);
     for (let i = 0; i < R.length; i++) R[i] += (0.3 - R[i]) * k;
+  }
+  // a time trial's tyre (c.steadyTyres): always as new and in the middle of its window. What it picks up off the road stays
+  function holdTyre(w, topt) {
+    freshTread(w);
+    setTyreTemp(w, topt);
   }
   function setTyreTemp(w, t) { w.temp = w.tS = w.tC = t; if (w.tz) w.tz[0] = w.tz[1] = w.tz[2] = t; else w.tz = [t, t, t]; }
   // wheels rolling at the car's speed (after the car is moved or launched by code)
@@ -2023,6 +2037,7 @@
         else if (w.grain) w.grain = Math.max(0, w.grain - (0.004 + 2e-9 * pSlip) * dt);
         const hot = w.tC - topt - BLISTER_HOT;
         if (hot > 0) w.blister = Math.min(1, (w.blister || 0) + Math.min(1, hot / 15) * 0.006 * dt);
+        if (c.steadyTyres) holdTyre(w, topt);
       }
       // carbon brakes: heat from braking power, cooled by airflow
       if (!c.v2) w.brakeT += (Tb * Math.abs(w.omega) / 1100 - (0.5 + 0.07 * speed) * (w.brakeT - 60) * 0.011) * dt;
@@ -2704,6 +2719,6 @@
     }
   }
 
-  F1.Car = { addClass, CLASSES, ALL_COMPOUNDS, paceKey, KIT, kitOf, baseSpec, compoundOf, marbZone, marbAcross, SPEC, SPEC_CLASSIC, PHYSICS, specOf, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, warmNum, lateFields, isLate, place, step, follow, shift, steerLimit, steerAssisted, analogBrake, keyEase, latAccMax, aidLevels, AIDS, keySteer, keyBrake, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
+  F1.Car = { addClass, CLASSES, ALL_COMPOUNDS, paceKey, KIT, kitOf, baseSpec, compoundOf, marbZone, marbAcross, SPEC, SPEC_CLASSIC, PHYSICS, DEFAULT_PHYSICS, specOf, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, warmNum, lateFields, isLate, place, step, follow, shift, steerLimit, steerAssisted, analogBrake, keyEase, latAccMax, aidLevels, AIDS, keySteer, keyBrake, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
   F1.Car.WAKE = WAKE;
 })(typeof window !== 'undefined' ? window : globalThis);

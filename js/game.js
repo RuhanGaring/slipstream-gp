@@ -142,8 +142,13 @@
       if (!(sv.scale >= 0.1 && sv.scale <= 4)) sv.scale = base.scale;
     } }
   Game.settings.gfx = Object.assign({ preset: 'high', tone: 'aces', ev: 0 }, GFX_PRESETS.high, Game.settings.gfx || {});
-  // (the overhauled physics is the default, owner 2026-12-02: only a save that chose the earlier physics keeps it)
-  if (!Car.PHYSICS[Game.settings.gfx.physModel]) Game.settings.gfx.physModel = 'v2';
+  // (every save has a physics model in it, chosen or not: those on the default before FREER, 2026-12-31, move across once.
+  // A save that chose the earlier physics keeps it)
+  {
+    const { gfx } = Game.settings;
+    if (!Car.PHYSICS[gfx.physModel] || (gfx.physModel === 'v2' && !gfx.def1231)) gfx.physModel = Car.DEFAULT_PHYSICS;
+    gfx.def1231 = true;
+  }
   // (2026-11-29, owner: TAA and FXAA off by default on every preset, and Ultra's shadow maps at 200%.
   // Applied once to saved settings too; the player can turn them back on after)
   if (!Game.settings.gfx.def1129) {
@@ -812,12 +817,15 @@
     const t = store.get(bestKey(id, mode, trial), null);
     return typeof t === 'number' && t > 0 ? t : null;
   };
-  // Laps and ghosts from before a change to what a lap is worth count no more (2: the full battery of a time trial).
-  const RECORDS = 2;
+  // Laps and ghosts from before a change to what a lap is worth count no more. 2: the full battery of a time trial, which had
+  // shared its records with the races until then. 3: its tyres neither wear nor change temperature (the races' records stay).
+  const RECORDS = 3;
   function dropOldRecords() {
-    if (store.get('slip_records', 1) === RECORDS) return;
+    const version = store.get('slip_records', 1);
+    if (version === RECORDS) return;
+    const stale = version < 2 ? /^slip_(best|ghost)_/ : /^slip_(best_.*_trial$|ghost_)/;
     try {
-      for (const key of Object.keys(localStorage)) if (/^slip_(best|ghost)_/.test(key)) localStorage.removeItem(key);
+      for (const key of Object.keys(localStorage)) if (stale.test(key)) localStorage.removeItem(key);
     } catch (e) { /* storage unavailable */ }
     store.set('slip_records', RECORDS);
   }
@@ -1143,7 +1151,8 @@
   // About a second of work, so it runs once a weekend, behind the loading screen.
   function timeAiLap(trackId, sim, code, o) {
     const R = o || Game.raceDefaults, f = o || Game.flow;
-    const race = Race.create({ track: trackId, mode: sim ? 'sim' : 'arcade', laps: 30, difficulty: R.difficulty, team: f.team || 0, driver: f.driver || 0, seed: 11, field: R.field || 20, weather: 'dry', safetyCar: 'off', mandatory: false, assists: { damage: false }, std: !!o, oneCar: !!(o && o.oneCar) });
+    const race = Race.create({ track: trackId, mode: sim ? 'sim' : 'arcade', laps: 30, difficulty: R.difficulty, team: f.team || 0, driver: f.driver || 0, seed: 11, field: R.field || 20, weather: 'dry', safetyCar: 'off', mandatory: false, assists: { damage: false }, std: !!o, oneCar: !!(o && o.oneCar),
+      phys: o ? Car.DEFAULT_PHYSICS : Game.settings.gfx.physModel });
     const c = race.cars.find(x => x.driver.code === code);
     if (!c) return null;
     race.cars = [c]; race.order = [c]; race.player = c; race.autoPlayer = true;
@@ -1367,9 +1376,8 @@
       // the weather (Race setup > Weather): the sky (the circuit's own, sunny, or cloudy with its cover)
       // in every mode; rain, set or changeable, in simulation races only (as before)
       ...wxCfg(R, sim && o.mode !== 'tt'),
-      // the physics model (Settings > Advanced graphics > Physics model, js/car.js SPEC_V2): the overhaul by
-      // default since 2026-12-02, the earlier tuned physics only when chosen
-      phys: (Game.settings.gfx && Game.settings.gfx.physModel) || 'v2',
+      // the physics model (Settings > Advanced graphics > Physics model, js/car.js PHYSICS)
+      phys: Game.settings.gfx.physModel,
       // the race's clock (js/render3d.js time of day): 'track' the circuit's own light, or an hour, the same from the start to the flag
       // (a generated place can have an hour of its own, the big cities 22:00: the circuit's default then)
       tod: R.tod != null && R.tod !== 'track' ? R.tod : trackHour(o.track),
@@ -1377,7 +1385,7 @@
       grid: f.kind === 'champ' ? 'random' : (R.grid === 'pole' ? 1 : R.grid), field: R.field, assists,
       compound: startTyre(o, sim, R),
       ttArcade: o.mode === 'tt' && o.ttHandling !== 'sim', gridOrder: o.gridOrder || null, spectate: !!o.spectate, noGhost: o.quali != null || !!o.practice,
-      flying: isTrial(o) && R.ttStart !== 'standing', fullBattery: isTrial(o),
+      flying: isTrial(o) && R.ttStart !== 'standing', fullBattery: isTrial(o), steadyTyres: isTrial(o),
       setup: sim && R.setupOn && !o.spectate && F1.Setup ? Game.carSetup(o.track) : null,
       adaptive: !!R.adaptive && !o.spectate,
     };

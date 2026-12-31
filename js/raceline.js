@@ -800,12 +800,13 @@
   // where the line is heading. A generated street circuit's line can flick across its 9 m
   // road right beside a wall, and the AI brushed the same walls every lap on the line itself
   // (Harbour City: over 100 hits a race, 70 pit stops with damage on, cars out of the race).
-  // So on a generated circuit the line is pulled in wherever the car's corner, on the line or
-  // cutting toward it, would come within a hand's width of a wall. (Hand-made circuits are
-  // left as their coaching drew them.)
+  // So the line is pulled in wherever the car's corner, on the line or cutting toward it, would
+  // come within a hand's width of a wall. (On the hand-made circuits too since 2026-12-31: Lucerne's
+  // line did the same at 2320 m, and bent the suspension of 14 cars in 20 in the first laps. Those with
+  // room beside the road keep the line their coaching drew.)
   const WS_FRONT = 3.29, WS_REAR = 2.34, WS_HALF = 0.95, WS_GAP = 0.35, WS_CUT = 0.7;
   function wallSafe(tr, off0) {
-    if (!tr.barr || !tr.runT || !(/^gen/.test(tr.id || '') || tr.mapLine)) return off0;
+    if (!tr.barr || !tr.runT) return off0;
     const N = tr.N, ds = tr.ds, w = i => ((i % N) + N) % N, E = lineLimits(tr);
     const WF = tr.mapLine ? facesOf(tr) : null, face = (side, i) => WF ? WF[side][i] : tr.barr[side][i] + (tr.def && tr.def.imported ? 0 : tr.runT[side][i] === SURF.GRAVEL ? -0.5 : 0.4); // (as race.js barrierFace)
     const v = speedProfile(tr, lineFromOffsets(tr, off0), Car.SPEC);
