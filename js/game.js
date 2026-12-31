@@ -37,7 +37,7 @@
     settings: kept('slip_settings', { master: 0.8, sfx: 0.9, music: 0.5, engineSound: 'synth', camera: 'chase', zoom: 1, zoomStep: 1, units: 'kmh', gapMode: 'interval', tags: true, headMotion: true,
       mobile: 'auto', touchSteer: 'pad', tSens: 1, tiltSens: 1, mSens: 1, mDead: 0.04, mCurve: 'progressive', mCentre: 0, mSmooth: 0.04, mInvert: false }, { gfx: isObj, wheel: isObj, camAdj: isObj }),
     raceDefaults: kept('slip_race', { laps: 3, difficulty: 2, grid: 10, field: 20, compound: 'M', abs: true, tc: 1, autoGear: true, steerAssist: true, damage: 'full', damageArcade: 'off', crash: 'std', lineSim: 'brake', lineArcade: 'full' }, {
-      laps: num(1, 200), difficulty: v => !!F1.Data.DIFFICULTY[v] && typeof v === 'number', field: num(2, 20), grid: v => oneOf('pole', 'back', 'random')(v) || num(1, 20)(v), abs: v => /boolean|number/.test(typeof v), tc: v => /boolean|number/.test(typeof v), absL: num(0, 10), tcL: num(0, 10), steerAssist: v => /boolean|number/.test(typeof v), compound: v => v === 'ask' || v === 'auto' || !!F1.Car.COMPOUNDS[v],
+      laps: num(1, 200), difficulty: v => !!F1.Data.DIFFICULTY[v] && typeof v === 'number', field: num(2, F1.Data.TEAMS.length * 2), grid: v => oneOf('pole', 'back', 'random')(v) || num(1, F1.Data.TEAMS.length * 2)(v), abs: v => /boolean|number/.test(typeof v), tc: v => /boolean|number/.test(typeof v), absL: num(0, 10), tcL: num(0, 10), steerAssist: v => /boolean|number/.test(typeof v), compound: v => v === 'ask' || v === 'auto' || !!F1.Car.COMPOUNDS[v],
       damage: oneOf(true, false, 'full', 'limited', 'off'), damageArcade: oneOf('full', 'off'), lineSim: oneOf('full', 'brake', 'off'), lineArcade: oneOf('full', 'brake', 'off'), wkFmt: oneOf('full', 'quali'), chFmt: oneOf('race', 'quali', 'full'), flashbacks: v => v === 'inf' || num(0, 99)(v), ttStart: oneOf('flying', 'standing'), cloudLv: num(0, 1), rainLv: num(0, 1), tod: v => v === 'track' || num(0, 24)(v) }),
     champ: null, paused: false, hudOn: true, muted: false,
     inputSrc: 'keys', wheelDev: null, padBack: false, // (the devices: js/pads.js, js/controls.js)
@@ -1133,7 +1133,9 @@
     const me = roster.find(r => r.t === F1.Data.TEAMS[f.team || 0] && r.di === (f.driver || 0));
     const field = roster.slice(0, R.field || 20);
     if (!field.includes(me)) field[field.length - 1] = me;
-    const n = field.length, cut = n >= 16 ? 5 : Math.max(1, Math.floor(n / 4));
+    const n = field.length;
+    // (how many go out in each part: ten are left for the last one, from 20 cars as from 22)
+    const cut = n >= 16 ? Math.max(5, Math.ceil((n - 10) / 2)) : Math.max(1, Math.floor(n / 4));
     Game.weekend = { track: o.track, round: o.round, seg: 0, n, cut, me: me.d[2], info: {}, res: [], fpRes: null, ai: null };
     for (const r of field) Game.weekend.info[r.d[2]] = { code: r.d[2], name: r.d[0] + ' ' + r.d[1], team: r.t, skill: r.d[4] };
     if (o.fp) launchPractice(); else launchQuali();
