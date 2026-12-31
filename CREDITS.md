@@ -21,9 +21,9 @@ Changes made for this game (`tools/car_prep26.mjs`, packed into script files by 
 the driver's hands, wheels and steering wheel split out so they turn, simplified into two levels of detail
 plus a far mesh with baked colours, the models' race numbers removed (the game draws its own), and textures
 resized and re-encoded as WebP. The teams' and sponsors' names and logos were replaced with the game's own
-(2026-12-19); the models' materials and textures are otherwise kept as made. One team
-(Tessera) runs the FW48 with its colours turned in the shader. Another (Mistral, `js/assets/cars/mis26.js`) runs the AMR26 with
-its bodywork unwrapped anew and a paint job of our own, new rims and steering wheel lettering, and its original decals removed.
+(2026-12-19); the models' materials and textures are otherwise kept as made. Two teams run another model with
+its bodywork unwrapped anew and a paint job of our own, new rims and steering wheel lettering, and its original decals removed:
+Mistral (`js/assets/cars/mis26.js`) the AMR26, and Tessera (`js/assets/cars/tes26.js`) the RB22, with covers added to its wheels.
 
 The cars are modelled on real 2026 cars. The game is not affiliated with or endorsed by any team, manufacturer or
 sponsor. The source files' texture names suggest parts of them came from earlier community mods, so check the

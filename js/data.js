@@ -22,7 +22,7 @@
       engine: 'Ferro 066', drivers: [['Pierre', 'Gasquet', 'GAS', 10, 0.976], ['Noah', 'Bennett', 'BEN', 31, 0.97]] },
     { id: 'kodiak', f125: 'redbull', name: 'Kodiak Racing', short: 'KOD', base: '#1a2f8f', accent: '#e21d2a', third: '#f2c230', car: 'rb22', power: 0.985, aero: 0.97, rating: 82,
       engine: 'Halcyon H1', drivers: [['Liam', 'Doherty', 'DOH', 3, 0.975], ['Yuki', 'Tanabe', 'TAN', 12, 0.966]] },
-    { id: 'tessera', f125: 'toro_rosso', name: 'Tessera', short: 'TES', base: '#3b1d70', accent: '#d86bff', third: '#ffffff', car: 'fw48', hue: 55, power: 0.98, aero: 0.97, rating: 80,
+    { id: 'tessera', f125: 'toro_rosso', name: 'Tessera', short: 'TES', base: '#5b88ff', accent: '#f7b512', third: '#ffffff', car: 'tes26', power: 0.98, aero: 0.97, rating: 80,
       engine: 'Halcyon H1', drivers: [['Viktor', 'Sokolov', 'SOK', 27, 0.97], ['Marco', 'Bellini', 'BEL', 2, 0.962]] },
     { id: 'brightwater', f125: 'haas', name: 'Brightwater', short: 'BRI', base: '#eef2f7', accent: '#14161a', third: '#d0021b', car: 'vf26', power: 0.98, aero: 0.96, rating: 77,
       engine: 'Ferro 066', drivers: [['Sam', 'Okafor', 'OKA', 23, 0.966], ['Hugo', 'Duval', 'DUV', 7, 0.958]] },

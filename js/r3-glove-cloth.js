@@ -45,8 +45,8 @@
       grip: '#0d101f', bars: THIRD, stripe: ACCENT, pipe: '#0c1640', print: THIRD,
     },
     tessera: {
-      main: '#eceaf0', panel: '#eceaf0', tips: BASE, cuff: BASE, hem: ACCENT, palm: '#251a38',
-      grip: '#160e25', bars: BASE, stripe: ACCENT, pipe: BASE, print: '#f1edf6', num: BASE,
+      main: '#e9ebef', panel: '#e9ebef', tips: '#e9ebef', cuff: '#e9ebef', hem: '#14227a', palm: '#1a2040',
+      grip: '#10142a', bars: '#de1820', stripe: '#14227a', pipe: '#14227a', print: '#14227a', num: '#14227a',
     },
     brightwater: {
       main: BASE, panel: BASE, tips: '#1a1c20', cuff: BASE, hem: THIRD, palm: '#1c1e22',

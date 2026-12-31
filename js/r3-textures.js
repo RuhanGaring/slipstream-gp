@@ -158,11 +158,17 @@
   });
   const smooth = t => t * t * (3 - 2 * t);
   T.softA = () => mask('softMask', r => Math.pow(1 - smooth(r), 1.1));
-  T.number = (num, col) => {
-    const c = cv(128, 64), g = c.getContext('2d');
-    g.clearRect(0, 0, 128, 64);
+  T.number = (num, col, edge) => { // edge: the colour of an outline round the digits
+    const c = cv(256, 128), g = c.getContext('2d');
+    g.scale(2, 2);
     g.font = 'italic 900 52px Titillium Web, Segoe UI, sans-serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (edge) {
+      g.strokeStyle = edge;
+      g.lineWidth = 4;
+      g.lineJoin = 'round';
+      g.strokeText(String(num), 64, 34);
+    }
     g.fillStyle = col; g.fillText(String(num), 64, 34);
     return tex(c, true, false);
   };
