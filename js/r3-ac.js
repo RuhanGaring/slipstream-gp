@@ -104,7 +104,8 @@
   const GRAVEL = /gravel|grvl|gravilla|ghiaia|kies|sand(?!stone)/i;
   // (stone laid in pieces: driven on like a road, but two to five times paler than asphalt)
   const PAVING = /tile|brick|cobb?l|paver|paving|pavement|sidewalk|slab|stone|concrete|cement|adoqu|pedra|piedra|pietra/i;
-  // What a material is, 'paved' (asphalt), 'paving', 'kerb', 'grass' or 'gravel', or '' where nothing says it. The driving surface it lies on
+  // What a material is, 'paved' (asphalt), 'paving', 'kerb', 'grass' or 'gravel', or '' where nothing says it.
+  // The driving surface it lies on
   // (js/accore.js groundUnder) tells how it grips, not how it looks: Barcelona's red paint is grass there and Bahrain's gravel
   // is road. So asphalt must be grey as well, and not pale, and grass green, by the mean colour of its picture; then the name.
   // Paving is told by its name first: Monaco's dark bricks are nearly grey, and drawn as asphalt they were black in the shade

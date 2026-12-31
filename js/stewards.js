@@ -146,7 +146,7 @@
   // the last seconds of the two up to the newest sample, and what the judgement makes of them
   function look(race, w, a, b, p, far, when) {
     const ia = race.cars.indexOf(a), ib = race.cars.indexOf(b), A = past(race, w, ia, ib), Z = past(race, w, ib, ia), first = A.length && wrap(race.track, A[0][S] - Z[0][S]) >= 0;
-    return { A, Z, r: F1.Stewards.judge(race.track, A, Z, { p, far, pushedA: pushed(w, a, b, when), pushedB: pushed(w, b, a, when), pace: Car.paceKey(a.spec), grip: Math.max(a.wetness || 0, b.wetness || 0) > 0.05 ? 0.7 : 1, sight: first ? inSight(race, w, ia, ib) : inSight(race, w, ib, ia) }) };
+    return { A, Z, r: F1.Stewards.judge(race.track, A, Z, { p, far, pushedA: pushed(w, a, b, when), pushedB: pushed(w, b, a, when), pace: F1.Car.paceKey(a.spec), grip: Math.max(a.wetness || 0, b.wetness || 0) > 0.05 ? 0.7 : 1, sight: first ? inSight(race, w, ia, ib) : inSight(race, w, ib, ia) }) };
   }
 
   // ---------- the judgement: two cars' last seconds, the newest sample first -> { fault: 0, 1 or null, why } ----------

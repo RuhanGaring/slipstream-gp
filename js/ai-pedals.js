@@ -23,7 +23,8 @@
   // The car on the road, for the rollouts: the engine (less drag in a tow) and the brakes as measured (js/ggv.js) over h
   // seconds, and where a driver goes for the brakes (control: the plan's own curve at the pedal's trigger, or the stop to a
   // little over the corner's speed at what the brakes really have, whichever comes first), once for each speed plan
-  const brakesOf = (car, v) => 0.95 * (F1.GGV ? F1.GGV.brkZone(Car.paceKey(car.spec), v) : 18 + 0.0045 * v * v) * (car.wetness > 0.05 ? 0.7 : 1);
+  const brakesOf = (car, v) =>
+    0.95 * (F1.GGV ? F1.GGV.brkZone(Car.paceKey(car.spec), v) : 18 + 0.0045 * v * v) * (car.wetness > 0.05 ? 0.7 : 1);
   const brakesAt = (car, v, prof, j) => { const u = loadAt(prof, j) * (v / Math.max(5, prof[j])) ** 2; return brakesOf(car, v) * Math.sqrt(Math.max(0.06, 1 - u ** 4)); }; // (the tyres shared with the corner)
   // how hard the pedal's marks take the car to stop at a speed: tuned for the 2026 car, measured for the other classes
   // (air: what the speed adds for the 2026 car, where the caller has it already)

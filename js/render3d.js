@@ -14585,7 +14585,10 @@ void main() {
     }
     if (MATS.water && MATS.water.normalMap) MATS.water.normalMap.offset.set(clock * 0.01, clock * 0.006);
     treeLod();
-    if (F1.R3EzTree) F1.R3EzTree.ringUpdate(state.root, camera, clock, state.root ? state.root.userData.ezDens || 1 : 1);
+    if (F1.R3EzTree) {
+      const dens = state.root ? state.root.userData.ezDens || 1 : 1;
+      F1.R3EzTree.ringUpdate(state.root, camera, clock, dens, !!(o.mirror && o.focus));
+    }
     const tunK = tunnelLight(dt), tunE = tunDim() < 1 ? 0 : tunK; // (tunE: how far the camera has opened for the tunnel)
     // (the marbles beside the line, as built up as the race has them, and gone in the wet; a town's streets, faintly rubbered, get fewer)
     { const R = o.weather, k = R && R.marbK; F1.R3S.U.uMarbK.value = G.__marbK != null ? G.__marbK : k > 0 ? k * Math.max(0, 1 - 8 * (R.wet || 0)) : 0; }

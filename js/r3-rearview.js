@@ -68,8 +68,9 @@
       if (this.picture && this.hdr === hdr && this.wide === wide && this.width === width && this.height === height) return;
       this.free();
       Object.assign(this, { hdr, wide, tall, width, height, frame: 0 });
+      const depth = hdr && new THREE.DepthTexture(wide, tall, THREE.FloatType);
       this.picture = hdr
-        ? new THREE.WebGLRenderTarget(wide, tall, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(wide, tall, THREE.FloatType) })
+        ? new THREE.WebGLRenderTarget(wide, tall, { type: THREE.HalfFloatType, samples: 4, depthTexture: depth })
         : new THREE.FramebufferTexture(wide, tall);
       const material = new THREE.ShaderMaterial({
         vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthTest: false, depthWrite: false,
@@ -89,7 +90,10 @@
       const cos = Math.cos(car.h), sin = Math.sin(car.h), { camera } = this;
       camera.position.set(car.x - cos * BACK, ground + UP, car.y - sin * BACK);
       camera.lookAt(car.x - cos * LOOK, ground + LOOK_UP, car.y - sin * LOOK);
-      if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
+      if (camera.far !== far) {
+        camera.far = far;
+        camera.updateProjectionMatrix();
+      }
       camera.updateMatrixWorld();
     }
 

@@ -705,6 +705,7 @@
     return wet > 0 ? (surf === SURF.KERB ? 1 - 0.3 * wet : surf === SURF.GRASS || surf === SURF.GRAVEL ? 1 - 0.18 * wet : 1 - 0.04 * wet) : 1;
   }
 
+  const AIDS_WITHOUT_ASKING = { abs: true, tc: 1, autoGear: true, stability: 0, steerAssist: 1, gripMul: 1, tyreSim: true, damage: true };
   function makeCar(opts) {
     const classic = opts.phys === 'classic' || !!(opts.spec && opts.spec.phys === 'classic');
     const spec0 = Object.assign({}, classic ? SPEC_CLASSIC : baseSpec(opts), opts.spec || {});
@@ -720,7 +721,7 @@
       steer: 0, // actual front wheel angle
       ctl: { steer: 0, throttle: 0, brake: 0, steerDirect: null, drs: false },
       gear: 1, rpm: spec.rpmIdle, shiftT: 0, shiftDir: 0, revT: 0,
-      assist: fitted(kitOf(spec).aids, aidLevels(Object.assign({ abs: true, tc: 1, autoGear: true, stability: 0, steerAssist: 1, gripMul: 1, tyreSim: true, damage: true }, opts.assist || {}))),
+      assist: fitted(kitOf(spec).aids, aidLevels(Object.assign({}, AIDS_WITHOUT_ASKING, opts.assist))),
       compound: compoundOf(spec, opts.compound || 'M'),
       fuel: opts.fuel != null ? opts.fuel : spec.fuelMax * 0.5,
       wingDmg: 0, // 0..1 front wing damage
@@ -1074,7 +1075,10 @@
     const g = c.gear + dir;
     if (g < 1 || g > c.spec.gears.length) return;
     if (dir < 0 && wheelRpm(c, g) > c.spec.rpmLimit + 200) return;
-    c.gear = g; c.shiftT = kitOf(c.spec)[dir > 0 ? 'shiftUp' : 'shiftDown'] * (c.dm ? c.dm.shiftK : 1); c.shiftDir = dir;
+    const { shiftUp, shiftDown } = kitOf(c.spec);
+    c.gear = g;
+    c.shiftT = (dir > 0 ? shiftUp : shiftDown) * (c.dm ? c.dm.shiftK : 1);
+    c.shiftDir = dir;
     if (c.onShift) c.onShift(dir);
     return true;
   }
@@ -1279,7 +1283,8 @@
   // tyres' build, and which systems there are at all. KIT is the 2026 F1 car's, whose values are what they always were
   // (the F7 panel's global values are these); the other cars' are in js/car-classes.js. A car names its class in
   // spec.car; one that names none is the 2026 car.
-  //  hybrid: a motor on the rear axle and its battery; motor: its power as a share of the 2026 car's. byWire: the rear brakes give way to the motor's and the engine's drag.
+  //  hybrid: a motor on the rear axle and its battery; motor: its power as a share of the 2026 car's. byWire: the rear
+  //  brakes give way to the motor's and the engine's drag.
   //  flaps: wings that open on the straights, 'zones' for every car or 'drs' for one close behind another; flapShift: the
   //  share of the downforce that goes from front to rear with them. dirty: how much of the wake's loss of downforce it takes.
   //  launchRpm: how far over idle the clutch slips at full throttle. lowRpm: the least the engine turns under load.
@@ -1311,7 +1316,8 @@
   // spec: what differs from the 2026 car's, kit: from its kit
   function addClass(id, name, spec, kit) {
     const own = Object.assign({}, KIT, kit);
-    own.engine = Object.assign({}, KIT.engine, kit.engine); own.plan = Object.assign({}, KIT.plan, kit.plan);
+    own.engine = Object.assign({}, KIT.engine, kit.engine);
+    own.plan = Object.assign({}, KIT.plan, kit.plan);
     CLASSES[id] = { id, name, spec: Object.assign({}, SPEC, spec, { car: id }), kit: own };
     for (const k in own.tyres) ALL_COMPOUNDS[id + '.' + k] = own.tyres[k];
   }
@@ -1320,8 +1326,10 @@
   // a class whose cars leave the factory with ABS or traction control never runs with less
   function fitted(aids, a) {
     if (!aids) return a;
-    a.absL = Math.max(a.absL, aids.absL || 0); a.tcL = Math.max(a.tcL, aids.tcL || 0);
-    a.abs = a.absL > 0; a.tc = a.tcL;
+    a.absL = Math.max(a.absL, aids.absL || 0);
+    a.tcL = Math.max(a.tcL, aids.tcL || 0);
+    a.abs = a.absL > 0;
+    a.tc = a.tcL;
     return a;
   }
   // the car a race asks for: a class by its id, or the 2026 car with the physics model chosen
@@ -1330,7 +1338,10 @@
     if (!CLASSES[cfg.car]) throw new Error('no such car: ' + cfg.car);
     return CLASSES[cfg.car].spec;
   }
-  function compoundOf(sp, id) { const { tyres } = kitOf(sp); return (tyres && tyres[id]) || COMPOUNDS[id]; }
+  function compoundOf(sp, id) {
+    const { tyres } = kitOf(sp);
+    return (tyres && tyres[id]) || COMPOUNDS[id];
+  }
   function overLine(tr, i, a, d, h) {
     const N = tr.N, k = tr.kap[i], q = Math.max(0.3, 1 - k * d), f = a / (q * tr.ds), n = Math.floor(f), t = f - n, j = ((i + n) % N + N) % N, m = j + 1 < N ? j + 1 : 0, E = tr.edge;
     d -= k * a * a / (2 * q);
@@ -1517,7 +1528,8 @@
         // Where a joule is worth less than the mode's bar (EM.dv) it deploys nothing, and with the battery under the
         // mode's clip level at speed it stops deploying to clip.
         const floor = c.overtake ? E2.otFloor : EM.floor;
-        const budget = c.overtake ? U.clamp((c.soc - E2.otFloor) / E2.otBand, 0, 1) : U.clamp((c.soc - EM.floor) / EM.band, 0, 1) * EM.deploy;
+        const budget = c.overtake ? U.clamp((c.soc - E2.otFloor) / E2.otBand, 0, 1)
+          : U.clamp((c.soc - EM.floor) / EM.band, 0, 1) * EM.deploy;
         const cut = c.ersCut && !c.overtake ? U.clamp((c.ersCut - kmh) / 20, 0, 1) : 1;
         const rate = tr.plLong ? E2.plRateL : E2.plRate, eAbove = (c.soc - floor) * sp.battery;
         const safe = eAbove > 0 ? Math.sqrt(E2.plFree * E2.plFree + 2 * rate * eAbove) : 0;
@@ -1547,7 +1559,8 @@
         // throttle is pressed; launch revs come from the engine alone)
         const kGear = sp.kGear && c.gear > 0 ? sp.kGear[Math.min(c.gear, sp.kGear.length) - 1] : 1;
         const kCap = Math.min(kCurve(kmh, c.overtake || c.ersSess > 0) * kScale, c.kLvl, kTorqueW / E2.kConv) * kGear;
-        if (throttle > DEPLOY_MIN && !(speed < 1 && brake > 0.5) && !c.ssLock) Pk = kCap * U.clamp((throttle - DEPLOY_MIN) / (E2.deployFull - DEPLOY_MIN), 0, 1) * (D && D.failed === 'ENGINE' ? 0 : 1);
+        if (throttle > DEPLOY_MIN && !(speed < 1 && brake > 0.5) && !c.ssLock)
+          Pk = kCap * U.clamp((throttle - DEPLOY_MIN) / (E2.deployFull - DEPLOY_MIN), 0, 1) * (D && D.failed === 'ENGINE' ? 0 : 1);
         // the room the lap's allowance leaves for clipping and part-throttle charging, after the braking still to come (J)
         const room = harvestCap(c, tr) - (c.lapHarv || 0) - (tr.brkRem ? E2.resK * tr.brkRem[c.loc.i] : 0);
         const canClip = c.soc < 1 && room > 0;
@@ -1564,8 +1577,10 @@
         // It grows as the pedal comes back from 90 per cent, up to the MGU-K's 350 kW.
         else if (throttle > 0.05 && throttle < E2.partThr && kmh > E2.partV && canClip && c.soc < EM.part) {
           const full = sp.power * sp.iceShare * powerFrac(rpm, sp) * (D ? D.power : 1);
-          const extra = Math.min(sp.kMax * kScale, kTorqueW, full * (1 - throttle), room / ETA / dt) * U.clamp((E2.partThr - throttle) / 0.1, 0, 1);
-          Pice += extra; Pk = -extra;
+          const extra = Math.min(sp.kMax * kScale, kTorqueW, full * (1 - throttle), room / ETA / dt)
+            * U.clamp((E2.partThr - throttle) / 0.1, 0, 1);
+          Pice += extra;
+          Pk = -extra;
         }
       }
     } else if (throttle <= 0) { c.kLvl = 0; c.kCut = 0; c.kHold = 0; c.kSc = 0; } // (a gearshift keeps a cut under way)
@@ -1585,7 +1600,8 @@
       // drag on the rear axle held to LIFT_GRIP of the rears' grip and eased as they turn the car
       // (their sideways use of last step, 0 to 1: full harvest under 0.6, none at the limit)
       const rearGrip = (W[2].Fz + W[3].Fz) * sp.mu * (sp.muRear || 1), sideUse = Math.max(W[2].use || 0, W[3].use || 0);
-      const liftHarvest = Math.min(sp.kMax * kScale / ETA, LIFT_GRIP * rearGrip * speed) * EM.lift * sp.liftShare * U.clamp((kmh - E2.liftV) / E2.liftV, 0, 1) * U.clamp((1 - sideUse) / E2.liftSide, 0, 1);
+      const liftHarvest = Math.min(sp.kMax * kScale / ETA, LIFT_GRIP * rearGrip * speed) * EM.lift * sp.liftShare
+        * U.clamp((kmh - E2.liftV) / E2.liftV, 0, 1) * U.clamp((1 - sideUse) / E2.liftSide, 0, 1);
       // (under braking the MGU-K takes all it can, up to its full power: brake-by-wire takes it out of
       // what the rear brakes were asked for, so the braking itself is the same)
       const room = endless || (c.soc < 1 && (c.lapHarv || 0) < harvestCap(c, tr));

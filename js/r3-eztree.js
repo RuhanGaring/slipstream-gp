@@ -553,7 +553,8 @@
   // the impostor card of a variant (null if the pictures could not be made: the old far model then)
   E.impOf = (v, renderer) => { if (!IMP.built) { try { E.impBuild(renderer); } catch (e) { console.warn('Slipstream: tree impostors failed', e); IMP.built = -1; } } return IMP.built > 0 ? v.impGeo : null; };
   // ---- the rings: every tree as (variant, position, matrix, colour, shrub) on a 50 m grid
-  // (and behind the camera, those the rear-view mirror shows: js/r3-rearview.js, its angle and the same 15 degrees more)
+  // (behind: and the trees at the camera's back, which the rear-view mirror shows, js/r3-rearview.js: its angle and the
+  // same 15 degrees more)
   const COS_BEHIND = Math.cos(46 * Math.PI / 180);
   const VIEW = new THREE.Vector3(), CELL = 50, CAP = { near: 128, mid: 1024, cast: 1024 };
   // For each variant and ring a mesh of depth and coverage, drawn before the scene, and the lit one over it on the same
@@ -582,7 +583,7 @@
   };
   // the rings' instances, again whenever the camera has moved 4 m (or the density changed): each
   // tree within reach goes into the ring or rings whose span (with its band) holds it
-  E.ringUpdate = (root, cam, t, dens) => {
+  E.ringUpdate = (root, cam, t, dens, behind) => {
     U.uEzT.value = t;
     { const env = F1.R3 && F1.R3.scene && F1.R3.scene.environment, h = env && env.image && env.image.height; LF.uLfEnv.value = env || null; LF.uLfEnvK.value = h ? E.ENVK : 0; if (h && h !== LF.uLfCube.value.__h) { LF.uLfCube.value.set(...cubeOf(h)); LF.uLfCube.value.__h = h; } }
     // (the dissolves' dither turns each frame where the TAA averages it into a smooth cross-fade; held still without)
@@ -597,7 +598,6 @@
     // than half of them stand behind the lens. The cone is 15 degrees wider than the picture to each side and filled anew
     // when the view has turned 8, so no tree is ever missing from a frame; looking steeply down, all of them)
     let vx = 0, vz = 0, cosV = -2; if (root.userData.ezR2) { const v = VIEW.set(0, 0, -1).applyQuaternion(cam.quaternion), h = Math.hypot(v.x, v.z); if (h > 0.9 && cam.isPerspectiveCamera) { const half = Math.atan(Math.tan(cam.fov * Math.PI / 360) * Math.hypot(cam.aspect, 0.35)) + 0.26; if (half < 1.5) { vx = v.x / h; vz = v.z / h; cosV = Math.cos(half); } } }
-    const { behind } = E;
     const turned = S.last && (behind !== S.last.behind || (cosV > -2) !== (S.last.c > -2) || (cosV > -2 && (vx * S.last.vx + vz * S.last.vz < 0.99 || cosV < S.last.c - 0.02)));
     if (S.last && !turned && Math.abs(p.x - S.last.x) + Math.abs(p.z - S.last.z) < 4 && S.dens === dens) return;
     S.last = { x: p.x, z: p.z, vx, vz, c: cosV, behind }; S.dens = dens;

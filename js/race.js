@@ -189,7 +189,9 @@
     // made for the grip there really is, so braking points and corner speeds both move,
     // and the downforce speed gain shrinks with the grip as it does on the car)
     const own = Car.baseSpec(cfg), kit = Car.kitOf(own);
-    const profCache = new Map(), specFor = team => teamSpec(cfg.oneCar ? Data.TEAMS[0] : team, cfg.car ? own : undefined); // (oneCar: a room where every car is equally quick)
+    const profCache = new Map();
+    // (oneCar: a room where every car is equally quick)
+    const specFor = team => teamSpec(cfg.oneCar ? Data.TEAMS[0] : team, cfg.car ? own : undefined);
     const profFor = (team, pace, k = 1) => {
       const key = team.id + ':' + pace.toFixed(4) + ':' + k.toFixed(2);
       if (!profCache.has(key)) {
@@ -1309,7 +1311,11 @@
     const comp = Car.compoundOf(c.spec, plan.compound || c.compound.id), { freshT } = Car.kitOf(c.spec);
     c.compound = comp;
     c.tyreHist.push(comp.id);
-    c.wheels.forEach(w => { Car.freshTyres(w); Car.setTyreTemp(w, freshT); }); // off the blankets (a fresh set: no wear, grain, blisters or flat spots)
+    // off the blankets, where the class has them (a fresh set: no wear, grain, blisters or flat spots)
+    for (const w of c.wheels) {
+      Car.freshTyres(w);
+      Car.setTyreTemp(w, freshT);
+    }
     if (c.wingDmg > 0.05) { c.wingDmg = 0; }
     if (c.dm) F1.Damage.repair(c);
     c.pitStops++;
