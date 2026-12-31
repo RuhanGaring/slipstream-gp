@@ -38,11 +38,22 @@
     return o;
   }
 
+  // That line where the road is: a map's own runs over a kerb in places, or past it (Spa's before the last chicane, onto the green
+  // strip behind, for 45 m), and what lay round about it there was taken for the road. There it is moved back in, past the kerb.
+  const BACK = 5; // (m: how far back in the road is looked for)
+  function roadLine(D) {
+    const O = lineOf(D), clip = clips(D, O);
+    return O.map((d, i) => {
+      if (clip[i]) for (let m = 0; m <= BACK; m += D.latStep) if (paved(D, i, d - clip[i] * m)) return d - clip[i] * m;
+      return d;
+    });
+  }
+
   // The ground across the lap at every station, as drawn: how light it is where it is white or yellow (V, 0 to 255) and how much
   // blue there is to that (B, low where it is yellow), and of which material it is (K, 0 for none), W samples a station from REACH left of the racing line to REACH right of it.
   // rgb: the colours too (the test tools' pictures).
   async function strips(scene, geo, tex, D, rgb) {
-    const N = D.N, X = D.x, Y = D.y, nl = D.nl, mid = Math.round(-D.lat0 / D.latStep), CELL = 8, O = lineOf(D);
+    const N = D.N, X = D.x, Y = D.y, nl = D.nl, mid = Math.round(-D.lat0 / D.latStep), CELL = 8, O = roadLine(D);
     const high = (i, d) => D.z[i] + D.hA[i * nl + Math.max(0, Math.min(nl - 1, mid + Math.round(d / D.latStep)))] * 0.001;
     const tx = new Float64Array(N), ty = new Float64Array(N);
     for (let i = 0; i < N; i++) { const a = (i - 1 + N) % N, b = (i + 1) % N, dx = X[b] - X[a], dy = Y[b] - Y[a], l = Math.hypot(dx, dy) || 1; tx[i] = dx / l; ty[i] = dy / l; }
@@ -135,13 +146,20 @@
   const ASPH = c => c === 0 || c === 2 || c === 5; // (road, run-off and pit lane: js/data.js SURF)
   const med = a => { const b = Array.from(a).sort((p, q) => p - q); return b.length ? b[b.length >> 1] : NaN; };
 
+  // Is there road at d metres from the centre: asphalt for a metre either side of it? (A kerb's white blocks can be asphalt in the tables)
+  function paved(D, i, d) {
+    const { nl, latStep: st } = D, at = m => Math.max(0, Math.min(nl - 1, Math.round((m - D.lat0) / st)));
+    for (let k = at(d - 1); k <= at(d + 1); k++) if (!ASPH(D.clsA[i * nl + k])) return false;
+    return true;
+  }
+
   // On which side of the road (-1 left, 1 right) the racing line has gone over the kerb, 0 where it is on the road: the side the kerb
-  // was on, within 3 m, at the last place before it or the first after it where the line was on asphalt.
+  // was on, within 3 m, at the last place before it or the first after it where the line was on the road.
   function clips(D, O) {
     const N = D.N, nl = D.nl, st = D.latStep, mid = Math.round(-D.lat0 / st), at = (i, d) => D.clsA[i * nl + Math.max(0, Math.min(nl - 1, mid + Math.round(d / st)))], out = new Int8Array(N);
     const side = i => { for (let d = st; d <= 3; d += st) { const a = !ASPH(at(i, O[i] - d)), b = !ASPH(at(i, O[i] + d)); if (a !== b) return a ? -1 : 1; if (a) return 0; } return 0; };
-    for (let i = 0; i < N; i++) if (!ASPH(at(i, O[i]))) for (const g of [-1, 1]) {
-      let k = 1; while (k < 60 && !ASPH(at((i + g * k + N) % N, O[(i + g * k + N) % N]))) k++;
+    for (let i = 0; i < N; i++) if (!paved(D, i, O[i])) for (const g of [-1, 1]) {
+      let k = 1; while (k < 60 && !paved(D, (i + g * k + N) % N, O[(i + g * k + N) % N])) k++;
       if (k < 60 && (out[i] = side((i + g * k + N) % N))) break;
     }
     return out;
@@ -248,7 +266,7 @@
   }
 
   async function findEdges(scene, geo, tex, D, keep) {
-    const N = D.N, S = scene ? await strips(scene, geo, tex, D, keep) : null, O = S ? S.O : lineOf(D), e = [], how = [], none = () => new Float64Array(N).fill(NaN);
+    const N = D.N, S = scene ? await strips(scene, geo, tex, D, keep) : null, O = S ? S.O : roadLine(D), own = lineOf(D), e = [], how = [], none = () => new Float64Array(N).fill(NaN);
     const clip = clips(D, O), E = [ends(D, O, -1, S, clip), ends(D, O, 1, S, clip)], C = S ? E.map((x, k) => bands(S, D, k ? 1 : -1, x, clip)) : null;
     // (each side alone, then once more with the width between them held to the usual where there is a choice of lines)
     let U = S ? C.map((c, k) => follow(c, O, k ? 1 : -1, N)) : [none(), none()];
@@ -271,7 +289,7 @@
       for (let i = 0; i < N; i++) { const a = y[(i - 1 + N) % N], b = y[(i + 1) % N]; if (Math.abs(a - b) < 0.5 && Math.abs(y[i] - (a + b) / 2) > 0.5) y[i] = (a + b) / 2; }
       // (the map's own racing line is on the road, whatever was read: a car on it is never off the track. Where no paint was found
       // the edge lies half a metre beyond it at least, and where some was the line may run over it by no more than a kerb's worth)
-      for (let i = 0; i < N; i++) y[i] = Math.max(y[i], (sg === 1 ? O[i] : -O[i]) + (h[i] === 1 ? -0.4 : 0.5));
+      for (let i = 0; i < N; i++) y[i] = Math.max(y[i], (sg === 1 ? own[i] : -own[i]) + (h[i] === 1 ? -0.4 : 0.5));
       e.push(Float32Array.from(y)); how.push(h);
     }
     return keep ? { e, how, S } : { e, how };
@@ -282,5 +300,5 @@
     if (first < 0) { for (let i = 0; i < N; i++) y[i] = Math.max(usual, o[i] + 1); return; }
     for (let q = first, a = first; q <= first + N; q++) if (h[q % N]) { for (let k = a + 1; k < q; k++) y[k % N] = y[a % N] + (y[q % N] - y[a % N]) * (k - a) / (q - a); a = q; }
   }
-  AC.findEdges = findEdges; AC.edgeLine = lineOf; AC.EDGE = 1; // (EDGE: edge.bin's version; a newer one here has the lines found and the track checked again, js/accheck.js)
+  AC.findEdges = findEdges; AC.edgeLine = lineOf; AC.EDGE = 2; // (EDGE: edge.bin's version; a newer one here has the lines found and the track checked again, js/accheck.js)
 })(typeof self !== 'undefined' ? self : globalThis);
