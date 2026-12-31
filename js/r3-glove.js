@@ -16,6 +16,7 @@
   const HOLD_STEP = 0.15; // degrees of wheel below which the glove's shape is left as it is
   const FOREARM_TWIST = 0.55; // the share of the hand's roll that the forearm's second bone takes
   const FALLBACK_CAR = 'sf26'; // whose hold a car without its own takes
+  const SAME_WHEEL = { mis26: 'amr26' }; // a repainted car is held as the car it was made from
   // the bones; the three from WRIST on share out the bend of the wrist, HALF_TWIST stands between the
   // forearm's two, or the sleeve would be wrung thin where they meet
   const UPPER_ROOT = 0, UPPER = 1, FOREARM = 2, TWIST = 3, HAND = 4, WRIST = 5, WRIST_BONES = 3, HALF_TWIST = 8, BONES = 9;
@@ -199,7 +200,8 @@
   }
   // side: 1 right, -1 left; fabric: the suit's scanned cloth; number: the driver's
   function makeArm(side, team, modelId, fabric, number) {
-    const { holds, prints } = bakedArm(), carId = holds[modelId] ? modelId : FALLBACK_CAR, hold = holds[carId];
+    const { holds, prints } = bakedArm(), wheelOf = SAME_WHEEL[modelId] || modelId;
+    const carId = holds[wheelOf] ? wheelOf : FALLBACK_CAR, hold = holds[carId];
     const { full, light } = geometries(side, carId), skeleton = makeSkeleton();
     _made.set(side + carId, { side, carId });
     const mesh = new THREE.SkinnedMesh(full, F1.R3GloveCloth.material(team, side, fabric, number, prints));

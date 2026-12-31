@@ -138,7 +138,7 @@ body.compact #screens .pane .strip .kd { display: none; }
 
 /* ---------- team, driver: the car ---------- */
 :where(#screens) .carpic { position: absolute; right: 1vw; bottom: calc(var(--strip) - 1rem); width: 67vw; max-width: 82rem; pointer-events: none; }
-:where(#screens) .nt.team { width: calc((100vw - 2 * var(--side) - 4.5rem) / 10); }
+:where(#screens) .nt.team { width: calc((100vw - 2 * var(--side) - 5rem) / 11); }
 :where(#screens) .nt.team .tf > .tmk { color: var(--tk); } :where(#screens) .nt.team.f .tf > .tmk { color: var(--tw); }
 :where(#screens) .nt.drvr { width: 16rem; } :where(#screens) .num { font-size: 5.5rem; font-weight: 700; line-height: .85; font-stretch: 110%; color: var(--tk); } :where(#screens) .nt.drvr.f .num { color: var(--tw); } :where(#screens) .nt.drvr .tn { font-size: 1.5rem; }
 :where(#screens) .tm-pu { margin-top: 1.5rem; font-size: 1.25rem; } :where(#screens) .tm-pu b { margin-right: .75rem; } :where(#screens) .tm-pu span { color: var(--ink-2); }

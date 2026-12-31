@@ -458,7 +458,7 @@
     const key = id + '|' + (team.hue || 0);
     if (built.has(key)) return built.get(key);
     const C = CM.get(id), meta = C.meta;
-    const mats = meta.mats.map(o => carMat(o, C, team.hue || 0, bodyU(key)));
+    const mats = meta.mats.map(o => carMat(o, C, team.hue || 0, bodyU(key), meta));
     const part = p => ({ G: C.geo(p), m: p.m });
     for (const L of meta.lods.concat(meta.farL || [])) for (const p of partsOfLevel(L)) {
       yield 'car parts';
@@ -560,12 +560,15 @@
   // too). In there the inboard faces of the painted bodywork are the bare, matt carbon of a real tub. How much light
   // reaches them, and every other surface in and round the opening, is js/r3-cockpitlight.js's.
   const CK_REGION = 'step(-0.12, cP.x) * step(cP.x, 1.15) * step(abs(cP.z), 0.34) * step(0.16, cP.y) * step(cP.y, 0.83)';
-  function cockpitPaint(sh) {
+  // (a car whose cockpit rim is painted keeps its colour on every face but those looking inboard)
+  const CK_FACE = { bare: 0.25, painted: -0.25 };
+  function cockpitPaint(sh, meta) {
+    sh.uniforms.uCkFace = { value: meta.paintedRim ? CK_FACE.painted : CK_FACE.bare };
     sh.vertexShader = 'varying vec3 cP; varying vec3 cN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  cP = position; cN = normal;');
-    sh.fragmentShader = 'varying vec3 cP; varying vec3 cN; uniform float uCkAlb;\n' + sh.fragmentShader
+    sh.fragmentShader = 'varying vec3 cP; varying vec3 cN; uniform float uCkAlb; uniform float uCkFace;\n' + sh.fragmentShader
       .replace('#include <color_fragment>', [
         '#include <color_fragment>',
-        '  float ckIn = ' + CK_REGION + ' * step(normalize(cN).z * sign(cP.z), 0.25);',
+        '  float ckIn = ' + CK_REGION + ' * step(normalize(cN).z * sign(cP.z), uCkFace);',
         '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(uCkAlb, uCkAlb * 1.07, uCkAlb * 1.21), ckIn);'].join('\n'))
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.6, ckIn);')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n  material.clearcoat *= 1.0 - ckIn;\n#endif');
@@ -683,7 +686,7 @@
     sh.fragmentShader = 'uniform vec2 uHue;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + HUE_TURN);
   }
   const DECAL = /decal/i;
-  function carMat(o, C, hue, BU) {
+  function carMat(o, C, hue, BU, meta) {
     const T = i => (i >= 0 ? C.tex[i] : null), kind = surface(o.n);
     const p = Object.assign({
       color: baseColour(o), map: T(o.map), normalMap: o.ns ? T(o.nmap) : null,
@@ -711,7 +714,7 @@
     // tyres without the satin sheen that rolls over a real slick's shoulder)
     if (kind === 'tyre') { m.envMapIntensity = 1.4; m.specularIntensity = 1; }
     m.userData.patchExtra = sh => {
-      if (kind === 'paint') cockpitPaint(sh);
+      if (kind === 'paint') cockpitPaint(sh, meta);
       if (isBody && !isGlass && BU) bodyPatch(sh, BU);
       // (the body's shading takes half the metal out of what it is put on: right for paint, but a mirror's white glass came
       // out half white paper. It gets the dust alone)
@@ -729,8 +732,8 @@
   // wheels neither turn nor steer at this level.
   let farMatS = null;
   const FAR_SHADOW = () => farMatS || (farMatS = new THREE.MeshStandardMaterial({ roughness: 0.5, side: THREE.DoubleSide }));
-  function farPatch(sh, U, cut) {
-    cockpitPaint(sh);
+  function farPatch(sh, U, cut, meta) {
+    cockpitPaint(sh, meta);
     sh.uniforms.uFarAtlas = U;
     sh.vertexShader = 'attribute vec2 aFaUv; attribute vec4 aFaRect; attribute vec4 aFaSurf; attribute float aFaSpec; varying vec2 vFaUv; varying vec4 vFaRect; varying vec4 vFaSurf; varying float vFaSpec;\n'
       + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vFaUv = aFaUv; vFaRect = aFaRect; vFaSurf = aFaSurf; vFaSpec = aFaSpec;');
@@ -752,7 +755,7 @@
     m.name = 'far' + (decal ? '_decal' : '');
     m.userData.carAO = { lift: 0, k: 0.55 };
     m.userData.patchKey = 'farA' + (decal ? 'd' : '');
-    m.userData.patchExtra = sh => { farPatch(sh, MD.farU, !decal); bodyPatch(sh, bodyU(MD.key)); };
+    m.userData.patchExtra = sh => { farPatch(sh, MD.farU, !decal, MD.meta); bodyPatch(sh, bodyU(MD.key)); };
     return F1.R3CockpitLight.receive(m);
   }
   // one square chart per surface, each a power of two in size, sized by how much of the car it covers
@@ -1628,6 +1631,21 @@
     yield 'car wheels merged';
     if (F1.R3Helmet) yield* F1.R3Helmet.prepareG();
   }
+  // the driver's number on both faces of the engine cover's fin, for a car whose file says where it goes
+  function finNumbers(at, num) {
+    const group = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({
+      map: F1.R3T.number(num, '#ffffff'), transparent: true, depthWrite: false, roughness: 0.4,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    });
+    for (const side of [1, -1]) {
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(at.w, at.h), mat);
+      plate.position.set(at.x, at.y, side * at.z);
+      if (side < 0) plate.rotation.y = Math.PI;
+      group.add(plate);
+    }
+    return group;
+  }
   function* makeModelCar(team, num, comp) {
     const MD = modelFor(team);
     const root = new THREE.Group();
@@ -1743,12 +1761,14 @@
     }
     // the driver's number on the nose (the model's own race numbers were left out), lying on
     // the nose and reading from the front, following its slope
-    const numMat = new THREE.MeshStandardMaterial({ map: F1.R3T.number(num, '#ffffff'), transparent: true, depthWrite: false, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    const numMat = new THREE.MeshStandardMaterial({ map: F1.R3T.number(num, MD.meta.nose.ink || '#ffffff'), transparent: true, depthWrite: false, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     const ns = MD.meta.nose, slope = Math.max(-0.6, Math.min(0.15, ns.slope || 0));
     const ng = new THREE.PlaneGeometry(0.26, 0.13); ng.rotateX(-Math.PI / 2); ng.rotateY(-Math.PI / 2); ng.rotateZ(Math.atan(slope));
     const nose = new THREE.Mesh(ng, numMat);
     nose.position.set(ns.x, ns.y + 0.004, 0);
     root.add(nose);
+    const fin = MD.meta.fin ? finNumbers(MD.meta.fin, num) : null;
+    if (fin) root.add(fin);
     const wl = new THREE.Group();
     wl.position.y = WL_Y;
     for (const [m, G2] of wheelsLowGeo(MD)) { const q = meshOf(G2, m); q.receiveShadow = true; wl.add(q); }
@@ -1797,7 +1817,7 @@
     { const e = G.__helmetEye || [-0.12, 1.46, -6.2]; hEye.position.set(e[0], e[1], 0); hLook.position.set(30, e[2], 0); }
     root.add(hEye, hLook); // bolted to the chassis, not the head
     root.add(tcamEye, tcamLook);
-    root.userData = { wheels, wheelsLow: wl, flapPivot, rainMat, spin: 0, comp, lodGroups, farG, midG, tyWear, tyComp, tyZ, shBody, md: MD, shadowGeo: meta2(MD), shadowMat: FAR_SHADOW(), nose, helmet: cockpit.helmet, model: true, carId: MD.id, cockpit, tcamEye, tcamLook, eyeA, lookA, eyeP, hEye, hLook };
+    root.userData = { wheels, wheelsLow: wl, flapPivot, rainMat, spin: 0, comp, lodGroups, farG, midG, tyWear, tyComp, tyZ, shBody, md: MD, shadowGeo: meta2(MD), shadowMat: FAR_SHADOW(), nose, fin, helmet: cockpit.helmet, model: true, carId: MD.id, cockpit, tcamEye, tcamLook, eyeA, lookA, eyeP, hEye, hLook };
     // Who fades with what when the level changes. A mesh points at its set's fade value; the car's
     // materials are shared with the team mate, so the value reaches the shader per draw (lodHook).
     const u = root.userData, sL = u.sL = [{ v: 0 }, { v: 0 }, { v: 0 }], sC = u.sC = { v: 0 }, sI = u.sI = { v: 0 };
@@ -1811,7 +1831,7 @@
       w.userData.hubs.forEach((g, k) => tag(g, sL[k]));
       w.userData.stripes.forEach(m => { m.lodS = sL[0]; });
     }
-    tag(wl, sL[1]); tag(midG, sL[1]); tag(farG, sL[2]); tag(nose, sC);
+    tag(wl, sL[1]); tag(midG, sL[1]); tag(farG, sL[2]); tag(nose, sC); if (fin) tag(fin, sC);
     const hel = new Set(cockpit.helmet || []), ck = cockpit;
     ck.kids = ck.group.children.slice().map(ch => { let h = false; ch.traverse(m => { if (hel.has(m)) h = true; }); tag(ch, h ? sC : sI); return { ch, h }; });
     for (const o of [root, wl]) o.traverse(m => { if (m.isMesh && m.material && !Array.isArray(m.material)) { m.material.userData.lodFade = true; m.material.onBeforeRender = lodHook; } });
@@ -1872,6 +1892,7 @@
     if (u.farG) put(u.farG, !!(mask & 4), root);
     // the number and the driver stay on at low detail: they are what the eye goes to on a car
     if (u.nose) u.nose.visible = !!(mask & 3);
+    if (u.fin) u.fin.visible = !!(mask & 3);
     const ck = u.cockpit;
     if (ck) {
       if (u.helmet) u.helmet.forEach(m => { if (m.userData.cast == null) m.userData.cast = m.castShadow; m.castShadow = m.userData.cast && !!(mask & 1); });
@@ -1947,7 +1968,7 @@
   // dashboard (it stood 2.54 cm above, and read too high). Measured off the converted models: the dash
   // (flat top of the scuttle ahead of the wheel, off the halo's centre pillar) is 0.707 to 0.770 m up, and
   // the wheel's half height is 0.081 to 0.088 m, so centre = dash top - 0.02 - half height.
-  const WHEEL_Y = { amr26: 0.6186, fw48: 0.6026, vf26: 0.6026, mac26: 0.6406, mcl40: 0.6346, r26: 0.6386, rb22: 0.6256, sf26: 0.6616, w17: 0.6426 };
+  const WHEEL_Y = { amr26: 0.6186, mis26: 0.6186, fw48: 0.6026, vf26: 0.6026, mac26: 0.6406, mcl40: 0.6346, r26: 0.6386, rb22: 0.6256, sf26: 0.6616, w17: 0.6426 };
   // steering wheel turn per unit of road-wheel angle: an F1 wheel turns about one full turn
   // lock to lock (about +-180 degrees; a little more at Monaco) for some 20 degrees of front
   // wheel, so full lock here (0.36 rad) is half a turn of the wheel
@@ -2138,7 +2159,7 @@
   // Each 2026 model's bodywork over the front bulkhead (x 1.02 m, across its 32 cm, the halo left out):
   // its lowest point, measured off the converted models (2026-12-13). The bulkhead's top stays 1.2 cm under
   // it; at the one height for all (0.739 m) it stood up to 5 cm through the dash on 7 of the 9 cars.
-  const BULK_SKIN = { amr26: 0.715, fw48: 0.687, vf26: 0.687, mac26: 0.713, mcl40: 0.713, r26: 0.700, rb22: 0.721, sf26: 0.739, w17: 0.741 };
+  const BULK_SKIN = { amr26: 0.715, mis26: 0.715, fw48: 0.687, vf26: 0.687, mac26: 0.713, mcl40: 0.713, r26: 0.700, rb22: 0.721, sf26: 0.739, w17: 0.741 };
   // wheelY: the height of the car's own steering wheel.
   function cockpitInterior(K, mesh, id, wheelY) {
     const grp = new THREE.Group();

@@ -65,7 +65,7 @@
   }
   function champ(career, round) {
     const table = {}, F = F1.Game.flow;
-    D.TEAMS.forEach((t, ti) => t.drivers.forEach((d, i) => { const k = ti * 2 + i; table[d[2]] = { name: d[0] + ' ' + d[1], team: t.name, color: t.base === '#121417' ? t.accent : t.base, pts: Math.max(0, Math.round((20 - k) ** 1.7 * (round + 1) / 6)), wins: k < 3 ? 3 - k : 0, pods: Math.max(0, 7 - k), poles: k < 2 ? 2 : 0, player: ti === F.team && i === F.driver }; }));
+    D.TEAMS.forEach((t, ti) => t.drivers.forEach((d, i) => { const k = ti * 2 + i; table[d[2]] = { name: d[0] + ' ' + d[1], team: t.name, color: t.base === '#121417' ? t.accent : t.base, pts: Math.max(0, Math.round(Math.max(0, 20 - k) ** 1.7 * (round + 1) / 6)), wins: k < 3 ? 3 - k : 0, pods: Math.max(0, 7 - k), poles: k < 2 ? 2 : 0, player: ti === F.team && i === F.driver }; }));
     F1.Game.champ = { round, table, quali: true, career: career ? { season: 2, rep: 41, last: { target: 9, pos: 7, gain: 4, dnf: false } } : null };
     return F1.Game.champ;
   }

@@ -57,8 +57,8 @@
       grip: '#121315', bars: ACCENT, stripe: BASE, pipe: '#101113', print: BASE,
     },
     mistral: {
-      main: BASE, panel: BASE, tips: '#16181d', cuff: BASE, hem: ACCENT, palm: '#141b2b',
-      grip: '#0c111c', bars: ACCENT, stripe: ACCENT, pipe: '#08306b', print: '#eef2f5',
+      main: '#c894b3', panel: '#c894b3', tips: '#16181d', cuff: '#c894b3', hem: BASE, palm: '#141b2b',
+      grip: '#0c111c', bars: BASE, stripe: BASE, pipe: '#181b48', print: '#181b48',
     },
   };
   // the order of the colours in the shader, where each is called GC_ and its name

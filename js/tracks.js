@@ -684,7 +684,8 @@
     pit.pocket = pit.swing && pit.swing.obj ? Object.assign({ side: pit.side }, pit.swing.obj) : null;
     pit.limit = 80 / 3.6;
     pit.limitIn = (pit.sIn + bIn * 0.7) % L; pit.limitOut = (pit.sOut - bOut * 0.6 + L) % L;
-    pit.boxS = teamPlaces(pit, L); pit.boxEnds = rowEnds(pit.boxS, L);
+    pit.boxS = teamPlaces(pit, L);
+    pit.boxEnds = rowEnds(pit.boxS, L);
     // Barriers beside the pit: outer barrier beyond the garages, pit wall between.
     const ps = pit.side > 0 ? 1 : 0;
     const pitWall = new Float64Array(N).fill(NaN);

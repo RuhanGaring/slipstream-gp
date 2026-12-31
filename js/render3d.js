@@ -4009,7 +4009,8 @@ void main() {
       // over it). The lane the cars drive is unchanged (pit.off): only how it is drawn.
       const p = new Acc(), L2 = tr.pit.lane / 2, ln = [];
       // (along the garages the lane is paved up to their doors: a strip of turf lay between)
-      const gz = k => !W2.town && Tracks.inRange(tr, k * tr.ds, tr.pit.boxEnds[0] - 16, tr.pit.boxEnds[1] + 16), apr = k => (gz(k) ? 2.2 : 0);
+      const gz = k => !W2.town && Tracks.inRange(tr, k * tr.ds, tr.pit.boxEnds[0] - 16, tr.pit.boxEnds[1] + 16);
+      const apr = k => (gz(k) ? 2.2 : 0);
       const sdp = tr.pit.side > 0 ? 1 : -1, outA = k => pitOuter(k) + apr(k), innA = k => Math.abs(tr.pit.off[k]) - L2;
       if (tr.pit.path) { const e = laneEdges(tr); laneStrip(p, tr, 0, tr.pit.path.n - 1, e.l, e.r, -0.006, null, ln); }
       else for (const [i0, i1] of runs(N, k => !isNaN(tr.pit.off[k]))) {

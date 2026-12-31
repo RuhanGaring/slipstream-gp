@@ -2,7 +2,7 @@
 
 ## Car models
 
-The ten teams race nine 2026 car models by **Dave Love SketchFab (@Tyler_Dave)**, each listed on Sketchfab
+The eleven teams race nine 2026 car models by **Dave Love SketchFab (@Tyler_Dave)**, each listed on Sketchfab
 under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/):
 
 | File | Model | Source |
@@ -22,7 +22,8 @@ the driver's hands, wheels and steering wheel split out so they turn, simplified
 plus a far mesh with baked colours, the models' race numbers removed (the game draws its own), and textures
 resized and re-encoded as WebP. The teams' and sponsors' names and logos were replaced with the game's own
 (2026-12-19); the models' materials and textures are otherwise kept as made. One team
-(Tessera) runs the FW48 with its colours turned in the shader.
+(Tessera) runs the FW48 with its colours turned in the shader. Another (Mistral, `js/assets/cars/mis26.js`) runs the AMR26 with
+its bodywork unwrapped anew and a paint job of our own, new rims and steering wheel lettering, and its original decals removed.
 
 The cars are modelled on real 2026 cars. The game is not affiliated with or endorsed by any team, manufacturer or
 sponsor. The source files' texture names suggest parts of them came from earlier community mods, so check the
