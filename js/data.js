@@ -28,6 +28,9 @@
       engine: 'Ferro 066', drivers: [['Sam', 'Okafor', 'OKA', 23, 0.966], ['Hugo', 'Duval', 'DUV', 7, 0.958]] },
     { id: 'aurex', f125: 'sauber', name: 'Aurex Racing', short: 'AUR', base: '#b9bdc4', accent: '#ff3d1f', third: '#121212', car: 'r26', power: 0.975, aero: 0.955, rating: 74,
       engine: 'Vanta V6', drivers: [['Daniel', 'Weber', 'WEB', 20, 0.962], ['Lucas', 'Moreau', 'MRU', 8, 0.954]] },
+    // (last in the list, whatever its rating: a race of twenty cars has the ten teams above it, as it always had)
+    { id: 'mistral', f125: 'lotus', name: 'Mistral GP', short: 'MIS', base: '#0b62d6', accent: '#ff86c8', third: '#ffffff', car: 'fw48', power: 0.98, aero: 0.96, rating: 76,
+      engine: 'Meridian EQ', drivers: [['Julien', 'Fabre', 'FAB', 9, 0.968], ['Tomas', 'Ibarra', 'IBA', 43, 0.957]] },
   ];
 
   // Each team's own car, from the F1 25 handling files of the real team its car model comes from

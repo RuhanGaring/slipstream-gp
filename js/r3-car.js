@@ -136,7 +136,7 @@
   }
 
   const teamCache = new Map();
-  const FINISH = { vanta: 'satin', ferro: 'gloss', meridian: 'satin', halcyon: 'gloss', norrland: 'satin', solenne: 'gloss', kodiak: 'satin', tessera: 'gloss', brightwater: 'gloss', aurex: 'satin' };
+  const FINISH = { vanta: 'satin', ferro: 'gloss', meridian: 'satin', halcyon: 'gloss', norrland: 'satin', solenne: 'gloss', kodiak: 'satin', tessera: 'gloss', brightwater: 'gloss', aurex: 'satin', mistral: 'gloss' };
 
   function teamParts(team) {
     if (teamCache.has(team.id)) return teamCache.get(team.id);

@@ -4009,7 +4009,7 @@ void main() {
       // over it). The lane the cars drive is unchanged (pit.off): only how it is drawn.
       const p = new Acc(), L2 = tr.pit.lane / 2, ln = [];
       // (along the garages the lane is paved up to their doors: a strip of turf lay between)
-      const gz = k => !W2.town && Tracks.inRange(tr, k * tr.ds, tr.pit.boxS[9] - 16, tr.pit.boxS[0] + 16), apr = k => (gz(k) ? 2.2 : 0);
+      const gz = k => !W2.town && Tracks.inRange(tr, k * tr.ds, tr.pit.boxEnds[0] - 16, tr.pit.boxEnds[1] + 16), apr = k => (gz(k) ? 2.2 : 0);
       const sdp = tr.pit.side > 0 ? 1 : -1, outA = k => pitOuter(k) + apr(k), innA = k => Math.abs(tr.pit.off[k]) - L2;
       if (tr.pit.path) { const e = laneEdges(tr); laneStrip(p, tr, 0, tr.pit.path.n - 1, e.l, e.r, -0.006, null, ln); }
       else for (const [i0, i1] of runs(N, k => !isNaN(tr.pit.off[k]))) {
@@ -4207,7 +4207,7 @@ void main() {
           for (const side of [0, 1]) {
             const sg = side ? 1 : -1, wall = k => tr.barr[side][k] + 0.45;
             // (beside the pit lane too, but for its garages: the ground showed there as a green strip along the wall's foot)
-            const gar = k => side === pS && !isNaN(tr.pit.off[k]) && Tracks.inRange(tr, k * tr.ds, tr.pit.boxS[9] - 12, tr.pit.boxS[0] + 12);
+            const gar = k => side === pS && !isNaN(tr.pit.off[k]) && Tracks.inRange(tr, k * tr.ds, tr.pit.boxEnds[0] - 12, tr.pit.boxEnds[1] + 12);
             for (const [i0, i1] of runs(N, k => !Tg.side[side][k] && !gar(k))) {
               if (i1 - i0 < 3) continue;
               ribbon(gt, tr, i0, i1 - 1, k => (sg > 0 ? wall(k) - 0.42 : -wall(k)), k => (sg > 0 ? wall(k) : -wall(k) + 0.42), 0.006, 3);
@@ -4455,7 +4455,7 @@ void main() {
     {
       const tp = new Acc(), belt = new Acc(), fpost = new Batch(false), armW = new Acc(), orn = new Acc(), nose = new Acc(), cab = new Acc(), conc = new Acc(), ad = new Acc(), arm = new Acc(), tyr = new Acc(), fen = new Acc(), hoard = new Acc(), posts = new Batch(false);
       const pit = tr.pit, ps = pit.side > 0 ? 1 : 0;
-      const gz0 = (pit.boxS[9] - 16 + tr.L) % tr.L, gz1 = (pit.boxS[0] + 16) % tr.L;
+      const gz0 = (pit.boxEnds[0] - 16 + tr.L) % tr.L, gz1 = (pit.boxEnds[1] + 16) % tr.L;
       const garageZone = k => !isNaN(pit.off[k]) && Tracks.inRange(tr, k * tr.ds, gz0, gz1);
       const mainStraight = k => { const s = k * tr.ds; return s < 260 || s > tr.L - 320; };
       const postG = new THREE.CylinderGeometry(0.06, 0.06, 1, 6, 1, true);

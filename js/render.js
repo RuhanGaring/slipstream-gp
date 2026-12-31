@@ -323,7 +323,7 @@
     // garages and pit building behind the pit lane
     {
       const pit = tr.pit;
-      for (let b = 0; b < 10; b++) {
+      for (let b = 0; b < pit.boxS.length; b++) {
         const s = pit.boxS[b];
         const i = Math.floor(s / tr.ds) % tr.N;
         if (isNaN(pit.off[i])) continue;
@@ -350,7 +350,7 @@
         addDecor(W, { type: 'box', x: bx, y: by, h, team, r: 4 });
       }
       // pit building roof spanning the garages
-      const s0 = pit.boxS[9] - 12, s1 = pit.boxS[0] + 12 + (pit.boxS[0] < pit.boxS[9] ? tr.L : 0);
+      const s0 = pit.boxEnds[0] - 12, s1 = pit.boxEnds[1] + 12 + (pit.boxEnds[1] < pit.boxEnds[0] ? tr.L : 0);
       const pts = [];
       if (!pit.path) for (let s = s0; s <= s1; s += 6) {
         const i = Math.floor(((s % tr.L) + tr.L) % tr.L / tr.ds) % tr.N;

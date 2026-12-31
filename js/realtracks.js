@@ -114,11 +114,12 @@
     // (where the spots stand in two rows, the row at the garages; one to every 8 m)
     const es = mine.map(s => Math.abs(s.e)).sort((p, q) => p - q), eT = es.length ? es[Math.floor(es.length * 0.9)] : Math.min(4.5, 0), row = [];
     for (const s of mine) if (Math.abs(s.e) > eT - 1.2 && (!row.length || s.k - row[row.length - 1].k >= 8)) row.push(s);
-    if (row.length >= 10) for (let q = 0; q < 10; q++) hand.push(row[Math.round((row.length - 1) * (1 - q / 9))]);
+    const teams = Tracks().TEAM_PLACES, gaps = teams - 1;
+    if (row.length >= teams) for (let q = 0; q < teams; q++) hand.push(row[Math.round((row.length - 1) * (1 - q / gaps))]);
     else {
-      // (fewer: ten evenly along the row, made longer about its middle where they would stand closer than 8 m)
-      const lo = EASE + 12, hi = n - EASE - 12, m = mine.length ? (mine[0].k + mine[mine.length - 1].k) / 2 : (lo + hi) / 2, len = Math.min(hi - lo, Math.max(mine.length ? mine[mine.length - 1].k - mine[0].k : 126, 9 * 8.5)), c = U.clamp(m, lo + len / 2, hi - len / 2);
-      for (let q = 0; q < 10; q++) { const k = Math.round(c + len * (0.5 - q / 9)), e = eT || U.clamp(room(k, ws) - 3.6, 2.6, 4.5); hand.push({ k, e: e * ws }); }
+      // (fewer: all evenly along the row, made longer about its middle where they would stand closer than 8 m)
+      const lo = EASE + 12, hi = n - EASE - 12, m = mine.length ? (mine[0].k + mine[mine.length - 1].k) / 2 : (lo + hi) / 2, len = Math.min(hi - lo, Math.max(mine.length ? mine[mine.length - 1].k - mine[0].k : 126, gaps * 8.5)), c = U.clamp(m, lo + len / 2, hi - len / 2);
+      for (let q = 0; q < teams; q++) { const k = Math.round(c + len * (0.5 - q / gaps)), e = eT || U.clamp(room(k, ws) - 3.6, 2.6, 4.5); hand.push({ k, e: e * ws }); }
     }
     pit.spots = hand.map(({ k, e }) => ({ u: k, e, x: W.x[k] - W.ty[k] * e, y: W.y[k] + W.tx[k] * e, h: Math.atan2(W.ty[k], W.tx[k]) }));
     pit.boxS = hand.map(({ k }) => ((((W.i[k] * ds + (W.x[k] - x[W.i[k]]) * tx[W.i[k]] + (W.y[k] - y[W.i[k]]) * ty[W.i[k]]) % L) + L) % L));
@@ -426,21 +427,22 @@
     }
     pit.entry = pit.sIn - L; pit.exit = pit.sOut;
     pit.off = pitOff; pit.wall = pitWall; pit.limit = 80 / 3.6;
-    // ten boxes: the surveyed pit boxes inside the speed limit, spread down the lane
+    // the teams' boxes: the surveyed pit boxes inside the speed limit, spread down the lane
     if (!pit.boxS) {
-      const T = Tracks(), inLim = s => T.inRange({ L }, s, pit.limitIn, pit.limitOut);
+      const T = Tracks(), teams = T.TEAM_PLACES, gaps = teams - 1, inLim = s => T.inRange({ L }, s, pit.limitIn, pit.limitOut);
       // (one box to every 8 m at the most: some surveys list a garage twice)
       const cand = [];
       for (const s of (D.pits || []).map(p => (((p[0] % L) + L) % L)).filter(inLim).sort((a, b) => T.fwd({ L }, pit.limitIn, a) - T.fwd({ L }, pit.limitIn, b)))
         if (!cand.length || T.fwd({ L }, cand[cand.length - 1], s) >= 8) cand.push(s);
       const boxS = [];
-      if (cand.length >= 10) for (let b = 0; b < 10; b++) boxS.push(cand[Math.round((cand.length - 1) * (1 - b / 9))]);
+      if (cand.length >= teams) for (let b = 0; b < teams; b++) boxS.push(cand[Math.round((cand.length - 1) * (1 - b / gaps))]);
       else {
-        const room = T.fwd({ L }, pit.limitIn, pit.limitOut) - 20, gap = Math.min(16, room / 9);
-        for (let b = 0; b < 10; b++) boxS.push((pit.limitOut - 10 - b * gap + L) % L);
+        const room = T.fwd({ L }, pit.limitIn, pit.limitOut) - 20, gap = Math.min(16, room / gaps);
+        for (let b = 0; b < teams; b++) boxS.push((pit.limitOut - 10 - b * gap + L) % L);
       }
       pit.boxS = boxS;
     }
+    pit.boxEnds = Tracks().rowEnds(pit.boxS, L);
 
     // keep neighbouring parts of the lap apart, and walls inside a tight bend from folding over
     const hash = Tracks().makeHash(x, y, 40);

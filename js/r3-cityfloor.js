@@ -33,7 +33,7 @@
   // how far a point lies beyond the race's own ground (its walls, pit lane and garages): negative inside
   function wallOf(tr) {
     const LF = lapField(tr), N = tr.N, L = tr.L, pit = tr.pit, ps = pit.side > 0 ? 1 : 0, bx = new Uint8Array(N);
-    { const s0 = pit.boxS[9] - 22, s1 = pit.boxS[0] + 22 + (pit.boxS[0] < pit.boxS[9] ? L : 0); for (let s = s0; s <= s1; s += tr.ds) bx[Math.floor(((s % L) + L) % L / tr.ds) % N] = 1; }
+    { const s0 = pit.boxEnds[0] - 22, s1 = pit.boxEnds[1] + 22 + (pit.boxEnds[1] < pit.boxEnds[0] ? L : 0); for (let s = s0; s <= s1; s += tr.ds) bx[Math.floor(((s % L) + L) % L / tr.ds) % N] = 1; }
     return (x, z) => {
       const m = LF.at(x, z, 76); if (!m) return 60;
       const bi = m.i, dl = (x - tr.x[bi]) * tr.nx[bi] + (z - tr.y[bi]) * tr.ny[bi], sd = dl > 0 ? 1 : 0;

@@ -1423,7 +1423,7 @@
       { name: 'AI difficulty', say: 'How fast the AI drivers are. Legend takes every corner at the limit, with extra engine power', of: () => Data.ORDER, get: R => R.difficulty, set: (R, v) => { R.difficulty = v; }, text: v => Data.DIFFICULTY[v].name },
       { name: 'Match my pace', say: 'The AI drivers speed up or ease off lap by lap, so there is always someone to race', on: x => !x.watch, of: [false, true], get: R => !!R.adaptive, set: (R, v) => { R.adaptive = v; }, text: onOffT },
       { name: 'Grid position', on: x => x.kind !== 'champ' && x.kind !== 'weekend' && !x.watch, of: ['pole', 5, 10, 'back', 'random'], get: R => R.grid, set: (R, v) => { R.grid = v; }, text: v => ({ pole: 'POLE', back: 'BACK OF GRID', random: 'RANDOM' })[v] || 'P' + v },
-      { name: 'Grid size', of: [10, 16, 20], get: R => R.field, set: (R, v) => { R.field = v; }, text: v => v + ' CARS' },
+      { name: 'Grid size', of: [10, 16, 20, 22], get: R => R.field, set: (R, v) => { R.field = v; }, text: v => v + ' CARS' },
     ] },
     { id: 'start', name: 'Start', on: x => x.tt, rows: [
       {

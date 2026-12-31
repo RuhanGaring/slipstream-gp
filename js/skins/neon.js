@@ -503,7 +503,7 @@
   };
   const ic = (n, c) => (IC[n] ? `<svg class="ic ic-${n}${c ? ' ' + c : ''}" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>` : icon(n, c));
 
-  // the ten teams' marks, 48 square, one colour
+  // the teams' marks, 48 square, one colour
   const TM = {
     vanta: '<path d="M4 8h13l9 26-4 8h-2z"/><path d="M31 8h13L31 42h-4l-1.500-3.500z"/>',
     ferro: '<path d="M9 41V7h32l-6 9H20v5h15l-6 9h-9v11z"/>',
@@ -515,6 +515,7 @@
     tessera: '<path d="M24 3l9.500 9.500L24 22l-9.500-9.500zM12.500 14.500L22 24l-9.500 9.500L3 24zM35.500 14.500L45 24l-9.500 9.500L26 24zM24 26l9.500 9.500L24 45l-9.500-9.500z"/>',
     brightwater: '<path d="M3 17l10.500-8L24 17l10.500-8L45 17v8l-10.500-8L24 25l-10.500-8L3 25zM3 32l10.500-8L24 32l10.500-8L45 32v8l-10.500-8L24 40l-10.500-8L3 40z"/>',
     aurex: '<path d="M24 5l21 37H34L24 24 14 42H3z"/><path d="M24 31l6 11H18z"/>',
+    mistral: '<path d="M3 15h25a5 5 0 1 0-4.800-6.500h-6A11 11 0 1 1 28 21H3zM3 25h36v6H3zM8 35h20a6 6 0 1 1-5.700 8h6z"/>',
   };
   const badge = (t, c) => `<svg class="tmk${c ? ' ' + c : ''}" viewBox="0 0 48 48" aria-hidden="true">${TM[t.id] || TM.vanta}</svg>`;
   // a team's colour that reads on the dark, and one that reads on white (some liveries are black, some white)

@@ -18,7 +18,7 @@
     none: ['#b23a2e', '#2f6f7c'],
     vanta: ['#c39a4c', '#6b655b'], ferro: ['#c3202c', '#6e1a24'], meridian: ['#17a396', '#8b9da3'], halcyon: ['#ee7a14', '#35566f'],
     norrland: ['#1f7f5c', '#b08d42'], solenne: ['#2456c4', '#3fa3dc'], kodiak: ['#2b48b8', '#cf2a33'], tessera: ['#6b3bc0', '#c469e6'],
-    brightwater: ['#c41f30', '#7d8794'], aurex: ['#e4472a', '#97a0ac'],
+    brightwater: ['#c41f30', '#7d8794'], aurex: ['#e4472a', '#97a0ac'], mistral: ['#0b62d6', '#e96bb0'],
   };
   const WHITE = '#e9edf3';
   const rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };

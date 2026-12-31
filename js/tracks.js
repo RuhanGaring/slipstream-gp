@@ -180,6 +180,28 @@
     return { out, L, step };
   }
 
+  // ---------- the pit lane's places ----------
+  // The teams' places in the pit lane, metres round the lap: ten 16 m apart, the first 40 m before the line, and the eleventh
+  // in front of them, or behind them where the lane ends there. All have to lie inside the speed limit, on the lane proper: a city
+  // lane is too short for that, so there they sit closer together and run on past the line.
+  const TEAM_PLACES = 11, PLACE_GAP = 16, PLACE_CLEAR = 10; // (metres between two, and from either end of the speed limit)
+  function teamPlaces(pit, L) {
+    const from = (a, b) => (b - a + L) % L, room = from(pit.limitIn, pit.limitOut) - 2 * PLACE_CLEAR;
+    const row = n => {
+      const gap = Math.min(PLACE_GAP, room / (n - 1)), shift = Math.max(0, 50 + (n - 1) * gap - (L - pit.limitIn) % L);
+      return { gap, at: Array.from({ length: n }, (_, b) => (L - 40 + shift - b * gap) % L) };
+    };
+    const ten = row(TEAM_PLACES - 1), first = ten.at[0], last = ten.at[ten.at.length - 1];
+    if (from(first, pit.limitOut) >= ten.gap + PLACE_CLEAR) return [...ten.at, (first + ten.gap) % L];
+    if (from(pit.limitIn, last) >= ten.gap + PLACE_CLEAR) return [...ten.at, (last - ten.gap + L) % L];
+    return row(TEAM_PLACES).at;
+  }
+  // where a row of places begins and ends along the lane
+  function rowEnds(places, L) {
+    const by = places.map(s => ({ s, u: ((s - places[0]) % L + L * 1.5) % L - L / 2 })).sort((p, q) => p.u - q.u);
+    return [by[0].s, by[by.length - 1].s];
+  }
+
   // ---------- spatial hash for proximity queries ----------
   // A dense grid over the points' bounds, each cell's points in one flat list (in index order, so
   // the callbacks see the points in the same order as ever). Building a circuit's scenery asks it
@@ -662,13 +684,7 @@
     pit.pocket = pit.swing && pit.swing.obj ? Object.assign({ side: pit.side }, pit.swing.obj) : null;
     pit.limit = 80 / 3.6;
     pit.limitIn = (pit.sIn + bIn * 0.7) % L; pit.limitOut = (pit.sOut - bOut * 0.6 + L) % L;
-    // 10 team boxes, the last 40 m before the line. All ten have to lie inside the speed limit, on
-    // the lane proper: a city lane is too short for that, so there they sit closer together and
-    // run on past the line.
-    const boxRoom = (pit.limitOut - pit.limitIn + L) % L - 20, boxGap = Math.min(16, boxRoom / 9);
-    const boxShift = Math.max(0, 50 + 9 * boxGap - (L - pit.limitIn) % L);
-    pit.boxS = [];
-    for (let b = 0; b < 10; b++) pit.boxS.push((L - 40 + boxShift - b * boxGap) % L);
+    pit.boxS = teamPlaces(pit, L); pit.boxEnds = rowEnds(pit.boxS, L);
     // Barriers beside the pit: outer barrier beyond the garages, pit wall between.
     const ps = pit.side > 0 ? 1 : 0;
     const pitWall = new Float64Array(N).fill(NaN);
@@ -1311,5 +1327,5 @@
   // the name a circuit's saves go under (best laps, ghosts, learned lines): a circuit rebuilt on new
   // ground under its old id carries an edition (def.ed), so saves made on the old one are not used
   const saveId = id => { const d = DEFS.find(t => t.id === id); return d && d.ed ? id + '@' + d.ed : id; };
-  F1.Tracks = { DEFS, REAL, CIRCUITS: [], list: () => DEFS.concat(REAL), byId, saveId, lookOf, treesOf, build, makeHash, byTile, TILE_R, locate, surfaceAt, escSpan, pointAt, fwd, inRange, DS, surfZ, surfS, roadUnder, laneAt, roadZ, roughZ, groundAt, crossZ, ROAD };
+  F1.Tracks = { DEFS, REAL, CIRCUITS: [], list: () => DEFS.concat(REAL), byId, saveId, lookOf, treesOf, build, makeHash, byTile, TILE_R, locate, surfaceAt, escSpan, pointAt, fwd, inRange, DS, surfZ, surfS, roadUnder, laneAt, roadZ, roughZ, groundAt, crossZ, ROAD, TEAM_PLACES, rowEnds };
 })(typeof window !== 'undefined' ? window : globalThis);

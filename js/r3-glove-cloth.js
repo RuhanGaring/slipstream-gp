@@ -56,6 +56,10 @@
       main: '#3a3c40', panel: '#3a3c40', tips: ACCENT, cuff: '#3a3c40', hem: ACCENT, palm: '#1f2023',
       grip: '#121315', bars: ACCENT, stripe: BASE, pipe: '#101113', print: BASE,
     },
+    mistral: {
+      main: BASE, panel: BASE, tips: '#16181d', cuff: BASE, hem: ACCENT, palm: '#141b2b',
+      grip: '#0c111c', bars: ACCENT, stripe: ACCENT, pipe: '#08306b', print: '#eef2f5',
+    },
   };
   // the order of the colours in the shader, where each is called GC_ and its name
   const PARTS = ['main', 'panel', 'tips', 'cuff', 'hem', 'palm', 'grip', 'bars', 'stripe', 'pipe', 'print', 'num'];
