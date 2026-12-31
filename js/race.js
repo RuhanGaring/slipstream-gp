@@ -192,7 +192,7 @@
     const profFor = (team, pace, k = 1) => {
       const key = team.id + ':' + pace.toFixed(4) + ':' + k.toFixed(2);
       if (!profCache.has(key)) {
-        const spec = Object.assign({}, cfg.phys === 'classic' ? Car.SPEC_CLASSIC : Car.SPEC, specFor(team));
+        const spec = Object.assign({}, Car.specOf(cfg.phys), specFor(team));
         profCache.set(key, Raceline.speedProfile(tr, tr.line, spec, planOpts(tr, sim, pace, k)));
       }
       return profCache.get(key);
@@ -218,7 +218,7 @@
       const spec = specFor(r.team);
       if (!isPlayer && diff.power) spec.power *= diff.power;
       // the player's own setup, in simulation mode, when they asked for one
-      if (isPlayer && sim && cfg.setup && F1.Setup) Object.assign(spec, F1.Setup.apply(Object.assign({}, cfg.phys === 'classic' ? Car.SPEC_CLASSIC : Car.SPEC, spec), cfg.setup));
+      if (isPlayer && sim && cfg.setup && F1.Setup) Object.assign(spec, F1.Setup.apply(Object.assign({}, Car.specOf(cfg.phys), spec), cfg.setup));
       // the whole field runs with the player's damage setting
       const dmgMode = (cfg.assists || {}).damage;
       const assists = isPlayer ? Object.assign({}, cfg.assists || {}) : { abs: true, tc: 1, autoGear: true, stability: 0, steerAssist: 1, gripMul: 1, damage: dmgMode === 'full' ? 'full' : dmgMode !== false, crash: (cfg.assists || {}).crash };

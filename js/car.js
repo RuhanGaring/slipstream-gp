@@ -184,6 +184,7 @@
     dRebF: 1.31, dRebR: 1.36, dHiF: 0.57, dHiR: 0.53, dKnee: 0.05,
     // differential
     diffPre: 80, diffPower: 0.35, diffCoast: 0.25,
+    liftShare: 1, // how much of the energy mode's lift-off harvest the car uses (its drag on the rears off the throttle)
     lockF: 0.41, // steering lock (front wheel, rad)
     // slow-corner helps, all off since the 2026-12-01 tyre and steering-geometry rework: lowTurn was
     // extra front cornering grip below lowV1 (m/s), standing in for the steering geometry the model
@@ -281,6 +282,15 @@
   };
   // the default car is the overhaul (owner, 2026-12-02); the classic one only when a race asks for it (cfg.phys 'classic')
   const SPEC = Object.assign({}, SPEC_CLASSIC, SPEC_V2);
+  // The overhaul with a freer car off the throttle ('free'), matched to measurements of LibreCorsa's 2026 car in the
+  // same manoeuvres. Grip, brakes and the answer to the wheel were already level with it; these two were not:
+  //  - the differential hardly locks off the throttle, so braking into a corner no longer pushes the rear braking onto
+  //    the outside wheel, which held the car straight;
+  //  - the energy mode harvests a fifth as hard on a lift, so the car rolls on instead of braking by itself.
+  const SPEC_FREE = Object.assign({}, SPEC, { diffCoast: 0.05, liftShare: 0.2 });
+  const PHYSICS = { v2: SPEC, classic: SPEC_CLASSIC, free: SPEC_FREE };
+  // the car of a physics model by its setting's name; the default for a name it does not know
+  const specOf = phys => PHYSICS[phys] || SPEC;
   const muFit = (c3, Fz) => { const q = Math.min(16, Math.max(0.06, Fz / 1000)); return c3[0] + c3[1] * q + c3[2] * q * q; };
   // grip against camber (degrees), the reference's shape: a gain peaking at camOpt, less for positive camber
   const CAM_BEST_F = 2.5;
@@ -685,7 +695,7 @@
 
   function makeCar(opts) {
     const classic = opts.phys === 'classic' || !!(opts.spec && opts.spec.phys === 'classic');
-    const spec0 = Object.assign({}, classic ? SPEC_CLASSIC : SPEC, opts.spec || {});
+    const spec0 = Object.assign({}, classic ? SPEC_CLASSIC : specOf(opts.phys), opts.spec || {});
     if (classic) delete spec0.phys;
     const spec = packSpec(spec0);
     const v2 = spec.phys === 'v2';
@@ -1504,7 +1514,7 @@
       // drag on the rear axle held to LIFT_GRIP of the rears' grip and eased as they turn the car
       // (their sideways use of last step, 0 to 1: full harvest under 0.6, none at the limit)
       const rearGrip = (W[2].Fz + W[3].Fz) * sp.mu * (sp.muRear || 1), sideUse = Math.max(W[2].use || 0, W[3].use || 0);
-      const liftHarvest = Math.min(sp.kMax * kScale / ETA, LIFT_GRIP * rearGrip * speed) * EM.lift * U.clamp((kmh - E2.liftV) / E2.liftV, 0, 1) * U.clamp((1 - sideUse) / E2.liftSide, 0, 1);
+      const liftHarvest = Math.min(sp.kMax * kScale / ETA, LIFT_GRIP * rearGrip * speed) * EM.lift * sp.liftShare * U.clamp((kmh - E2.liftV) / E2.liftV, 0, 1) * U.clamp((1 - sideUse) / E2.liftSide, 0, 1);
       // (under braking the MGU-K takes all it can, up to its full power: brake-by-wire takes it out of
       // what the rear brakes were asked for, so the braking itself is the same)
       const room = endless || (c.soc < 1 && (c.lapHarv || 0) < harvestCap(c, tr));
@@ -2559,6 +2569,6 @@
     }
   }
 
-  F1.Car = { marbZone, marbAcross, SPEC, SPEC_CLASSIC, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, warmNum, lateFields, isLate, place, step, follow, shift, steerLimit, steerAssisted, latAccMax, aidLevels, AIDS, keySteer, keyBrake, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
+  F1.Car = { marbZone, marbAcross, SPEC, SPEC_CLASSIC, PHYSICS, specOf, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, warmNum, lateFields, isLate, place, step, follow, shift, steerLimit, steerAssisted, latAccMax, aidLevels, AIDS, keySteer, keyBrake, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
   F1.Car.WAKE = WAKE;
 })(typeof window !== 'undefined' ? window : globalThis);

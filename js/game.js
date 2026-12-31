@@ -143,7 +143,7 @@
     } }
   Game.settings.gfx = Object.assign({ preset: 'high', tone: 'aces', ev: 0 }, GFX_PRESETS.high, Game.settings.gfx || {});
   // (the overhauled physics is the default, owner 2026-12-02: only a save that chose the earlier physics keeps it)
-  if (Game.settings.gfx.physModel !== 'classic') Game.settings.gfx.physModel = 'v2';
+  if (!Car.PHYSICS[Game.settings.gfx.physModel]) Game.settings.gfx.physModel = 'v2';
   // (2026-11-29, owner: TAA and FXAA off by default on every preset, and Ultra's shadow maps at 200%.
   // Applied once to saved settings too; the player can turn them back on after)
   if (!Game.settings.gfx.def1129) {
@@ -1365,7 +1365,7 @@
       ...wxCfg(R, sim && o.mode !== 'tt'),
       // the physics model (Settings > Advanced graphics > Physics model, js/car.js SPEC_V2): the overhaul by
       // default since 2026-12-02, the earlier tuned physics only when chosen
-      phys: Game.settings.gfx && Game.settings.gfx.physModel === 'classic' ? 'classic' : 'v2',
+      phys: (Game.settings.gfx && Game.settings.gfx.physModel) || 'v2',
       // the race's clock (js/render3d.js time of day): 'track' the circuit's own light, or an hour, the same from the start to the flag
       // (a generated place can have an hour of its own, the big cities 22:00: the circuit's default then)
       tod: R.tod != null && R.tod !== 'track' ? R.tod : trackHour(o.track),
