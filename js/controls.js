@@ -18,6 +18,7 @@
       this.touch = touch;
       this.asked = { steer: 0, thr: 0, brk: 0 };
       this.keyRamp = { lin: 0, out: 0, src: '' }; // (js/car.js keySteer)
+      this.brakeEase = { share: 1, use: 0 }; // (js/car.js keyEase)
       this.wheelLast = null;
     }
 
@@ -30,7 +31,7 @@
       const { ctl } = p;
       if (!wh) this.wheelLast = null;
       else if (this.wheelDrives(wh, pad)) {
-        this.byWheel(p, pad, wh);
+        this.byWheel(p, pad, wh, dt);
         return;
       }
       if (ctl.byWheel) {
@@ -39,7 +40,7 @@
       }
       const mobile = this.game.mobile(), byPad = !!(pad && pad.active), mouseAt = this.mouse.on ? this.mouse.steer(dt) : null;
       const turn = this.keyboard.axis('KeyD', 'ArrowRight', 'KeyA', 'ArrowLeft');
-      if (byPad) this.byPad(pad, dt);
+      if (byPad) this.byPad(p, pad, dt);
       else if (mobile && this.tilted()) this.byTouch(this.touch.tilt.steer(), RATE.tilt, dt);
       else if (mobile && this.touched(turn)) this.byTouch(this.touch.steer, this.touch.sid == null ? RATE.thumbOff : RATE.thumb, dt);
       else this.byKeys(p, turn, mouseAt, dt);
@@ -79,7 +80,7 @@
       return true;
     }
 
-    byWheel(p, pad, wh) {
+    byWheel(p, pad, wh, dt) {
       const { ctl } = p, { asked, keyboard } = this, stick = pad && pad.active ? pad : null;
       ctl.steerDirect = ctl.wheelSteer = wh.steer * p.spec.lockF;
       ctl.wheelDeg = wh.deg;
@@ -87,18 +88,19 @@
       ctl.byWheel = true;
       asked.steer = wh.steer;
       asked.thr = Math.max(wh.pedals ? wh.thr : 0, keyboard.held('KeyW', 'ArrowUp') ? 1 : 0, stick ? stick.thr : 0);
-      asked.brk = Math.max(wh.pedals ? wh.brk : 0, this.brakeKey(p), stick ? stick.brk : 0);
+      const brk = Math.max(wh.pedals ? wh.brk : 0, stick ? stick.brk : 0);
+      asked.brk = Math.max(Car.analogBrake(brk, p), this.brakeKey(p, dt));
       this.give(ctl);
       ctl.drs = this.keys.has('Space') || wh.drs || (pad && pad.drs) || false;
       ctl.clutch = wh.clu || 0;
     }
 
     // the stick through a short smoother (js/car.js padSteer; Settings > Gamepad > Stick smoothing)
-    byPad(pad, dt) {
+    byPad(p, pad, dt) {
       const { asked } = this, { padSmooth } = this.game.settings;
       asked.steer = Car.padSteer(asked.steer, pad.steer, dt, padSmooth == null ? 1 : padSmooth);
       asked.thr = pad.thr;
-      asked.brk = pad.brk;
+      asked.brk = Car.analogBrake(pad.brk, p);
       this.keyRamp.src = 'pad';
     }
 
@@ -129,7 +131,7 @@
       const speed = (settings.keySpeed || 1) * (race.mode === 'arcade' ? ARCADE_KEYS : 1);
       asked.steer = Car.keySteer(keyRamp, turn, p.speed, dt, speed);
       keyRamp.src = 'keys';
-      const thr = this.keyboard.held('KeyW', 'ArrowUp') ? 1 : 0, brk = this.brakeKey(p);
+      const thr = this.keyboard.held('KeyW', 'ArrowUp') ? 1 : 0, brk = this.brakeKey(p, dt);
       asked.thr = U.approach(asked.thr, thr, (thr ? RATE.thr : RATE.thrOff) * dt);
       asked.brk = U.approach(asked.brk, brk, (brk >= asked.brk ? RATE.brk : RATE.brkOff) * dt);
       // the mouse steers unless A / D are held
@@ -139,11 +141,15 @@
     }
 
     // The brake key's pedal: full, or with ABS off (and the setting on) let off as the car slows, as a driver does
-    // (js/car.js keyBrake; Settings > Controls > Brake key)
-    brakeKey(p) {
-      if (!this.keyboard.held('KeyS', 'ArrowDown')) return 0;
+    // (js/car.js keyBrake, keyEase; Settings > Controls > Brake key)
+    brakeKey(p, dt) {
+      if (!this.keyboard.held('KeyS', 'ArrowDown')) {
+        Object.assign(this.brakeEase, { share: 1, use: 0 });
+        return 0;
+      }
       const eased = this.game.settings.keyBrake !== 'full' && p.assist && !(p.assist.absL > 0) && Car.keyBrake;
-      return eased ? Car.keyBrake(p.speed, p) : 1;
+      if (!eased) return 1;
+      return Car.keyBrake(p.speed, p) * (Car.kitOf(p.spec).keyEases ? Car.keyEase(this.brakeEase, p, dt) : 1);
     }
   }
 

@@ -285,19 +285,24 @@
   // the default car is the overhaul (owner, 2026-12-02); the classic one only when a race asks for it (cfg.phys 'classic')
   const SPEC = Object.assign({}, SPEC_CLASSIC, SPEC_V2);
   // The overhaul with a freer car off the throttle ('free'), matched to measurements of LibreCorsa's 2026 car in the
-  // same manoeuvres. Grip, brakes and the answer to the wheel were already level with it; these two were not:
+  // same manoeuvres. The answer to the wheel was already level with it; these were not:
   //  - the differential hardly locks off the throttle, so braking into a corner no longer pushes the rear braking onto
   //    the outside wheel, which held the car straight;
-  //  - the energy mode harvests a fifth as hard on a lift, so the car rolls on instead of braking by itself.
+  //  - the energy mode harvests a fifth as hard on a lift, so the car rolls on instead of braking by itself;
+  //  - the brakes: a tyre braked past its peak lets go (kit.locks), the brake balance goes forward with the pedal, from
+  //    56 per cent at a touch to 62, the rear discs make up for the engine's inertia (kit.byWire), and there is 5 per
+  //    cent more braking grip.
   // And one thing measured against the real pole laps of 2026 (public speed traces, on circuits of the same shape):
-  // the car lacked about 12 per cent of their cornering force, while its braking was level and its top speed too.
-  const SIDE_GRIP = 1.12;
-  const stronger = fit => fit.map(v => v * SIDE_GRIP);
-  const SPEC_FREE = Object.assign({}, SPEC, {
+  // the car lacked about 12 per cent of their cornering force, while its top speed was level.
+  const SIDE_GRIP = 1.12, BRAKE_GRIP = 1.05;
+  const stronger = (fit, by) => fit.map(v => v * by);
+  const FREER = {
     diffCoast: 0.05, liftShare: 0.2,
-    sideGrip: SIDE_GRIP, muYF: stronger(SPEC.muYF), muYR: stronger(SPEC.muYR),
-  });
-  const PHYSICS = { v2: SPEC, classic: SPEC_CLASSIC, free: SPEC_FREE };
+    sideGrip: SIDE_GRIP, muYF: stronger(SPEC.muYF, SIDE_GRIP), muYR: stronger(SPEC.muYR, SIDE_GRIP),
+    muXF: stronger(SPEC.muXF, BRAKE_GRIP), muXR: stronger(SPEC.muXR, BRAKE_GRIP),
+    brakeBias: 0.62, brakeMigP: 0.06, brakeMax: 34900,
+  };
+  const PHYSICS = { v2: SPEC, classic: SPEC_CLASSIC }; // (and 'free', once there are kits)
   // the car of a physics model by its setting's name; the default for a name it does not know
   const specOf = phys => PHYSICS[phys] || SPEC;
   const muFit = (c3, Fz) => { const q = Math.min(16, Math.max(0.06, Fz / 1000)); return c3[0] + c3[1] * q + c3[2] * q * q; };
@@ -920,6 +925,23 @@
     for (let i = 1; i < T.length; i++) if (k < T[i][0]) return T[i - 1][1] + (T[i][1] - T[i - 1][1]) * (k - T[i - 1][0]) / (T[i][0] - T[i - 1][0]);
     return 1;
   }
+  // With the freer car's brakes a locked wheel stays locked, so there the key watches the tyres too, as a driver feels
+  // them: it lets the pedal off as the hardest worked one nears its peak, turning and braking together, and comes back
+  // more slowly. st {share, use}: carried between frames, share of keyBrake's pedal.
+  // room: where it starts, of the peak slip. lead: s it looks ahead. cut: per second and slip over that. back: per second.
+  // least: of the share. slow: m/s, under it the full share, as a stopped car reverses on the brake.
+  const EASE = { room: 0.85, lead: 0.045, cut: 28, back: 3, least: 0.3, slow: 3 };
+  function keyEase(st, car, dt) {
+    if (car.speed < EASE.slow) return 1;
+    const use = Math.max(...car.wheels.map(w => w.use || 0)), ahead = use + (use - st.use) / dt * EASE.lead;
+    const change = ahead > EASE.room ? (EASE.room - ahead) * EASE.cut : EASE.back;
+    st.use = use;
+    st.share = U.clamp(st.share + change * dt, EASE.least, 1);
+    return st.share;
+  }
+  // An analogue brake pedal or trigger: softer at the start, so the pedals that brake at the limit, from a slow corner's
+  // to a straight's end, are spread over the middle of its travel.
+  const analogBrake = (travel, car) => Math.pow(travel, kitOf(car.spec).brakeCurve);
   function keySteer(st, key, speed, dt, mul) {
     const q = U.smooth(U.clamp((speed * 3.6 - SIN.slowV) / (SIN.fastV - SIN.slowV), 0, 1));
     const k = Math.pow(SIN.slowK, 1 - q) * Math.pow(SIN.fastK, q) * (mul || 1);
@@ -1069,6 +1091,7 @@
   // (s: a gear change's torque gap. A seamless-shift box overlaps the gears and cuts drive for 15 to 20 ms
   // (teams' figures as quoted in LibreCorsa's 2026 model); 45 ms until 2026-12-13)
   const SHIFT_T = 0.02;
+  const MOST_DISC = 1.2; // (the rear discs' torque at most, over what the pedal asks of the rear axle)
   function shift(c, dir) {
     if (c.shiftT > 0) return;
     if (c.dm && c.dm.stuck) return; // a broken gearbox stays in the gear it has
@@ -1092,13 +1115,27 @@
   // speed sensitivity is 0.0001): so a slow drift keeps 0.87 of the peak and a lock at 250 km/h about 0.75.
   // SLIDE_K 0.0025 per m/s is the post-peak value Assetto Corsa F1 tyre sets use (0.0018 to 0.0025).
   const SLIDE_K = 0.0025;
-  function tyreForce(kappa, tanA, Dx, Dy, kPk, tPk, out, v2, vx, kit) {
+  // A tyre braked past its peak lets go: its grip falls towards what a locked tyre has, most of the way by twice the peak
+  // slip, and the sooner the faster the rubber slides. So a lock snaps, and frees only at about half the pedal that
+  // caused it. s: slip over the peak's, vx: m/s, wet: 0 dry to 1.
+  const LOCKED = 0.7, STILL_TURNING = 0.06, LOCKED_WET = 0.6; // shares of the peak
+  const LET_GO = 3, LET_GO_WET = 8, FIRST_SLIP = 8; // m/s
+  function brakedPastPeak(kappa, tanA, s, vx, wet) {
+    const sliding = vx * Math.sqrt(kappa * kappa + tanA * tanA), tread = vx * Math.max(0, 1 + kappa);
+    const dry = LOCKED + STILL_TURNING * tread / (tread + sliding), least = dry + (LOCKED_WET - dry) * wet;
+    const first = FIRST_SLIP * (1 - wet) * sliding / (sliding + 1), past = 1 - 1 / s;
+    const felt = Math.sqrt(sliding * sliding + first * first) / (LET_GO + (LET_GO_WET - LET_GO) * wet);
+    return least + (1 - least) * Math.exp(-felt * past * past);
+  }
+  function tyreForce(kappa, tanA, Dx, Dy, kPk, tPk, out, v2, vx, kit, wet) {
     const sx = kappa / kPk, sy = tanA / tPk;
     const s2 = sx * sx + sy * sy, s = Math.sqrt(s2);
     if (s < 1e-6) { out[0] = 0; out[1] = 0; out[2] = 0; return out; }
     let f = mf(s, sy * sy / s2, v2);
     if (s > 1 && kit.fallOff !== 1) f = 1 - (1 - f) * kit.fallOff;
     if (s > 1) f /= 1 + kit.slideK * vx * Math.sqrt(kappa * kappa + tanA * tanA) * (1 - 1 / s);
+    // (only as far as it is braking that it slides with: a tyre sliding sideways keeps its grip)
+    if (s > 1 && kappa < 0 && kit.locks) f += (brakedPastPeak(kappa, tanA, s, vx, wet) - f) * sx * sx / s2;
     out[0] = Dx * f * sx / s;
     out[1] = -Dy * f * sy / s;
     out[2] = s;
@@ -1284,12 +1321,15 @@
   // (the F7 panel's global values are these); the other cars' are in js/car-classes.js. A car names its class in
   // spec.car; one that names none is the 2026 car.
   //  hybrid: a motor on the rear axle and its battery; motor: its power as a share of the 2026 car's. byWire: the rear
-  //  brakes give way to the motor's and the engine's drag.
+  //  brakes give way to the motor's and the engine's drag ('full': and make up for the engine's inertia).
   //  flaps: wings that open on the straights, 'zones' for every car or 'drs' for one close behind another; flapShift: the
   //  share of the downforce that goes from front to rear with them. dirty: how much of the wake's loss of downforce it takes.
   //  launchRpm: how far over idle the clutch slips at full throttle. lowRpm: the least the engine turns under load.
   //  downBrake, downDrive: how far under the change up the automatic goes down, on the brakes and off them.
   //  fallOff: what a sliding tyre loses past its peak, against the F1 tyre's (0: nothing, it slides at full grip).
+  //  locks: a tyre braked past its peak lets go (brakedPastPeak).
+  //  keyBrake: the pedal a held brake key gives without ABS, by speed. keyEases: and less
+  //  as a tyre nears its peak (keyEase). brakeCurve: a trigger's travel to this power is the pedal.
   //  rimTurn: the steering wheel's degrees lock to lock for keys and pads (none: the setting's, SIN.rot).
   //  pRefF, pRefR: cold psi the tyres' flexing heat is quoted at. heat: that and the sliding heat, against the F1 tyres'.
   //  tyres: the class's own dry compounds by the usual letters. startT, freshT: C, its tyres at the start of a session and
@@ -1303,9 +1343,9 @@
   const KIT = {
     hybrid: true, motor: 1, byWire: true, flaps: 'zones', flapShift: 0.03, dirty: 1,
     engine: E2, launchRpm: 5200, lowRpm: 3000, shiftUp: SHIFT_T, shiftDown: SHIFT_T, downBrake: 550, downDrive: 2250,
-    disc: { T: BRAKE2_T, E: BRAKE2_E }, brakeToTyre: 0.0012, keyBrake: KEY_BRAKE,
+    disc: { T: BRAKE2_T, E: BRAKE2_E }, brakeToTyre: 0.0012, keyBrake: KEY_BRAKE, keyEases: false, brakeCurve: 1,
     caster: 9.5, kpi: 17, trail: 0.02, acker: -0.15, comply: 0.05 / 57.29578 / 1000, rimTurn: 0,
-    slideK: SLIDE_K, fallOff: 1, halfTyreF: 0.1525, halfTyreR: 0.2025, // (m, half their widths)
+    slideK: SLIDE_K, fallOff: 1, locks: false, halfTyreF: 0.1525, halfTyreR: 0.2025, // (m, half their widths)
     pRefF: SPEC.pColdF, pRefR: SPEC.pColdR, heat: 1,
     tyres: null, startT: 78, freshT: 90, aids: null, box: { half: 2.8, wide: 1.0, ahead: 0.25 }, fuelLap: 1.6,
     plan: { mass: 820, slow: 24, launch: 9000, load: 1, lift: [2, 0.001], tyreT: 98, brakeT: 550 },
@@ -1321,6 +1361,12 @@
     CLASSES[id] = { id, name, spec: Object.assign({}, SPEC, spec, { car: id }), kit: own };
     for (const k in own.tyres) ALL_COMPOUNDS[id + '.' + k] = own.tyres[k];
   }
+  // (the brake key: 98 per cent of the pedal that locks a front, tools/brakewindow.js)
+  addClass('free', 'Freer', FREER, {
+    byWire: 'full', locks: true, brakeCurve: 1.4, keyEases: true,
+    keyBrake: [[25, 0.42], [70, 0.475], [100, 0.51], [120, 0.543], [160, 0.62], [200, 0.71], [250, 0.843], [300, 0.98]],
+  });
+  PHYSICS.free = CLASSES.free.spec;
   // which of the tables measured for the drivers a car goes by (js/ggv.js)
   const paceKey = sp => sp.car || sp.phys;
   // a class whose cars leave the factory with ABS or traction control never runs with less
@@ -1661,11 +1707,13 @@
     c.throttleOut = throttle;
 
     // --- brakes (brake-by-wire: rear friction torque tops up what regen does not take) ---
-    const brkF = sp.brakeMax * brake;
+    const brkF = sp.brakeMax * brake, soaked = U.clamp((c.wetness || 0) / 0.3, 0, 1);
     // per rear wheel, taken off the friction brake (brake-by-wire); the overhaul's also takes the engine's own
     // braking off, as the reference's brake-by-wire keeps the set balance (without it a light stop at low
     // speed locked the rears first)
+    // (full: and gives back what goes into slowing the engine down with the wheels, up to MOST_DISC)
     const regenT = kit.byWire ? (regenAxleT + (c.v2 && brake > 0.05 ? ebAxleT : 0)) / 2 : 0;
+    const engineT = kit.byWire === 'full' ? Ieng * Math.max(0, -c.ax) / sp.R : 0;
 
     // --- tyres ---
     let Fx = 0, Fy = 0, Mz = 0, FxT = 0, FyT = 0, FyAxF = 0, FyAxR = 0;
@@ -1816,11 +1864,11 @@
       const bEff = c.v2 ? discBite(kit.disc, w.brakeT) : brakeEff(w.brakeT);
       let Tb = brkF * bshare * sp.R * bEff;
       if (a.abs) Tb *= w.bmod;
-      if (!w.front) Tb = Math.max(0, Tb - regenT);
+      if (!w.front) Tb = Math.max(0, Math.min(Tb + engineT - regenT, MOST_DISC * Tb));
       Tb += S.roll * Fz * sp.R * 0.3; // rolling resistance as a drag torque
       const kap0 = (w.omega * sp.R - vxw) / vDen;
-      tyreForce(kap0, tanA, Dx, Dy, kPk, tPk, TF, c.v2, vDen, kit);
-      tyreForce(kap0 + 0.004, tanA, Dx, Dy, kPk, tPk, TF2, c.v2, vDen, kit);
+      tyreForce(kap0, tanA, Dx, Dy, kPk, tPk, TF, c.v2, vDen, kit, soaked);
+      tyreForce(kap0 + 0.004, tanA, Dx, Dy, kPk, tPk, TF2, c.v2, vDen, kit, soaked);
       const slope = Math.max(0, (TF2[0] - TF[0]) / 0.004);
       const denom = I / dt + sp.R * sp.R * slope / vDen;
       const Tnet = Tdrive[k] - sp.R * TF[0];
@@ -1834,7 +1882,7 @@
       // forces at the new wheel speed
       w.kappa = (w.omega * sp.R - vxw) / vDen;
       if (Math.abs(vxw) < 0.5 && Math.abs(w.omega) < 1 && Tdrive[k] === 0) w.kappa *= Math.abs(vxw) / 0.5; // parked
-      tyreForce(w.kappa, tanA, Dx, Dy, kPk, tPk, TF, c.v2, vDen, kit);
+      tyreForce(w.kappa, tanA, Dx, Dy, kPk, tPk, TF, c.v2, vDen, kit, soaked);
       let fx = TF[0], fy = TF[1];
       w.tq = sp.R * fx;
       // camber thrust: a wheel leaning in pushes inboard, CAMBER_THRUST of its load per radian (about 1
@@ -2656,6 +2704,6 @@
     }
   }
 
-  F1.Car = { addClass, CLASSES, ALL_COMPOUNDS, paceKey, KIT, kitOf, baseSpec, compoundOf, marbZone, marbAcross, SPEC, SPEC_CLASSIC, PHYSICS, specOf, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, warmNum, lateFields, isLate, place, step, follow, shift, steerLimit, steerAssisted, latAccMax, aidLevels, AIDS, keySteer, keyBrake, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
+  F1.Car = { addClass, CLASSES, ALL_COMPOUNDS, paceKey, KIT, kitOf, baseSpec, compoundOf, marbZone, marbAcross, SPEC, SPEC_CLASSIC, PHYSICS, specOf, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, warmNum, lateFields, isLate, place, step, follow, shift, steerLimit, steerAssisted, analogBrake, keyEase, latAccMax, aidLevels, AIDS, keySteer, keyBrake, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
   F1.Car.WAKE = WAKE;
 })(typeof window !== 'undefined' ? window : globalThis);

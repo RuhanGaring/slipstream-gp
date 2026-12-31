@@ -26,11 +26,11 @@
   const brakesOf = (car, v) =>
     0.95 * (F1.GGV ? F1.GGV.brkZone(Car.paceKey(car.spec), v) : 18 + 0.0045 * v * v) * (car.wetness > 0.05 ? 0.7 : 1);
   const brakesAt = (car, v, prof, j) => { const u = loadAt(prof, j) * (v / Math.max(5, prof[j])) ** 2; return brakesOf(car, v) * Math.sqrt(Math.max(0.06, 1 - u ** 4)); }; // (the tyres shared with the corner)
-  // how hard the pedal's marks take the car to stop at a speed: tuned for the 2026 car, measured for the other classes
+  // how hard the pedal's marks take the car to stop at a speed: tuned for the 2026 car (the hybrid), measured for the others
   // (air: what the speed adds for the 2026 car, where the caller has it already)
-  const stopsAt = (car, v, air = P.aCapV * v * v) => (car.spec.car ? F1.GGV.brk(car.spec.car, v) : P.aCap0 + air);
+  const stopsAt = (car, v, air = P.aCapV * v * v) => (Car.kitOf(car.spec).hybrid ? P.aCap0 + air : F1.GGV.brk(car.spec.car, v));
   const ENG = [9, 9, 9, 10.7, 11.3, 11.7, 11.4, 10, 9.5, 11.2, 10, 7, 5, 4.4, 2.4, 1.9, 1.5, 1.3, 0.9, 0, 0]; // (m/s^2 every 5 m/s, battery and all)
-  const engineOf = car => (car.spec.car ? F1.GGV.T[car.spec.car].acc : ENG);
+  const engineOf = car => (Car.kitOf(car.spec).hybrid ? ENG : F1.GGV.T[car.spec.car].acc);
   const pull = (v, cap, tow, h, aB, eng) => { if (v > cap) return Math.max(cap, v - h * aB); const f = Math.min(19.99, v / 5), i = Math.floor(f); return Math.min(cap, v + h * Math.min(12, eng[i] + (eng[i + 1] - eng[i]) * (f - i) + (1 - tow) * 0.0018 * v * v)); };
   const liftOf = car => Car.kitOf(car.spec).plan.lift;
   const lift = (v, L) => L[0] + L[1] * v * v;
