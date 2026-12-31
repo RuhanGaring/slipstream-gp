@@ -186,7 +186,7 @@
   // table read before the downforce loads the tyres and its 15 per cent braking margin: the bar stood 20 to 30
   // per cent of the braking zone early (owner, 2026-12-14)
   const guideProfile = (race, p, handling) => {
-    const sim = handling !== 'arcade', o = Race.planOpts(race.track, sim, sim ? 1 : 0.94 * 1.12);
+    const sim = handling !== 'arcade', o = Race.planOpts(race.track, sim, sim ? 1 : 0.94 * 1.12, 1, p.spec.sideGrip);
     if (sim) { o.gripB = o.grip; o.zone = true; }
     return F1.Raceline.onePress(race.track, F1.Raceline.speedProfile(race.track, race.track.line, p.spec, o));
   };
@@ -530,7 +530,8 @@
     if (F1.R3D) { F1.R3D.clock = Game.state === 'race' || Game.state === 'rewind' ? race.time : null; F1.R3D.rewindT = Game.state === 'rewind' && fb.P ? fb.P.T : null; }
     const tR3 = F1.Perf ? F1.Perf.t0() : 0;
     R3.render({
-      cars: RP ? RP.cars() : race.cars, focus, mode: camMode, halo: Game.settings.halo, dt: Game.paused && !Game.net ? 0 : dt, zoomK: step.k * Game.settings.zoom, shake: Game.settings.shake === false ? 0 : cam.shake, fx: FX,
+      cars: RP ? RP.cars() : race.cars, focus, mode: camMode, halo: Game.settings.halo,
+      mirror: Game.state === 'race' && Game.hudOn && !vw && Game.settings.mirror !== 'off', dt: Game.paused && !Game.net ? 0 : dt, zoomK: step.k * Game.settings.zoom, shake: Game.settings.shake === false ? 0 : cam.shake, fx: FX,
       assist: camMode === 'tv' ? null : assist, ghost: vw ? null : ghostPose(race),
       lightsOn: Game.state === 'replay' ? race.lightsOn : race.phase === 'lights' || race.phase === 'grid' ? race.lightsOn : 0,
       weather: race, sc: race.sc, scAhead, free: vw && vw.free, snap: vw && vw.snap,

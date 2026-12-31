@@ -184,6 +184,7 @@
     dRebF: 1.31, dRebR: 1.36, dHiF: 0.57, dHiR: 0.53, dKnee: 0.05,
     // differential
     diffPre: 80, diffPower: 0.35, diffCoast: 0.25,
+    sideGrip: 1, // cornering grip against the default car's, for the plans made on what was learned with that one
     liftShare: 1, // how much of the energy mode's lift-off harvest the car uses (its drag on the rears off the throttle)
     lockF: 0.41, // steering lock (front wheel, rad)
     // slow-corner helps, all off since the 2026-12-01 tyre and steering-geometry rework: lowTurn was
@@ -287,7 +288,14 @@
   //  - the differential hardly locks off the throttle, so braking into a corner no longer pushes the rear braking onto
   //    the outside wheel, which held the car straight;
   //  - the energy mode harvests a fifth as hard on a lift, so the car rolls on instead of braking by itself.
-  const SPEC_FREE = Object.assign({}, SPEC, { diffCoast: 0.05, liftShare: 0.2 });
+  // And one thing measured against the real pole laps of 2026 (public speed traces, on circuits of the same shape):
+  // the car lacked about 12 per cent of their cornering force, while its braking was level and its top speed too.
+  const SIDE_GRIP = 1.12;
+  const stronger = fit => fit.map(v => v * SIDE_GRIP);
+  const SPEC_FREE = Object.assign({}, SPEC, {
+    diffCoast: 0.05, liftShare: 0.2,
+    sideGrip: SIDE_GRIP, muYF: stronger(SPEC.muYF), muYR: stronger(SPEC.muYR),
+  });
   const PHYSICS = { v2: SPEC, classic: SPEC_CLASSIC, free: SPEC_FREE };
   // the car of a physics model by its setting's name; the default for a name it does not know
   const specOf = phys => PHYSICS[phys] || SPEC;

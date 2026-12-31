@@ -1741,6 +1741,8 @@
     here = 'display';
     add(optRow('Road feel', 'The car shakes and nods over the road surface', [0, 0.6, 1, 1.5], () => (st.roadFeel == null ? 0.6 : st.roadFeel), v => { st.roadFeel = v; touched(); }, v => ({ 0: 'OFF', 0.6: 'LOW', 1: 'NORMAL', 1.5: 'STRONG' })[v]));
     add(optRow('Helmet vibration', 'How far the driver’s helmet shakes. With Road feel off, only a little remains', fineRange(0, 2.5, 0.1), () => (st.helmetShake == null ? 1 : st.helmetShake), v => { st.helmetShake = v; touched(); }, v => (v ? Math.round(v * 100) + '%' : 'OFF')));
+    add(optRow('Rear-view mirror', 'A mirror at the top of the picture with what is behind you, in every camera on your car', ['on', 'off'],
+      () => (st.mirror === 'off' ? 'off' : 'on'), v => { st.mirror = v; touched(); }, v => ({ on: 'ON', off: 'OFF' })[v]));
     // (an old save's 'clear', see-through, taken out 2026-12-13, reads as hidden)
     add(optRow('Halo', 'In the cockpit and helmet cameras only: the bar in front of you shown or gone. Other cars keep theirs', ['on', 'off'], () => (st.halo === 'off' || st.halo === 'clear' ? 'off' : 'on'), v => { st.halo = v; touched(); }, v => ({ on: 'SHOWN', off: 'HIDDEN' })[v]));
     const setTcamFrame = v => {
@@ -2029,7 +2031,7 @@
     ['rainK', 'Rain density', 'Drops drawn in wet weather', [0.25, 0.4, 0.6, 1], pctF],
     ['SIMULATION'],
     ['simWorker', 'Physics thread', 'The race simulation on its own CPU thread: a faster, steadier frame rate, one frame more input delay. Applies on the next race', [false, true], v => (v ? 'OWN THREAD' : 'MAIN THREAD')],
-    ['physModel', 'Physics model', 'The overhaul built from a detailed 2026 reference car (tyres, brakes, engine, gearbox, differential, suspension), the default; the same car made freer off the throttle (turns in better on the brakes, rolls on when you lift); or the earlier tuned physics. Applies on the next race',
+    ['physModel', 'Physics model', 'The overhaul built from a detailed 2026 reference car (tyres, brakes, engine, gearbox, differential, suspension), the default; the same car with a tenth more cornering grip, close to a real pole lap, and freer off the throttle (turns in better on the brakes, rolls on when you lift); or the earlier tuned physics. Applies on the next race',
       ['v2', 'free', 'classic'], v => ({ free: 'FREER', classic: 'EARLIER' })[v] || 'OVERHAUL', true],
     ['physLod', 'Distant AI physics', 'Half rate past the distance below. Close racing is untouched', [false, true], v => (v ? 'HALF RATE' : 'FULL')],
     ['physLodDist', 'Half rate beyond', '', [100, 150, 250, 400], mF],

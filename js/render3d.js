@@ -14054,6 +14054,13 @@ void main() {
     },
   };
   const mirrors = F1.R3Mirrors.create(mirrorHost);
+  // the driver's view behind (js/r3-rearview.js), over the picture of a camera on the car
+  let rearView = null;
+  function lookBehind(o, hdr) {
+    if (!o.mirror || !o.focus || !F1.R3RearView.shows(C.mode)) return;
+    rearView = rearView || F1.R3RearView.create(renderer, scene);
+    rearView.look(o.focus, carY(o.focus), camera.far, hdr);
+  }
   const mirrorsOn = () => mirrorHost.wanted() && !mirrors.failed;
   function skySize() { return Math.round(envRT.texture.image.height / 4); }
   function ownSunColour(mat) {
@@ -14660,7 +14667,9 @@ void main() {
       V0.fx = fxL && fx.smokeN ? fx.layer : null;
       if (state.water && state.water.userData.shore) F1.CityFloor.shore(renderer, scene, state.water, clock, false);
       if (F1.R3ContactShade) F1.R3ContactShade.hide();
+      lookBehind(o, true);
       F1.R3Post.render(scene, camera, V0);
+      if (rearView) F1.R3Post.gradeFrame(renderer, V0.grade, mode);
     } else {
       if (state.water && state.water.userData.shore) F1.CityFloor.shore(renderer, scene, state.water, clock, true);
       // (post off: the same grade as with it, applied by each material as it draws, js/r3-post.js gradeFrame)
@@ -14671,10 +14680,12 @@ void main() {
       const wk = F1.R3Post.gradeWarm(), sr = sun.color.r, sg = sun.color.g, sb = sun.color.b;
       layContactShade();
       sun.color.setRGB(sr * wk.x, sg * wk.y, sb * wk.z, THREE.LinearSRGBColorSpace);
+      lookBehind(o, false);
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);
       sun.color.setRGB(sr, sg, sb, THREE.LinearSRGBColorSpace);
     }
+    if (rearView) rearView.lay(exposure * F1.R3Post.gradeAe());
     freeGone();
     if (++probeN >= cpuK.probe) { probeN = 0; probeStep(o.focus); }
     if (G.__grab) G.__grab(renderer.domElement); // (debug: each finished frame, for frame-by-frame capture)

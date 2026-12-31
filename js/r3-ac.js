@@ -102,15 +102,19 @@
   const NOTVEG = /line|paint|kerb|curb|wall|barrier|sign|concrete|tyre|tire|light|building|metal|stone|track_shader/i;
   const ROAD = /road|asph|apsh|tarmac|carretera|asfalto|track_?surface/i, MARK = /line|paint|kerb|curb|white|red|glass/i;
   const GRAVEL = /gravel|grvl|gravilla|ghiaia|kies|sand(?!stone)/i;
-  // What a material is, 'paved', 'kerb', 'grass' or 'gravel', or '' where nothing says it. The driving surface it lies on
+  // (stone laid in pieces: driven on like a road, but two to five times paler than asphalt)
+  const PAVING = /tile|brick|cobb?l|paver|paving|pavement|sidewalk|slab|stone|concrete|cement|adoqu|pedra|piedra|pietra/i;
+  // What a material is, 'paved' (asphalt), 'paving', 'kerb', 'grass' or 'gravel', or '' where nothing says it. The driving surface it lies on
   // (js/accore.js groundUnder) tells how it grips, not how it looks: Barcelona's red paint is grass there and Bahrain's gravel
-  // is road. So asphalt must be grey as well, and not pale, and grass green, by the mean colour of its picture; then the name
+  // is road. So asphalt must be grey as well, and not pale, and grass green, by the mean colour of its picture; then the name.
+  // Paving is told by its name first: Monaco's dark bricks are nearly grey, and drawn as asphalt they were black in the shade
   function groundOf(m, seen) {
     const all = m.on ? m.on.reduce((a, q) => a + q, 0) : 0, most = all > 100 ? Math.max(...m.on) : 0;
     const lies = most > all * 0.6 ? ['paved', 'kerb', 'grass', 'gravel'][m.on.indexOf(most)] : '';
     if (seen && lies) {
       const [r, g, b] = seen.mean, grey = Math.max(r, g, b) - Math.min(r, g, b) < 0.1 && seen.light < 0.25, turf = g >= r * 0.98 && r > g * 0.55 && b < g * 0.85;
       if (lies === 'paved' && GRAVEL.test(m.name)) return 'gravel';
+      if (lies === 'paved' && PAVING.test(m.name) && !ROAD.test(m.name)) return 'paving';
       if (lies === 'paved' ? grey : lies === 'grass' ? turf : true) return lies;
     }
     if ((/Grass|Tree/.test(m.shader || '') || VEG.test(m.name)) && !NOTVEG.test(m.name)) return 'grass';
@@ -140,7 +144,7 @@
     mat.envMapIntensity = road ? 0.35 : 1;
     if (cut) { mat.alphaTest = 0.5; mat.side = THREE.DoubleSide; }
     if (glass) { mat.transparent = true; mat.depthWrite = false; }
-    if (road || ground === 'kerb') mat.userData.wetK = many ? [0.55, 0.9] : [0.55, 0.85];
+    if (road || ground === 'kerb' || ground === 'paving') mat.userData.wetK = many ? [0.55, 0.9] : [0.55, 0.85];
     let key = '', fn = null;
     const maps = ['txDetailR', 'txDetailG', 'txDetailB', 'txDetailA'].map(k => tex(T[k], true, false));
     if (many && maps[0] && T.txMask) {

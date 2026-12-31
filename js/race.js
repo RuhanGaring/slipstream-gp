@@ -46,11 +46,12 @@
   // One that has not been coached has its grip limits only, and those need a margin: flat out on
   // them the car is slower than it is 5 per cent inside, and 15 under braking. (A slower driver gives
   // away more in the corners than on the brakes, or would back the whole field up into every stop.)
-  function planOpts(tr, sim, pace, k = 1) {
+  // side: the car's cornering grip against the default car's, on which the limits were learned (spec.sideGrip)
+  function planOpts(tr, sim, pace, k = 1, side = 1) {
     const g0 = learnedGrip(tr, sim ? 'sim' : 'arcade');
     if (!sim) return { pace, grip: !g0 || k === 1 ? g0 : Float64Array.from({ length: tr.N }, (_, i) => g0[i] * k) };
     const gB0 = learnedBrake(tr), kC = gB0 ? 1 : 0.95, kB = gB0 ? 1 : 0.85;
-    const grip = !g0 ? null : Float64Array.from({ length: tr.N }, (_, i) => g0[i] * k * kC);
+    const grip = !g0 ? null : Float64Array.from({ length: tr.N }, (_, i) => g0[i] * k * kC * side);
     const gripB = !g0 ? null : Float64Array.from({ length: tr.N }, (_, i) => (gB0 ? gB0[i] : g0[i]) * k * kB);
     return { pace, grip, gripB, brakePace: Math.min(1, 0.8 + 0.2 * pace), brake: 1 };
   }
@@ -193,7 +194,7 @@
       const key = team.id + ':' + pace.toFixed(4) + ':' + k.toFixed(2);
       if (!profCache.has(key)) {
         const spec = Object.assign({}, Car.specOf(cfg.phys), specFor(team));
-        profCache.set(key, Raceline.speedProfile(tr, tr.line, spec, planOpts(tr, sim, pace, k)));
+        profCache.set(key, Raceline.speedProfile(tr, tr.line, spec, planOpts(tr, sim, pace, k, spec.sideGrip)));
       }
       return profCache.get(key);
     };

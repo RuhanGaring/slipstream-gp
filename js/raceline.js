@@ -745,7 +745,10 @@
     // worked out afresh each time)
     let stored = storedOffsets(tr); const map = !stored && tr.mapLine && mapLine(tr);
     if (map) { stored = new Float64Array(tr.N); for (let i = 0; i < tr.N; i++) { const k = i >> 1; stored[i] = i & 1 ? (map[k] + map[(k + 1) % map.length]) / 2 : map[k]; } }
-    return applyLine(tr, stored ? lineFromOffsets(tr, stored) : computeLine(tr));
+    // (a real circuit is never learned and has no stored line. computeLine pulls a line taut, which is the short way
+    // round: 4 to 11 s a lap slower there than the widest bends)
+    const fresh = () => (tr.def.real && !tr.def.imported ? minCurvature(tr) : computeLine(tr));
+    return applyLine(tr, stored ? lineFromOffsets(tr, stored) : fresh());
   }
   // True hairpins, by the apex principles: the car comes in from the outside of the road, turns in
   // late, clips the inside at a late apex and runs back out to the outside, which opens the corner to
