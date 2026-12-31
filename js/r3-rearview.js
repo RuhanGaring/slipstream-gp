@@ -11,6 +11,7 @@
   // the camera: metres behind the car's middle and above the road, how far down it looks at LOOK metres, its angle across
   const BACK = 2.75, UP = 1.12, LOOK = 40, LOOK_UP = 0.55, ACROSS = 62;
   const EVERY = 2; // (frames to one new picture)
+  const SPECK = 1.5; // (what covers less than this many pixels either side of its middle is left out)
   const DRIVING = new Set(['chase', 'far', 'tcam', 'cockpit', 'helmet', 'nose', 'side']);
 
   const VERTEX = `
@@ -43,6 +44,21 @@
   function strip(width, height) {
     const wide = Math.min(height * TALL * SHAPE, width * WIDEST), left = (width - wide) / 2, top = height * TOP;
     return [left, top, left + wide, top + wide / SHAPE];
+  }
+
+  // Draws with whatever is too small to be seen on this glass left out: a third of the scenery's draws
+  function withoutSpecks(camera, tall, draw) {
+    const test = THREE.Frustum.prototype, inView = test.intersectsSphere, eye = camera.position;
+    const least = SPECK * 2 * Math.tan(camera.fov * Math.PI / 360) / tall;
+    test.intersectsSphere = function (ball) {
+      const size = ball.radius / least;
+      return ball.center.distanceToSquared(eye) < size * size && inView.call(this, ball);
+    };
+    try {
+      draw();
+    } finally {
+      test.intersectsSphere = inView;
+    }
   }
 
   class RearView {
@@ -107,12 +123,16 @@
       renderer.shadowMap.autoUpdate = false;
       if (hdr) {
         renderer.setRenderTarget(this.picture);
-        renderer.render(this.scene, this.camera);
+        this.shoot();
         renderer.setRenderTarget(null);
       } else {
         this.throughScreen();
       }
       renderer.shadowMap.autoUpdate = shadows;
+    }
+
+    shoot() {
+      withoutSpecks(this.camera, this.tall, () => this.renderer.render(this.scene, this.camera));
     }
 
     // Without post effects every material is built for the screen itself, and a target of its own would have them all built
@@ -123,7 +143,7 @@
       renderer.setViewport(0, 0, wide / ratio, tall / ratio);
       renderer.setScissor(0, 0, wide / ratio, tall / ratio);
       renderer.setScissorTest(true);
-      renderer.render(this.scene, this.camera);
+      this.shoot();
       renderer.copyFramebufferToTexture(new THREE.Vector2(0, 0), this.picture);
       renderer.setScissorTest(false);
       renderer.setViewport(0, 0, this.width / ratio, this.height / ratio);

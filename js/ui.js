@@ -1699,6 +1699,15 @@
   };
   const sceneryOf = gx => Object.keys(SCENERY).find(k => Object.entries(SCENERY[k]).every(([a, v]) => gx[a] === v)) || 'custom';
 
+  function mirrorRow(st, touched) {
+    const set = v => {
+      st.mirror = v;
+      touched();
+    };
+    return optRow('Rear-view mirror', 'A mirror at the top of the picture with what is behind you, in every camera on your car',
+      ['on', 'off'], () => (st.mirror === 'off' ? 'off' : 'on'), set, v => v.toUpperCase());
+  }
+
   S.settings = o => {
     const el = h('div');
     const wrap = h('div', 'menu-wrap stage');
@@ -1741,8 +1750,7 @@
     here = 'display';
     add(optRow('Road feel', 'The car shakes and nods over the road surface', [0, 0.6, 1, 1.5], () => (st.roadFeel == null ? 0.6 : st.roadFeel), v => { st.roadFeel = v; touched(); }, v => ({ 0: 'OFF', 0.6: 'LOW', 1: 'NORMAL', 1.5: 'STRONG' })[v]));
     add(optRow('Helmet vibration', 'How far the driver’s helmet shakes. With Road feel off, only a little remains', fineRange(0, 2.5, 0.1), () => (st.helmetShake == null ? 1 : st.helmetShake), v => { st.helmetShake = v; touched(); }, v => (v ? Math.round(v * 100) + '%' : 'OFF')));
-    add(optRow('Rear-view mirror', 'A mirror at the top of the picture with what is behind you, in every camera on your car', ['on', 'off'],
-      () => (st.mirror === 'off' ? 'off' : 'on'), v => { st.mirror = v; touched(); }, v => ({ on: 'ON', off: 'OFF' })[v]));
+    add(mirrorRow(st, touched));
     // (an old save's 'clear', see-through, taken out 2026-12-13, reads as hidden)
     add(optRow('Halo', 'In the cockpit and helmet cameras only: the bar in front of you shown or gone. Other cars keep theirs', ['on', 'off'], () => (st.halo === 'off' || st.halo === 'clear' ? 'off' : 'on'), v => { st.halo = v; touched(); }, v => ({ on: 'SHOWN', off: 'HIDDEN' })[v]));
     const setTcamFrame = v => {

@@ -12721,6 +12721,7 @@ void main() {
         // a long way off the decals are under a pixel: the far level's second draw call goes
         if (bu.farG && bu.farG.children[1]) bu.farG.children[1].visible = dPx2 < (n1 * 2.4) ** 2;
         if (L === 0 && !nearOk.has(c) && c !== focusCar) L = 1;
+        if (c !== focusCar && atTheBack(c)) L = 2;
         const ride = c === focusCar && ONBOARD.has(camMode);
         if (ride) L = 0;
         // and the far chase camera's car too, however far back it is set (owner's call 2026-12-21: the low-detail
@@ -14054,12 +14055,30 @@ void main() {
     },
   };
   const mirrors = F1.R3Mirrors.create(mirrorHost);
+  // the trees near the camera (js/r3-eztree.js), and those the mirror sees behind it
+  function treesAround(o) {
+    if (!F1.R3EzTree) return;
+    const dens = state.root ? state.root.userData.ezDens || 1 : 1;
+    F1.R3EzTree.ringUpdate(state.root, camera, clock, dens, !!(o.mirror && o.focus));
+  }
+  // Is this car behind the lens, where only the rear-view mirror shows it? The far model does there (owner's call 2026-12-31)
+  const CLEAR_OF_LENS = 3; // (metres)
+  function atTheBack(car) {
+    const m = camera.matrixWorld.elements;
+    return (car.x - m[12]) * m[8] + (car.y - m[14]) * m[10] > CLEAR_OF_LENS;
+  }
   // the driver's view behind (js/r3-rearview.js), over the picture of a camera on the car
   let rearView = null;
   function lookBehind(o, hdr) {
     if (!o.mirror || !o.focus) return;
     rearView = rearView || F1.R3RearView.create(renderer, scene);
     rearView.look(o.focus, carY(o.focus), camera.far, hdr);
+  }
+  // its strip over the finished picture, in the same grade
+  function layMirror(exposure) {
+    if (!rearView) return;
+    F1.R3Post.gradeFrame(renderer, G.__grade || _grade, C.mode);
+    rearView.lay(exposure * F1.R3Post.gradeAe());
   }
   const mirrorsOn = () => mirrorHost.wanted() && !mirrors.failed;
   function skySize() { return Math.round(envRT.texture.image.height / 4); }
@@ -14585,10 +14604,7 @@ void main() {
     }
     if (MATS.water && MATS.water.normalMap) MATS.water.normalMap.offset.set(clock * 0.01, clock * 0.006);
     treeLod();
-    if (F1.R3EzTree) {
-      const dens = state.root ? state.root.userData.ezDens || 1 : 1;
-      F1.R3EzTree.ringUpdate(state.root, camera, clock, dens, !!(o.mirror && o.focus));
-    }
+    treesAround(o);
     const tunK = tunnelLight(dt), tunE = tunDim() < 1 ? 0 : tunK; // (tunE: how far the camera has opened for the tunnel)
     // (the marbles beside the line, as built up as the race has them, and gone in the wet; a town's streets, faintly rubbered, get fewer)
     { const R = o.weather, k = R && R.marbK; F1.R3S.U.uMarbK.value = G.__marbK != null ? G.__marbK : k > 0 ? k * Math.max(0, 1 - 8 * (R.wet || 0)) : 0; }
@@ -14672,7 +14688,6 @@ void main() {
       if (F1.R3ContactShade) F1.R3ContactShade.hide();
       lookBehind(o, true);
       F1.R3Post.render(scene, camera, V0);
-      if (rearView) F1.R3Post.gradeFrame(renderer, V0.grade, mode);
     } else {
       if (state.water && state.water.userData.shore) F1.CityFloor.shore(renderer, scene, state.water, clock, true);
       // (post off: the same grade as with it, applied by each material as it draws, js/r3-post.js gradeFrame)
@@ -14688,7 +14703,7 @@ void main() {
       renderer.render(scene, camera);
       sun.color.setRGB(sr, sg, sb, THREE.LinearSRGBColorSpace);
     }
-    if (rearView) rearView.lay(exposure * F1.R3Post.gradeAe());
+    layMirror(exposure);
     freeGone();
     if (++probeN >= cpuK.probe) { probeN = 0; probeStep(o.focus); }
     if (G.__grab) G.__grab(renderer.domElement); // (debug: each finished frame, for frame-by-frame capture)
