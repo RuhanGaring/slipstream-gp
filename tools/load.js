@@ -16,6 +16,8 @@ module.exports = function load(files = CORE) {
   if (files.includes('trackgen2-fixed.js') && !files.includes('trackgen2-fixed2.js')) files = files.flatMap(f => (f === 'trackgen2-fixed.js' ? [f, 'trackgen2-fixed2.js'] : [f]));
   // (the stewards ride along with the race: js/race.js calls them)
   if (files.includes('race.js') && !files.includes('stewards.js')) files = files.flatMap(f => (f === 'race.js' ? ['stewards.js', f] : [f]));
+  // the other classes of car ride along with the car (js/car-classes.js)
+  if (files.includes('car.js') && !files.includes('car-classes.js')) files = files.flatMap(f => (f === 'car.js' ? [f, 'car-classes.js'] : [f]));
   // the measured braking and acceleration table rides along with the racing line (js/ggv.js)
   if (files.includes('raceline.js') && !files.includes('ggv.js')) files = files.flatMap(f => (f === 'raceline.js' ? ['ggv.js', f] : [f]));
   // (js/util.js yields through a MessageChannel when one exists; in Node its open port keeps the process

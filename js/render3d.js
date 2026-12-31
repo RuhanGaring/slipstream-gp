@@ -14057,7 +14057,7 @@ void main() {
   // the driver's view behind (js/r3-rearview.js), over the picture of a camera on the car
   let rearView = null;
   function lookBehind(o, hdr) {
-    if (!o.mirror || !o.focus || !F1.R3RearView.shows(C.mode)) return;
+    if (!o.mirror || !o.focus) return;
     rearView = rearView || F1.R3RearView.create(renderer, scene);
     rearView.look(o.focus, carY(o.focus), camera.far, hdr);
   }

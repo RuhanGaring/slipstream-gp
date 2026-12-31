@@ -142,25 +142,24 @@
     return Strategy.plan({ base: tr.refLap, laps: lapsLeft, comp: c.compound.id, wear: worst, wpl, loss: Strategy.pitLoss(tr), bias: c.stratBias, need2, used });
   }
 
-  const HL = 2.8, HW = 1.0, BOX_OFF = 0.25; // collision box half extents, centre offset forward
-
   // A team's car: the performance ladder (team.power, team.aero) on the base car, then the team's own
   // physics from its F1 25 file (js/data.js teamPhys: its mass, with the yaw inertia scaled to it, and
   // its wing's extra downforce)
   // (AI.P.teamK: the share of the gap between teams that is kept, 1 as rated)
   const tk = r => 1 - (1 - r) * AI.P.teamK;
-  function teamSpec(team) {
-    const ph = Data.teamPhys(team);
+  // (base: the class's own car, js/car.js CLASSES; the teams stand to each other in it as they do in the 2026 cars)
+  function teamSpec(team, base = Car.SPEC) {
+    const ph = Data.teamPhys(team), mass = base.mass - Car.SPEC.mass + ph.mass;
     return {
-      power: Car.SPEC.power * tk(team.power),
-      ClA: Car.SPEC.ClA * tk(team.aero) * ph.wing,
-      CdA: Car.SPEC.CdA * (1 - (tk(team.aero) - 0.96) * 0.5),
-      mass: ph.mass,
-      Iz: Car.SPEC.Iz * ph.mass / Car.SPEC.mass,
+      power: base.power * tk(team.power),
+      ClA: base.ClA * tk(team.aero) * ph.wing,
+      CdA: base.CdA * (1 - (tk(team.aero) - 0.96) * 0.5),
+      mass,
+      Iz: base.Iz * mass / base.mass,
     };
   }
 
-  // cfg: { track, mode: 'arcade'|'sim'|'tt', laps, difficulty, team, driver, grid, field, assists, seed, flying }
+  // cfg: { car (js/car.js CLASSES; none: the 2026 car), track, mode: 'arcade'|'sim'|'tt', laps, difficulty, team, driver, grid, field, assists, seed, flying }
   function create(cfg) {
     const tr = getTrack(cfg.track), runUp = cfg.flying ? runUpSpeed(tr, cfg) : 0;
     tr.marbK = 0; if (tr.rubber) tr.rubber.fill(0.3); // green track at the start of every session
@@ -189,11 +188,12 @@
     // a speed plan per team and pace; k scales the learned grip (a wet track: the plan is
     // made for the grip there really is, so braking points and corner speeds both move,
     // and the downforce speed gain shrinks with the grip as it does on the car)
-    const profCache = new Map(), specFor = team => teamSpec(cfg.oneCar ? Data.TEAMS[0] : team); // (oneCar: a room where every car is equally quick)
+    const own = Car.baseSpec(cfg), kit = Car.kitOf(own);
+    const profCache = new Map(), specFor = team => teamSpec(cfg.oneCar ? Data.TEAMS[0] : team, cfg.car ? own : undefined); // (oneCar: a room where every car is equally quick)
     const profFor = (team, pace, k = 1) => {
       const key = team.id + ':' + pace.toFixed(4) + ':' + k.toFixed(2);
       if (!profCache.has(key)) {
-        const spec = Object.assign({}, Car.specOf(cfg.phys), specFor(team));
+        const spec = Object.assign({}, own, specFor(team));
         profCache.set(key, Raceline.speedProfile(tr, tr.line, spec, planOpts(tr, sim, pace, k, spec.sideGrip)));
       }
       return profCache.get(key);
@@ -219,7 +219,8 @@
       const spec = specFor(r.team);
       if (!isPlayer && diff.power) spec.power *= diff.power;
       // the player's own setup, in simulation mode, when they asked for one
-      if (isPlayer && sim && cfg.setup && F1.Setup) Object.assign(spec, F1.Setup.apply(Object.assign({}, Car.specOf(cfg.phys), spec), cfg.setup));
+      // (its fields and their limits are the 2026 car's)
+      if (isPlayer && sim && cfg.setup && F1.Setup && !cfg.car) Object.assign(spec, F1.Setup.apply(Object.assign({}, own, spec), cfg.setup));
       // the whole field runs with the player's damage setting
       const dmgMode = (cfg.assists || {}).damage;
       const assists = isPlayer ? Object.assign({}, cfg.assists || {}) : { abs: true, tc: 1, autoGear: true, stability: 0, steerAssist: 1, gripMul: 1, damage: dmgMode === 'full' ? 'full' : dmgMode !== false, crash: (cfg.assists || {}).crash };
@@ -242,13 +243,13 @@
       // (the player's car too when it drives itself, spectating)
       // (and the player's, unless he chose a tyre himself)
       if (sim && (!isPlayer || cfg.spectate || !cfg.compound || cfg.compound === 'auto') && race.wet > 0.22) { startComp = race.wet > 0.65 ? 'W' : 'I'; startPlan = null; }
-      const car = Car.makeCar({ id: race.cars.length, phys: cfg.phys, spec, assist: assists, compound: startComp, fuel: !sim ? 0 : mode === 'tt' ? 10 : Math.min(Car.SPEC.fuelMax * 2.5, 12 + race.laps * 1.6) });
+      const car = Car.makeCar({ id: race.cars.length, car: cfg.car, phys: cfg.phys, spec, assist: assists, compound: startComp, fuel: !sim ? 0 : mode === 'tt' ? 10 : Math.min((cfg.car ? own : Car.SPEC).fuelMax * 2.5, 12 + race.laps * kit.fuelLap) });
       car.isPlayer = isPlayer;
       car.team = r.team;
       car.driver = { first: r.d[0], last: r.d[1], code: r.d[2], num: r.d[3], skill: r.d[4] };
       car.wearRate = wearRate;
       car.fuelRate = 1;
-      car.wheels.forEach(w => Car.setTyreTemp(w, sim ? 78 : 95));
+      car.wheels.forEach(w => Car.setTyreTemp(w, sim ? kit.startT : 95));
       const pace = isPlayer && !cfg.spectate ? 0.9 : diff.pace * (0.97 + (r.d[4] - 0.95) * AI.P.skillK) / (0.97 + 0.0175 / 0.75 * AI.P.skillK);
       // arcade cars carry extra grip, so their target speeds scale with it
       const gripK = sim ? 1 : 1.12;
@@ -418,12 +419,12 @@
 
   // ---------------- collisions ----------------
   function corners(c, out) {
-    const ch = Math.cos(c.h), sh = Math.sin(c.h);
-    const cx = c.x + ch * BOX_OFF, cy = c.y + sh * BOX_OFF;
+    const ch = Math.cos(c.h), sh = Math.sin(c.h), box = Car.kitOf(c.spec).box;
+    const cx = c.x + ch * box.ahead, cy = c.y + sh * box.ahead;
     let k = 0;
     for (const sx of [1, -1]) for (const sy of [1, -1]) {
-      out[k++] = cx + ch * HL * sx - sh * HW * sy;
-      out[k++] = cy + sh * HL * sx + ch * HW * sy;
+      out[k++] = cx + ch * box.half * sx - sh * box.wide * sy;
+      out[k++] = cy + sh * box.half * sx + ch * box.wide * sy;
     }
     return out;
   }
@@ -838,7 +839,7 @@
       }
     };
     put(c, st.car);
-    if (st.comp && Car.COMPOUNDS[st.comp]) c.compound = Car.COMPOUNDS[st.comp];
+    if (st.comp && Car.COMPOUNDS[st.comp]) c.compound = Car.compoundOf(c.spec, st.comp);
     if (st.rng != null && c.brain.rng && c.brain.rng.set) c.brain.rng.set(st.rng);
   }
   // the chosen action, laid over what the driving decided: never more throttle than the traffic
@@ -1298,17 +1299,17 @@
 
   // the car stands on the grid on another set than it was made with (js/tyrepanel.js); its plan is made when the race goes green
   function startOn(c, id) {
-    c.compound = Car.COMPOUNDS[id];
+    c.compound = Car.compoundOf(c.spec, id);
     c.tyreHist = [id];
   }
 
   // ---------------- pit stop service ----------------
   function servicePit(race, c) {
     const plan = c.pitPlan || {};
-    const comp = Car.COMPOUNDS[plan.compound || c.compound.id];
+    const comp = Car.compoundOf(c.spec, plan.compound || c.compound.id), { freshT } = Car.kitOf(c.spec);
     c.compound = comp;
     c.tyreHist.push(comp.id);
-    c.wheels.forEach(w => { Car.freshTyres(w); Car.setTyreTemp(w, 90); }); // off the blankets (a fresh set: no wear, grain, blisters or flat spots)
+    c.wheels.forEach(w => { Car.freshTyres(w); Car.setTyreTemp(w, freshT); }); // off the blankets (a fresh set: no wear, grain, blisters or flat spots)
     if (c.wingDmg > 0.05) { c.wingDmg = 0; }
     if (c.dm) F1.Damage.repair(c);
     c.pitStops++;
@@ -1468,7 +1469,8 @@
         drag *= 1 - Wk.towK * f * Math.exp(-ds / Wk.towL - l2 / (2 * sw * sw));
         df = Math.min(df, 1 - Wk.dirtK * f * Math.exp(-ds / Wk.dirtL - l2 / (2 * sd * sd)));
       }
-      c.dragMul = drag; c.dfMul = df;
+      const { dirty } = Car.kitOf(c.spec);
+      c.dragMul = drag; c.dfMul = dirty === 1 ? df : Math.max(0.3, 1 - (1 - df) * dirty);
       c.slip = 1 - drag;
     }
   }
@@ -1477,8 +1479,10 @@
     const tr = race.track;
     // 2026 rules: every car runs low-drag X-mode aero in the straight-line zones when not
     // braking or turning; the old DRS detection grants Overtake mode (extra deployment)
-    const xz = tr.xzone ? tr.xzone[c.loc.i] : 0;
-    c.aeroX = !!xz && c.ctl.brake < 0.05 && Math.abs(c.steer) < 0.05 && (race.green || race.mode === 'tt');
+    // (a car with a DRS opens it with the detection's leave alone, one without flaps never)
+    const xz = tr.xzone ? tr.xzone[c.loc.i] : 0, { flaps, hybrid } = Car.kitOf(c.spec);
+    const open = flaps === 'zones' || (flaps === 'drs' && c.drsOpen);
+    c.aeroX = open && !!xz && c.ctl.brake < 0.05 && Math.abs(c.steer) < 0.05 && (race.green || race.mode === 'tt');
     // the session, for the power unit's recharge allowance and Overtake's curve (js/car.js harvestCap): 0 a race,
     // 1 qualifying or a time trial, 2 practice
     c.ersSess = race.mode !== 'tt' && !race.qLap ? 0 : race.practice ? 2 : 1; // (qLap: qualifying in multiplayer, js/netrules.js)
@@ -1498,7 +1502,7 @@
     else if (!c.isPlayer || !race.sim || c.ctl.drs) c.drsOpen = true;
     // 2026 rules: the old DRS detection now grants Overtake mode (extra electric deployment),
     // and every car runs low-drag X-mode aero in the straight-line zones when not braking
-    c.overtake = c.drsOpen;
+    c.overtake = hybrid && flaps === 'zones' && c.drsOpen;
   }
 
   // ---------------- main step ----------------
@@ -2318,7 +2322,7 @@
     event(race, 'done', null, '');
   }
 
-  F1.Race = { lightsLate, ghostAt, ghostNow, trialBack, ahead, tenth, circles, NC, scWay, scCaps, scShow, yellowAt, THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, startOn, servicePit, teamSpec, HL, HW, BOX_OFF, finish };
+  F1.Race = { lightsLate, ghostAt, ghostNow, trialBack, ahead, tenth, circles, NC, scWay, scCaps, scShow, yellowAt, THINK, thinkParts: { snapCar, putCar, tryAct, decide, carState, setCarState, took: thinkTook, memInit, memOut }, renameTrack, CC, incidentDrive, tyreFor, create, step, getTrack, adoptTrack, hasTrack, learnedGrip, learnedBrake, planOpts, classifyRest, forgetTrack, Strategy, planFor, recover, startOn, servicePit, teamSpec, finish };
   // pit service hook used by AI.pitDrive
   F1.Race.attach = race => {
     race.servicePit = c => servicePit(race, c);

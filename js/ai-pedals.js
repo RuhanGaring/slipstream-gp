@@ -3,6 +3,7 @@
   'use strict';
   (G.F1simMods = G.F1simMods || []).push(simModule);
   const F1 = G.F1;
+  const { Car } = F1;
   const { P } = F1.AITune;
   const { loadAt, lineBend, gripV } = F1.AIRoad;
 
@@ -22,18 +23,23 @@
   // The car on the road, for the rollouts: the engine (less drag in a tow) and the brakes as measured (js/ggv.js) over h
   // seconds, and where a driver goes for the brakes (control: the plan's own curve at the pedal's trigger, or the stop to a
   // little over the corner's speed at what the brakes really have, whichever comes first), once for each speed plan
-  const brakesOf = (car, v) => 0.95 * (F1.GGV ? F1.GGV.brkZone(car.spec.phys, v) : 18 + 0.0045 * v * v) * (car.wetness > 0.05 ? 0.7 : 1);
+  const brakesOf = (car, v) => 0.95 * (F1.GGV ? F1.GGV.brkZone(Car.paceKey(car.spec), v) : 18 + 0.0045 * v * v) * (car.wetness > 0.05 ? 0.7 : 1);
   const brakesAt = (car, v, prof, j) => { const u = loadAt(prof, j) * (v / Math.max(5, prof[j])) ** 2; return brakesOf(car, v) * Math.sqrt(Math.max(0.06, 1 - u ** 4)); }; // (the tyres shared with the corner)
+  // how hard the pedal's marks take the car to stop at a speed: tuned for the 2026 car, measured for the other classes
+  // (air: what the speed adds for the 2026 car, where the caller has it already)
+  const stopsAt = (car, v, air = P.aCapV * v * v) => (car.spec.car ? F1.GGV.brk(car.spec.car, v) : P.aCap0 + air);
   const ENG = [9, 9, 9, 10.7, 11.3, 11.7, 11.4, 10, 9.5, 11.2, 10, 7, 5, 4.4, 2.4, 1.9, 1.5, 1.3, 0.9, 0, 0]; // (m/s^2 every 5 m/s, battery and all)
-  const pull = (v, cap, tow, h, aB) => { if (v > cap) return Math.max(cap, v - h * aB); const f = Math.min(19.99, v / 5), i = Math.floor(f); return Math.min(cap, v + h * Math.min(12, ENG[i] + (ENG[i + 1] - ENG[i]) * (f - i) + (1 - tow) * 0.0018 * v * v)); };
-  const lift = v => 2 + 0.001 * v * v;
+  const engineOf = car => (car.spec.car ? F1.GGV.T[car.spec.car].acc : ENG);
+  const pull = (v, cap, tow, h, aB, eng) => { if (v > cap) return Math.max(cap, v - h * aB); const f = Math.min(19.99, v / 5), i = Math.floor(f); return Math.min(cap, v + h * Math.min(12, eng[i] + (eng[i + 1] - eng[i]) * (f - i) + (1 - tow) * 0.0018 * v * v)); };
+  const liftOf = car => Car.kitOf(car.spec).plan.lift;
+  const lift = (v, L) => L[0] + L[1] * v * v;
   const towOf = (gap, dy) => 1 - 0.32 * Math.exp(-gap / 39 - dy * dy / 2.6);
   const envs = new WeakMap();
   function envOf(tr, car, prof) {
     let E = envs.get(prof); if (E) return E;
     const N = tr.N, h = tr.ds, C = new Float32Array(N); E = new Float32Array(N); let a = 99, c = 99;
     for (let p = 2 * N - 1; p >= 0; p--) {
-      const j = p % N; a = Math.min(prof[j], Math.sqrt(a * a + 2 * h * 0.95 * P.brkOn * (P.aCap0 + P.aCapV * a * a)));
+      const j = p % N; a = Math.min(prof[j], Math.sqrt(a * a + 2 * h * 0.95 * P.brkOn * stopsAt(car, a)));
       c = Math.min(P.stopTol * prof[j], Math.sqrt(c * c + 2 * h * 0.97 * brakesOf(car, c))); E[j] = a; C[j] = c;
     }
     for (let j = 0; j < N; j++) E[j] = Math.min(E[j], C[(j + Math.round(P.stopLead * C[j] / h)) % N]);
@@ -70,7 +76,7 @@
     STOP.A0 = mu * 9.81 * g;
     STOP.A1 = (P.stopAero * mu * g * 0.5 * 1.225 * sp.ClA * (car.dfMul == null ? 1 : car.dfMul) + 0.5 * 1.225 * sp.CdA) / m;
     STOP.k = P.stopK * (b.brkK || 1) * (b.gapAhead < 40 ? P.trafBrk : 1) * (car.wetness > 0.02 ? 0.92 : 1);
-    STOP.mu0 = mu; STOP.D = P.ggvStop && F1.GGV ? stopTable(STOP, sp.phys) : null;
+    STOP.mu0 = mu; STOP.D = P.ggvStop && F1.GGV ? stopTable(STOP, Car.paceKey(sp)) : null;
     return STOP;
   }
   // With P.ggvStop the decel is also held to what the car was measured to make (js/ggv.js), so the
@@ -104,5 +110,5 @@
     return Math.log((sc.A0 + sc.A1 * v * v) / (sc.A0 + sc.A1 * w * w)) / (2 * sc.k * sc.A1);
   }
 
-  F1.AIPedals = { hurtV, brakesOf, brakesAt, pull, lift, towOf, envOf, tight, stopCap, stopDist, forgetStops };
+  F1.AIPedals = { hurtV, brakesOf, brakesAt, stopsAt, engineOf, pull, liftOf, lift, towOf, envOf, tight, stopCap, stopDist, forgetStops };
 })(typeof window !== 'undefined' ? window : globalThis);

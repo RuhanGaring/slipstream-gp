@@ -6,6 +6,7 @@
   const U = F1.U;
   const { P, WN } = F1.AITune;
   const { lineBend, turnOf, bendV, sweepIn, edgeOf } = F1.AIRoad;
+  const { stopsAt } = F1.AIPedals;
 
   // what each driver last decided (js/ai-ways.js): the others count on it, and his own pedals follow it
   const ways = new WeakMap();
@@ -73,7 +74,7 @@
     for (let q = n - 2; q >= 0 && P.ownBrk; q--) {
       const j = (i + q * st) % N, w1 = o.v[q + 1] * o.v[q + 1]; if (o.v[q + 1] >= prof[(j + st) % N] - 0.01 || o.v[q] * o.v[q] <= w1) continue;
       const use = Math.min(1, o.k[q] * w1 / ((prof.mu * (prof.muAt ? prof.muAt[j] : 1)) * (9.81 + prof.kA * w1)));
-      o.v[q] = Math.min(o.v[q], Math.sqrt(w1 + 2 * h * P.ownBrk * (P.aCap0 + P.aCapV * w1) * Math.sqrt(1 - use * use)));
+      o.v[q] = Math.min(o.v[q], Math.sqrt(w1 + 2 * h * P.ownBrk * stopsAt(car, o.v[q + 1], P.aCapV * w1) * Math.sqrt(1 - use * use)));
     }
     return (b.own = o);
   }

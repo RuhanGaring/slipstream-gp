@@ -213,7 +213,7 @@
   // While the car brakes the bar stays where it is, and once reached it is done with. now: s, any clock that runs on.
   const BAR = { throttle: 0.4, spring: 9, gap: 0.3, again: 25 }; // s; 1/s; s without a call after which it starts anew; m ahead at which a bar already passed is worth showing again
   function barAt(tr, prof, m, car, here, share) { // samples from m.brake
-    const N = tr.N, ds = tr.ds, span = ((m.minI - m.brake) % N + N) % N, G2 = F1.GGV, phys = car.spec && car.spec.phys;
+    const N = tr.N, ds = tr.ds, span = ((m.minI - m.brake) % N + N) % N, G2 = F1.GGV, phys = car.spec && Car.paceKey(car.spec);
     const acc = share > 0.02 && G2 && G2.acc ? G2.acc : null, v0 = car.speed;
     let w = v0 * v0, x = 0, last = 0; // (w: the car's speed squared, x samples ahead of it)
     const to = here > 0 ? here : 0; // (up to the braking point nothing can meet; from a place behind the car nothing is asked)
@@ -384,12 +384,12 @@
   // Straight-line acceleration capability (m/s^2) as a function of speed, from the
   // same engine, gearing and traction numbers the physics uses.
   function accelTable(spec, mu, vmax = 110) {
-    const tab = [];
+    const tab = [], { launch } = Car.kitOf(spec).plan;
     const m = spec.mass + 20;
     for (let v = 0; v <= vmax; v += 1) {
       let best = 0;
       for (let g = 1; g <= spec.gears.length; g++) {
-        const rpm = Math.max(v / spec.R * spec.gears[g - 1] * 60 / (2 * Math.PI), g === 1 ? 9000 : 0);
+        const rpm = Math.max(v / spec.R * spec.gears[g - 1] * 60 / (2 * Math.PI), g === 1 ? launch : 0);
         if (rpm > (spec.rpmShift ? spec.rpmShift + 350 : spec.rpmLimit)) continue; // (where the gearbox changes up, not the cut)
         const P = spec.power * Car.powerFrac(rpm, spec);
         const F = P / (rpm * 2 * Math.PI / 60) * spec.gears[g - 1] * 0.92 / spec.R;
@@ -463,7 +463,7 @@
     // (the grip it brakes on, where that differs from what it corners on)
     const muB = spec.mu * MU_G * (opt.brakePace || pace), gB = opt.gripB || g, muBrk = i => (gB ? muB * gB[i] : muB);
     const m = spec.mass + 20;
-    const kA = 0.5 * Car.RHO * spec.ClA / m * (MU_A / MU_G);
+    const kA = 0.5 * Car.RHO * spec.ClA / m * (MU_A / MU_G) * Car.kitOf(spec).plan.load, paceKey = Car.paceKey(spec);
     const acc = accelTable(spec, mu);
     const vtop = 105;
     const v = new Float64Array(N);
@@ -513,8 +513,8 @@
           // (js/ggv.js brkZone, measured), less what the bend takes. The formula above runs about 15 per cent
           // under it below 200 km/h and far over it above, and the AI's table (brk) was read before the
           // downforce loads the tyres
-          a = Math.max(2, F1.GGV.brkZone(spec.phys, vj) * (left / aGrip) + Car.GRAV * grade(j));
-        } else if (ggvOn && aGrip > 0) a = Math.min(a, Math.max(2, F1.GGV.brk(spec.phys, vj) * (left / aGrip) * Math.min(1, muBrk(j) / (spec.mu * MU_G)) + Car.GRAV * grade(j)));
+          a = Math.max(2, F1.GGV.brkZone(paceKey, vj) * (left / aGrip) + Car.GRAV * grade(j));
+        } else if (ggvOn && aGrip > 0) a = Math.min(a, Math.max(2, F1.GGV.brk(paceKey, vj) * (left / aGrip) * Math.min(1, muBrk(j) / (spec.mu * MU_G)) + Car.GRAV * grade(j)));
         const vn = Math.sqrt(vj * vj + 2 * a * line.dsl[i]);
         if (vn < v[i]) v[i] = vn;
       }

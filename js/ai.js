@@ -25,7 +25,7 @@
   const { pitRun, HOT_LOAD, loadAt, relS, insideOf, bucket10, nextCornerSign, edgeOf } = F1.AIRoad;
   const { laneTable, forgetLanes, halfOf, outBy, upcomingZone } = F1.AIRoad;
   const { cornerMap, readGrip, gripAt, makeBrain, wetPlan } = F1.AIDriver;
-  const { hurtV, brakesOf, brakesAt, lift, tight, stopCap, stopDist, forgetStops } = F1.AIPedals;
+  const { hurtV, brakesOf, brakesAt, liftOf, lift, tight, stopCap, stopDist, forgetStops } = F1.AIPedals;
   const { control } = F1.AIWheel;
   const { ownWay, ownD, ownAt, ways } = F1.AIOwn;
   const { yieldsTo, trails, sense, hazard, follow } = F1.AILook;
@@ -74,8 +74,8 @@
     if (b.hot) { if (Tracks.fwd(tr, b.hotS, car.loc.s) < 40) b.hot = 0; else vt *= b.hot; }
     // fuel load: a heavier car brakes later and corners slower than the reference
     // (limits are learned at 20 kg); the AI adjusts its marks as the fuel burns off
-    const mass = car.spec.mass + car.fuel;
-    if (mass > 822 && (tr.brk[leadIdx] || kl > 1 / 500)) vt *= Math.pow(820 / mass, 0.45);
+    const mass = car.spec.mass + car.fuel, full = F1.Car.kitOf(car.spec).plan.mass;
+    if (mass > full + 2 && (tr.brk[leadIdx] || kl > 1 / 500)) vt *= Math.pow(full / mass, 0.45);
     // worn tyres past the cliff: nurse them, there is far less grip than the numbers say
     {
       const wr = Math.max(car.wheels[0].wear, car.wheels[1].wear, car.wheels[2].wear, car.wheels[3].wear);
@@ -221,7 +221,7 @@
     const ped = !b.hazard && !(blk && hazard(b, blk)) ? pedalsOf(race, car, v) : null;
     if (ped) {
       b.closeFollow = !!(blk && bds < car.spec.len + 8); b.closeHard = false; b.folF = 1; b.folO = null; b.followBrake = 0;
-      vt = Math.min(vt, ped.v); const aB = brakesOf(car, v); if (ped.a > lift(v)) b.followBrake = Math.min(1, ped.a / aB);
+      vt = Math.min(vt, ped.v); const aB = brakesOf(car, v); if (ped.a > lift(v, liftOf(car))) b.followBrake = Math.min(1, ped.a / aB);
       const need = tight(car, b, v), can = brakesAt(car, v, b.prof, i); if (need > P.wayLast * can) b.followBrake = Math.max(b.followBrake, Math.min(1, need / can));
     } else if (blk) {
       vt = keepGap(race, car, v, leadIdx, vt, lap1, blk, bds, inLane);
@@ -319,7 +319,8 @@
     // stop on the brakes, and the car behind it more so: whole fields piled up that way on the way to the first corner)
     // (nor by what the damage takes in the bend he is in: every place ahead has its own limit, see hurtV below)
     const scale = (P.folNow && vt === vtT ? vtP / hurtK : vt) / Math.max(1, own ? Math.min(b.prof[leadIdx], ownAt(own, tr.N, leadIdx)) : b.prof[leadIdx]) * dmK;
-    const horizon = v * v / (car.wetness > 0.02 ? 24 * Math.min(1, (car.grip == null ? 0.972 : car.grip) / 0.972) : 24) + 15;
+    const { slow } = F1.Car.kitOf(car.spec).plan;
+    const horizon = v * v / (car.wetness > 0.02 ? slow * Math.min(1, (car.grip == null ? 0.972 : car.grip) / 0.972) : slow) + 15;
     let aReq = 0, stopR = 0;
     const sc = stopCap(car, b);
     const lat = car.loc.d, pitV = b.pit && b.pit.phase === 'approach' && !car.inPit && pitSoon(tr, car) ? pitLaneV(tr) : null;

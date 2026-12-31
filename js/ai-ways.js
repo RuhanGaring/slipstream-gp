@@ -7,7 +7,7 @@
   const { P, WN, WF, WH, WR, WL, WQ } = F1.AITune;
   const { lineBend, bendV, edgeOf, laneTable, laneK, across, slopeOf, turnIn } = F1.AIRoad;
   const { paceOf } = F1.AIDriver;
-  const { brakesOf, brakesAt, pull, lift, towOf, envOf } = F1.AIPedals;
+  const { brakesOf, brakesAt, engineOf, pull, liftOf, lift, towOf, envOf } = F1.AIPedals;
   const { aimAt, shallow } = F1.AIWheel;
   const { ways } = F1.AIOwn;
   const { yieldsTo, hazard } = F1.AILook;
@@ -116,18 +116,19 @@
       }
       // (a driver sees the side another car keeps to; of one that nobody drives for him, only where it is)
       const lo = !human && c.lo != null ? c.lo : -99, hi = !human && c.hi != null ? c.hi : 99, EV = envOf(tr, o, pr), same = !human && !stop; let e = y - off[i], p1 = same ? slopeOf(tr, o) : 0;
+      const eng = engineOf(o), coast = liftOf(o);
       for (let t = 1; t <= WN; t++) {
         const h = wT[t] - wT[t - 1], j = (i + Math.max(0, Math.round((s - g + v * h) / tr.ds))) % N, O = off[j], slow = tr.brk[j] || Math.abs(tr.line.kap[j]) > 1 / 500, aB = brakesAt(o, v, pr, j); len = o.spec.len / along(tr, j, y);
         let cp = stop ? v : Math.min(EV[(j + Math.round(P.wayLead * v / tr.ds)) % N], slow ? pr[j] * kO : 99), w = v;
         if (!stop) { if (lo > O) cp *= laneK(tr, T, 0, lo, j); if (hi < O) cp *= laneK(tr, T, 1, hi, j); }
         const eT = stop ? e : human ? e * Math.max(0, 1 - h / 2) : U.clamp(U.clamp(O, lo, hi), -E.LL[j], E.RL[j]) - O;
-        w = pull(v, cp, 1, h, aB); let own = false;
+        w = pull(v, cp, 1, h, aB, eng); let own = false;
         for (let p = 0; p < r; p++) {
           const x = p * R + t - 1, gp = wS[x] - s, dy = Math.abs(wY[x] - y); if (gp <= 0 || gp > 90) continue;
           if (!own) { own = true; ownTrack(t - 1, off, N, tr.ds, i, 0, s - g, v, e, eT - e); }
           const a = brakeFor(p, t - 1, s, v, len, Math.max(0.3, 0.8 * (gp - len)), aB);
-          if (a > P.wayBrk * aB) w = Math.min(w, Math.max(0, v - h * Math.min(aB, a))); else if (a > lift(v)) w = Math.min(w, Math.max(0, v - h * lift(v)));
-          if (gp < 25 && dy < 2.2) { const vs = wV[x + 1] + (gp - len - 1.5 - P.wayHead * v) / 0.8; if (w > vs) w = Math.min(w, Math.max(vs, v - h * lift(v), 0)); }
+          if (a > P.wayBrk * aB) w = Math.min(w, Math.max(0, v - h * Math.min(aB, a))); else if (a > lift(v, coast)) w = Math.min(w, Math.max(0, v - h * lift(v, coast)));
+          if (gp < 25 && dy < 2.2) { const vs = wV[x + 1] + (gp - len - 1.5 - P.wayHead * v) / 0.8; if (w > vs) w = Math.min(w, Math.max(vs, v - h * lift(v, coast), 0)); }
         }
         if (same) { const s0 = s; s += (v + w) / 2 * h / Math.max(0.6, 1 - tr.kap[j] * y); sideStep(tr, pr, i + (s0 - g) / tr.ds, y, p1, (v + w) / 2, h, lo, hi, c.sepIn, wT[t - 1]); y = SW.y; p1 = SW.p; v = w; e = y - off[(i + Math.max(0, Math.round((s - g) / tr.ds))) % N]; }
         else { s += (v + w) / 2 * h / Math.max(0.6, 1 - tr.kap[j] * y); v = w; const O2 = off[(i + Math.max(0, Math.round((s - g) / tr.ds))) % N]; y = across(y, e, O2 + eT, O2, 1 - Math.exp(-h * v / (P.look0 + P.lookV * v + 0.01)), 5 * h); e = y - O2; }
@@ -167,6 +168,7 @@
     for (let q = 0; q < n; q++) { wLag[q] = wCut[q] = 0; wGap[q] = wS[q * R]; wDy[q] = y - wY[q * R]; }
     wNow[0] = 0; wNow[R] = y; wNow[2 * R] = v; wNow[3 * R] = 0;
     const place = turn => { done = true; for (let q = 0; q < n; q++) { if (!wW[q]) continue; let rel = -wGap[q]; if (turn && z.ins && Math.abs(rel) < WL && Math.abs(wDy[q]) > 1.6) rel += wDy[q] * z.ins > 0 ? 2.8 : -2.8; val += wW[q] * U.clamp(0.5 + rel / 11, 0, 1); } };
+    const eng = engineOf(car), coast = liftOf(car);
     for (let t = 1; t <= WN; t++) {
       const h = wT[t] - wT[t - 1], j = (i + Math.round((s + v * h) / tr.ds)) % N, O = off[j], bend = Math.abs(K[j]), slow = bend > 1 / 500 || tr.brk[j], aB = brakesAt(car, v, prof, j); len = L0 / along(tr, j, y);
       let lo = -99, hi = 99, first = -1, stack = 0, cap = Math.min(EV[(j + Math.round(P.wayLead * v / tr.ds)) % N] * (late ? 1.02 : 1), slow ? prof[j] * kMe * (late && tr.brk[j] ? 1.03 : 1) : 99), tow = 1, ask = 0;
@@ -198,7 +200,7 @@
         let al = -1, ag = 7.5; for (let q = 0; q < n; q++) if (Math.abs(wGap[q]) < ag && Math.abs(wDy[q]) < 4.8 && (Math.abs(wDy[q]) > 1.6 || wGap[q] < 0)) { al = q; ag = Math.abs(wGap[q]); }
         if (al >= 0) { const g = wGap[al], onIn = wDy[al] * ins > 0; if (!(onIn ? g <= len / 2 : g < -len / 2) && (g > -len / 2 || LN.sq) && (!onIn || T.ti[p])) cap = Math.min(cap, Math.max(P.giveMin * cap, wV[al * R + t - 1] - 0.5)); }
       } }
-      const eT = want - O; let w = pull(v, cap, tow, h, aB), own = false;
+      const eT = want - O; let w = pull(v, cap, tow, h, aB, eng), own = false;
       // behind a car: on the brakes in time for where it will be, and easing off to open a gap that is tighter than he likes.
       // (The risk is there until it is: with the square of the speed, and with every car stacked up ahead in the same tracks,
       // whose braking comes down the row)
@@ -206,10 +208,10 @@
         const g = wGap[q], a0 = Math.abs(wDy[q]); if (g <= 0 || g > 90 || g < WL && a0 > 1.6) continue;
         if (!own) { own = true; ownTrack(t - 1, off, N, tr.ds, i, -Infinity, s, v, e, eT - e); }
         const a = brakeFor(q, t - 1, s, v, len, Math.max(0.3, 0.8 * (g - len)), aB);
-        if (a > P.wayBrk * aB) { const u = Math.max(0, v - h * Math.min(aB, a)); if (u < w) { w = u; ask = Math.min(aB, a); } } else if (a > lift(v)) { const u = Math.max(0, v - h * lift(v)); if (u < w) { w = u; ask = Math.max(ask, 0.01); } }
+        if (a > P.wayBrk * aB) { const u = Math.max(0, v - h * Math.min(aB, a)); if (u < w) { w = u; ask = Math.min(aB, a); } } else if (a > lift(v, coast)) { const u = Math.max(0, v - h * lift(v, coast)); if (u < w) { w = u; ask = Math.max(ask, 0.01); } }
         // (on his way past it he keeps his foot in and takes the tow: the gap he likes is for a car he means to stay behind. What would run into it
         // is braked for above all the same)
-        if (g < 25 && a0 < 2.2 && !(way === 2 && q === r && g > len + P.passOn)) { const vs = wV[q * R + t] + (g - len - 1.5 - P.wayHead * v) / 0.8; if (w > vs) { w = Math.min(w, Math.max(vs, v - h * lift(v), 0)); ask = Math.max(ask, 0.01); } }
+        if (g < 25 && a0 < 2.2 && !(way === 2 && q === r && g > len + P.passOn)) { const vs = wV[q * R + t] + (g - len - 1.5 - P.wayHead * v) / 0.8; if (w > vs) { w = Math.min(w, Math.max(vs, v - h * lift(v, coast), 0)); ask = Math.max(ask, 0.01); } }
       }
       if (first >= 0) safe *= 1 - Math.min(0.9, P.wayStop * h * stack * (v / 80) ** 2 * U.clamp(1 - (wGap[first] - len) / Math.max(1, P.wayGap * v), 0, 1));
       const s0 = s, v1 = (v + w) / 2; s += v1 * h / Math.max(0.6, 1 - tr.kap[j] * y); v = w;

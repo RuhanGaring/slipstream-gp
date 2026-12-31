@@ -53,6 +53,7 @@
   function hotPress(pCold, t) { return (pCold + P_ATM) * (t + 273.15) / (T_COLD + 273.15) - P_ATM; }
   function blanketToCold(p) { return (p + P_ATM) * (T_COLD + 273.15) / (T_BLANKET + 273.15) - P_ATM; }
   const SPEC_CLASSIC = {
+    car: '', // the class of car, one of CLASSES below by its id; none: the 2026 F1 car
     // 2026 car: 3.4 m wheelbase and 1.9 m wide (track 1.54 / 1.48 m); centre of mass about 27 cm up
     mass: 768, fuelMax: 40, wb: 3.4, cgFront: 0.455, cgH: 0.27, trackF: 1.54, trackR: 1.48,
     // (inertias, kg m^2: yaw of the whole car, as the plane motion turns everything; pitch and roll of the sprung
@@ -706,7 +707,7 @@
 
   function makeCar(opts) {
     const classic = opts.phys === 'classic' || !!(opts.spec && opts.spec.phys === 'classic');
-    const spec0 = Object.assign({}, classic ? SPEC_CLASSIC : specOf(opts.phys), opts.spec || {});
+    const spec0 = Object.assign({}, classic ? SPEC_CLASSIC : baseSpec(opts), opts.spec || {});
     if (classic) delete spec0.phys;
     const spec = packSpec(spec0);
     const v2 = spec.phys === 'v2';
@@ -719,7 +720,7 @@
       steer: 0, // actual front wheel angle
       ctl: { steer: 0, throttle: 0, brake: 0, steerDirect: null, drs: false },
       gear: 1, rpm: spec.rpmIdle, shiftT: 0, shiftDir: 0, revT: 0,
-      assist: aidLevels(Object.assign({ abs: true, tc: 1, autoGear: true, stability: 0, steerAssist: 1, gripMul: 1, tyreSim: true, damage: true }, opts.assist || {})),
+      assist: fitted(kitOf(spec).aids, aidLevels(Object.assign({ abs: true, tc: 1, autoGear: true, stability: 0, steerAssist: 1, gripMul: 1, tyreSim: true, damage: true }, opts.assist || {}))),
       compound: compoundOf(spec, opts.compound || 'M'),
       fuel: opts.fuel != null ? opts.fuel : spec.fuelMax * 0.5,
       wingDmg: 0, // 0..1 front wing damage
@@ -1087,12 +1088,13 @@
   // speed sensitivity is 0.0001): so a slow drift keeps 0.87 of the peak and a lock at 250 km/h about 0.75.
   // SLIDE_K 0.0025 per m/s is the post-peak value Assetto Corsa F1 tyre sets use (0.0018 to 0.0025).
   const SLIDE_K = 0.0025;
-  function tyreForce(kappa, tanA, Dx, Dy, kPk, tPk, out, v2, vx, slideK) {
+  function tyreForce(kappa, tanA, Dx, Dy, kPk, tPk, out, v2, vx, kit) {
     const sx = kappa / kPk, sy = tanA / tPk;
     const s2 = sx * sx + sy * sy, s = Math.sqrt(s2);
     if (s < 1e-6) { out[0] = 0; out[1] = 0; out[2] = 0; return out; }
     let f = mf(s, sy * sy / s2, v2);
-    if (s > 1) f /= 1 + slideK * vx * Math.sqrt(kappa * kappa + tanA * tanA) * (1 - 1 / s);
+    if (s > 1 && kit.fallOff !== 1) f = 1 - (1 - f) * kit.fallOff;
+    if (s > 1) f /= 1 + kit.slideK * vx * Math.sqrt(kappa * kappa + tanA * tanA) * (1 - 1 / s);
     out[0] = Dx * f * sx / s;
     out[1] = -Dy * f * sy / s;
     out[2] = s;
@@ -1277,28 +1279,50 @@
   // tyres' build, and which systems there are at all. KIT is the 2026 F1 car's, whose values are what they always were
   // (the F7 panel's global values are these); the other cars' are in js/car-classes.js. A car names its class in
   // spec.car; one that names none is the 2026 car.
-  //  hybrid: a motor on the rear axle and its battery. byWire: the rear brakes give way to the motor's and the engine's drag.
-  //  flaps: wings that open on the straights, flapShift the share of the downforce that goes from front to rear with them.
+  //  hybrid: a motor on the rear axle and its battery; motor: its power as a share of the 2026 car's. byWire: the rear brakes give way to the motor's and the engine's drag.
+  //  flaps: wings that open on the straights, 'zones' for every car or 'drs' for one close behind another; flapShift: the
+  //  share of the downforce that goes from front to rear with them. dirty: how much of the wake's loss of downforce it takes.
   //  launchRpm: how far over idle the clutch slips at full throttle. lowRpm: the least the engine turns under load.
   //  downBrake, downDrive: how far under the change up the automatic goes down, on the brakes and off them.
+  //  fallOff: what a sliding tyre loses past its peak, against the F1 tyre's (0: nothing, it slides at full grip).
   //  rimTurn: the steering wheel's degrees lock to lock for keys and pads (none: the setting's, SIN.rot).
   //  pRefF, pRefR: cold psi the tyres' flexing heat is quoted at. heat: that and the sliding heat, against the F1 tyres'.
-  //  tyres: the class's own compounds by the usual letters. startT: C, its tyres at the start of a session, where it has
-  //  no blankets. aids: driving aids built into the car, whatever the driver has chosen.
+  //  tyres: the class's own dry compounds by the usual letters. startT, freshT: C, its tyres at the start of a session and
+  //  as they come on at a stop. aids: the least level of ABS (absL) and traction control (tcL) it runs with, as they are
+  //  built into the car. box: its body in contact, half its length and width and how far its middle is ahead of the centre
+  //  of mass, m. fuelLap: kg a lap.
+  //  plan: for the drivers and their speed plans. mass: what their marks are for, kg. slow: how hard they count on slowing
+  //  when they look ahead, m/s^2. launch: rpm the engine is held at off the line. load: what a newton of downforce is worth
+  //  to them against the 2026 car's. lift: slowing off the throttle, m/s^2 and that per (m/s)^2. tyreT, brakeT: C, for the
+  //  measurements in js/ggv.js.
   const KIT = {
-    hybrid: true, byWire: true, flaps: true, flapShift: 0.03,
+    hybrid: true, motor: 1, byWire: true, flaps: 'zones', flapShift: 0.03, dirty: 1,
     engine: E2, launchRpm: 5200, lowRpm: 3000, shiftUp: SHIFT_T, shiftDown: SHIFT_T, downBrake: 550, downDrive: 2250,
     disc: { T: BRAKE2_T, E: BRAKE2_E }, brakeToTyre: 0.0012, keyBrake: KEY_BRAKE,
     caster: 9.5, kpi: 17, trail: 0.02, acker: -0.15, comply: 0.05 / 57.29578 / 1000, rimTurn: 0,
-    slideK: SLIDE_K, halfTyreF: 0.1525, halfTyreR: 0.2025, // (m, half their widths)
+    slideK: SLIDE_K, fallOff: 1, halfTyreF: 0.1525, halfTyreR: 0.2025, // (m, half their widths)
     pRefF: SPEC.pColdF, pRefR: SPEC.pColdR, heat: 1,
-    tyres: null, startT: 0, aids: null,
+    tyres: null, startT: 78, freshT: 90, aids: null, box: { half: 2.8, wide: 1.0, ahead: 0.25 }, fuelLap: 1.6,
+    plan: { mass: 820, slow: 24, launch: 9000, load: 1, lift: [2, 0.001], tyreT: 98, brakeT: 550 },
   };
   const CLASSES = {}; // by id: { id, name, spec, kit }
+  const ALL_COMPOUNDS = Object.assign({}, COMPOUNDS); // every class's, by a name of its own (js/simworker.js sends that)
   function kitOf(sp) { return sp.car ? CLASSES[sp.car].kit : KIT; }
   // spec: what differs from the 2026 car's, kit: from its kit
   function addClass(id, name, spec, kit) {
-    CLASSES[id] = { id, name, spec: Object.assign({}, SPEC, spec, { car: id }), kit: Object.assign({}, KIT, kit) };
+    const own = Object.assign({}, KIT, kit);
+    own.engine = Object.assign({}, KIT.engine, kit.engine); own.plan = Object.assign({}, KIT.plan, kit.plan);
+    CLASSES[id] = { id, name, spec: Object.assign({}, SPEC, spec, { car: id }), kit: own };
+    for (const k in own.tyres) ALL_COMPOUNDS[id + '.' + k] = own.tyres[k];
+  }
+  // which of the tables measured for the drivers a car goes by (js/ggv.js)
+  const paceKey = sp => sp.car || sp.phys;
+  // a class whose cars leave the factory with ABS or traction control never runs with less
+  function fitted(aids, a) {
+    if (!aids) return a;
+    a.absL = Math.max(a.absL, aids.absL || 0); a.tcL = Math.max(a.tcL, aids.tcL || 0);
+    a.abs = a.absL > 0; a.tc = a.tcL;
+    return a;
   }
   // the car a race asks for: a class by its id, or the 2026 car with the physics model chosen
   function baseSpec(cfg) {
@@ -1306,7 +1330,7 @@
     if (!CLASSES[cfg.car]) throw new Error('no such car: ' + cfg.car);
     return CLASSES[cfg.car].spec;
   }
-  function compoundOf(sp, id) { const { tyres } = kitOf(sp); return COMPOUNDS[(tyres && tyres[id]) || id]; }
+  function compoundOf(sp, id) { const { tyres } = kitOf(sp); return (tyres && tyres[id]) || COMPOUNDS[id]; }
   function overLine(tr, i, a, d, h) {
     const N = tr.N, k = tr.kap[i], q = Math.max(0.3, 1 - k * d), f = a / (q * tr.ds), n = Math.floor(f), t = f - n, j = ((i + n) % N + N) % N, m = j + 1 < N ? j + 1 : 0, E = tr.edge;
     d -= k * a * a / (2 * q);
@@ -1464,7 +1488,7 @@
     let rpm = rpmW;
     if (g1) rpm = Math.max(rpmW, sp.rpmIdle + throttle * kit.launchRpm); // clutch slip at launch
     rpm = Math.max(sp.rpmIdle, rpm);
-    const kScale = sp.power / SPEC.power;
+    const kScale = sp.power / SPEC.power * kit.motor;
     let Pice = 0, Pk = 0;
     const kmh = speed * 3.6;
     // Brake migration: the brake-by-wire moves the balance forward as the car slows (by brakeMig at
@@ -1484,63 +1508,65 @@
       Pice = sp.power * sp.iceShare * powerFrac(rpm, sp) * c.iceLvl * (D ? D.power : 1);
       if (sp.iceGear && c.gear > 0) Pice *= sp.iceGear[Math.min(c.gear, sp.iceGear.length) - 1];
       if (rpm >= sp.rpmLimit) Pice *= 0.05;
-      // The power unit's own deployment ceiling (DC W): what the energy management wants of the MGU-K. It meters
-      // deployment against the charge left (Overtake opens it up): the driver's energy mode (c.ersMode: ERS_MODES)
-      // sets how low it may go and how much it deploys; an AI energy plan may hold it back above a speed, keeping
-      // charge for the exits (c.ersCut). The store is never run so low that a cut at the rules' rate could not
-      // finish before it empties: the ceiling stays under sqrt(plFree^2 + 2 rate E), E the charge above the floor.
-      // Where a joule is worth less than the mode's bar (EM.dv) it deploys nothing, and with the battery under the
-      // mode's clip level at speed it stops deploying to clip.
-      const floor = c.overtake ? E2.otFloor : EM.floor;
-      const budget = c.overtake ? U.clamp((c.soc - E2.otFloor) / E2.otBand, 0, 1) : U.clamp((c.soc - EM.floor) / EM.band, 0, 1) * EM.deploy;
-      const cut = c.ersCut && !c.overtake ? U.clamp((c.ersCut - kmh) / 20, 0, 1) : 1;
-      const rate = tr.plLong ? E2.plRateL : E2.plRate, eAbove = (c.soc - floor) * sp.battery;
-      const safe = eAbove > 0 ? Math.sqrt(E2.plFree * E2.plFree + 2 * rate * eAbove) : 0;
-      const val = c.kVal = tr.brkNext ? 1e6 * tr.brkNext[c.loc.i] / (m * Math.pow(Math.max(5, speed), 3)) : 1e9;
-      const starved = !c.overtake && c.soc < EM.clip && kmh > E2.sclipV;
-      const most = endless ? sp.kMax * kScale : Math.min(sp.kMax * kScale * budget * cut, safe);
-      const want = endless || c.overtake || (val >= EM.dv && !starved) ? most : 0;
-      // The power-limited rules (C5.12.4 to C5.12.7): flat out above plV the ceiling may only come down at their
-      // pace (a first step of at most plStep held plHold, then plRate, free under plFree); off the pedal or slower it
-      // follows the management at once. Overtake may raise it (C5.12.5); in a gearshift it may drop at once.
-      if (throttle < E2.plFlat || kmh < E2.plV || c.overtake) { c.kLvl = want; c.kCut = 0; c.kHold = 0; }
-      else if (want < c.kLvl - 1) {
-        if (c.shiftT > 0) c.kLvl = want;
-        else if (!c.kCut) { c.kLvl = Math.max(want, c.kLvl - E2.plStep); c.kHold = E2.plHold; }
-        else if (c.kHold > 0) c.kHold -= dt;
-        else c.kLvl = Math.max(want, c.kLvl - rate * dt);
-        c.kCut = 1;
-        if (c.kLvl < E2.plFree) c.kLvl = want;
-      } else if (!c.kCut) c.kLvl = want; // (inside a cut nothing is given back until the driver lifts)
-      // The MGU-K deploys with the pedal, from DEPLOY_MIN to full power at 97 per cent, as the engine's
-      // own power follows it. (It deployed only above 75 per cent and recharged below: a sim racer's
-      // Assetto Corsa F1 car deploys from 3 per cent, and the rules ask only that the torque the driver
-      // asks for rise with the pedal.) Under the rules' speed curve (Overtake's all the time outside a race),
-      // the crank torque cap and the team's traction map for the gear (sp.kGear), and nothing from a standing
-      // start until 50 km/h.
-      // (none on the grid: a car held on its brakes before the start keeps its charge however the
-      // throttle is pressed; launch revs come from the engine alone)
-      const kGear = sp.kGear && c.gear > 0 ? sp.kGear[Math.min(c.gear, sp.kGear.length) - 1] : 1;
-      const kCap = Math.min(kCurve(kmh, c.overtake || c.ersSess > 0) * kScale, c.kLvl, kTorqueW / E2.kConv) * kGear;
-      if (throttle > DEPLOY_MIN && !(speed < 1 && brake > 0.5) && !c.ssLock) Pk = kCap * U.clamp((throttle - DEPLOY_MIN) / (E2.deployFull - DEPLOY_MIN), 0, 1) * (D && D.failed === 'ENGINE' ? 0 : 1);
-      // the room the lap's allowance leaves for clipping and part-throttle charging, after the braking still to come (J)
-      const room = harvestCap(c, tr) - (c.lapHarv || 0) - (tr.brkRem ? E2.resK * tr.brkRem[c.loc.i] : 0);
-      const canClip = c.soc < 1 && room > 0;
-      // Super-clipping, flat out once the cut is done: with an almost flat battery at speed (starved), or at the end of
-      // a straight where a joule is worth under the mode's clip bar (above the mode's top speed, the charge under
-      // eclipSoc). Ramped in at clipRamp; at most what the room leaves this step.
-      const clipOn = canClip && !c.overtake && throttle > E2.eclipThr && c.kLvl <= 0 && Pk <= 0 && kmh >= E2.plV &&
-        (starved || (EM.top && kmh > EM.top && val < EM.cv && c.soc < E2.eclipSoc));
-      c.kSc = clipOn ? Math.min(starved ? E2.sclipP : E2.eclipP, c.kSc + E2.clipRamp * dt) : Math.max(0, c.kSc - E2.clipRamp * dt);
-      if (c.kSc > 0 && canClip && throttle > E2.eclipThr) Pk = -Math.min(c.kSc * kScale, kTorqueW, room / ETA / dt);
-      // Part-throttle harvesting, when the mode asks for charge (the battery under EM.part): the engine
-      // runs harder than the driver asks and the MGU-K takes the difference as charge, so the wheels get
-      // exactly what the pedal says (2026 power units recharge this way through corners and on exits).
-      // It grows as the pedal comes back from 90 per cent, up to the MGU-K's 350 kW.
-      else if (throttle > 0.05 && throttle < E2.partThr && kmh > E2.partV && canClip && c.soc < EM.part) {
-        const full = sp.power * sp.iceShare * powerFrac(rpm, sp) * (D ? D.power : 1);
-        const extra = Math.min(sp.kMax * kScale, kTorqueW, full * (1 - throttle), room / ETA / dt) * U.clamp((E2.partThr - throttle) / 0.1, 0, 1);
-        Pice += extra; Pk = -extra;
+      if (kit.hybrid) {
+        // The power unit's own deployment ceiling (DC W): what the energy management wants of the MGU-K. It meters
+        // deployment against the charge left (Overtake opens it up): the driver's energy mode (c.ersMode: ERS_MODES)
+        // sets how low it may go and how much it deploys; an AI energy plan may hold it back above a speed, keeping
+        // charge for the exits (c.ersCut). The store is never run so low that a cut at the rules' rate could not
+        // finish before it empties: the ceiling stays under sqrt(plFree^2 + 2 rate E), E the charge above the floor.
+        // Where a joule is worth less than the mode's bar (EM.dv) it deploys nothing, and with the battery under the
+        // mode's clip level at speed it stops deploying to clip.
+        const floor = c.overtake ? E2.otFloor : EM.floor;
+        const budget = c.overtake ? U.clamp((c.soc - E2.otFloor) / E2.otBand, 0, 1) : U.clamp((c.soc - EM.floor) / EM.band, 0, 1) * EM.deploy;
+        const cut = c.ersCut && !c.overtake ? U.clamp((c.ersCut - kmh) / 20, 0, 1) : 1;
+        const rate = tr.plLong ? E2.plRateL : E2.plRate, eAbove = (c.soc - floor) * sp.battery;
+        const safe = eAbove > 0 ? Math.sqrt(E2.plFree * E2.plFree + 2 * rate * eAbove) : 0;
+        const val = c.kVal = tr.brkNext ? 1e6 * tr.brkNext[c.loc.i] / (m * Math.pow(Math.max(5, speed), 3)) : 1e9;
+        const starved = !c.overtake && c.soc < EM.clip && kmh > E2.sclipV;
+        const most = endless ? sp.kMax * kScale : Math.min(sp.kMax * kScale * budget * cut, safe);
+        const want = endless || c.overtake || (val >= EM.dv && !starved) ? most : 0;
+        // The power-limited rules (C5.12.4 to C5.12.7): flat out above plV the ceiling may only come down at their
+        // pace (a first step of at most plStep held plHold, then plRate, free under plFree); off the pedal or slower it
+        // follows the management at once. Overtake may raise it (C5.12.5); in a gearshift it may drop at once.
+        if (throttle < E2.plFlat || kmh < E2.plV || c.overtake) { c.kLvl = want; c.kCut = 0; c.kHold = 0; }
+        else if (want < c.kLvl - 1) {
+          if (c.shiftT > 0) c.kLvl = want;
+          else if (!c.kCut) { c.kLvl = Math.max(want, c.kLvl - E2.plStep); c.kHold = E2.plHold; }
+          else if (c.kHold > 0) c.kHold -= dt;
+          else c.kLvl = Math.max(want, c.kLvl - rate * dt);
+          c.kCut = 1;
+          if (c.kLvl < E2.plFree) c.kLvl = want;
+        } else if (!c.kCut) c.kLvl = want; // (inside a cut nothing is given back until the driver lifts)
+        // The MGU-K deploys with the pedal, from DEPLOY_MIN to full power at 97 per cent, as the engine's
+        // own power follows it. (It deployed only above 75 per cent and recharged below: a sim racer's
+        // Assetto Corsa F1 car deploys from 3 per cent, and the rules ask only that the torque the driver
+        // asks for rise with the pedal.) Under the rules' speed curve (Overtake's all the time outside a race),
+        // the crank torque cap and the team's traction map for the gear (sp.kGear), and nothing from a standing
+        // start until 50 km/h.
+        // (none on the grid: a car held on its brakes before the start keeps its charge however the
+        // throttle is pressed; launch revs come from the engine alone)
+        const kGear = sp.kGear && c.gear > 0 ? sp.kGear[Math.min(c.gear, sp.kGear.length) - 1] : 1;
+        const kCap = Math.min(kCurve(kmh, c.overtake || c.ersSess > 0) * kScale, c.kLvl, kTorqueW / E2.kConv) * kGear;
+        if (throttle > DEPLOY_MIN && !(speed < 1 && brake > 0.5) && !c.ssLock) Pk = kCap * U.clamp((throttle - DEPLOY_MIN) / (E2.deployFull - DEPLOY_MIN), 0, 1) * (D && D.failed === 'ENGINE' ? 0 : 1);
+        // the room the lap's allowance leaves for clipping and part-throttle charging, after the braking still to come (J)
+        const room = harvestCap(c, tr) - (c.lapHarv || 0) - (tr.brkRem ? E2.resK * tr.brkRem[c.loc.i] : 0);
+        const canClip = c.soc < 1 && room > 0;
+        // Super-clipping, flat out once the cut is done: with an almost flat battery at speed (starved), or at the end of
+        // a straight where a joule is worth under the mode's clip bar (above the mode's top speed, the charge under
+        // eclipSoc). Ramped in at clipRamp; at most what the room leaves this step.
+        const clipOn = canClip && !c.overtake && throttle > E2.eclipThr && c.kLvl <= 0 && Pk <= 0 && kmh >= E2.plV &&
+          (starved || (EM.top && kmh > EM.top && val < EM.cv && c.soc < E2.eclipSoc));
+        c.kSc = clipOn ? Math.min(starved ? E2.sclipP : E2.eclipP, c.kSc + E2.clipRamp * dt) : Math.max(0, c.kSc - E2.clipRamp * dt);
+        if (c.kSc > 0 && canClip && throttle > E2.eclipThr) Pk = -Math.min(c.kSc * kScale, kTorqueW, room / ETA / dt);
+        // Part-throttle harvesting, when the mode asks for charge (the battery under EM.part): the engine
+        // runs harder than the driver asks and the MGU-K takes the difference as charge, so the wheels get
+        // exactly what the pedal says (2026 power units recharge this way through corners and on exits).
+        // It grows as the pedal comes back from 90 per cent, up to the MGU-K's 350 kW.
+        else if (throttle > 0.05 && throttle < E2.partThr && kmh > E2.partV && canClip && c.soc < EM.part) {
+          const full = sp.power * sp.iceShare * powerFrac(rpm, sp) * (D ? D.power : 1);
+          const extra = Math.min(sp.kMax * kScale, kTorqueW, full * (1 - throttle), room / ETA / dt) * U.clamp((E2.partThr - throttle) / 0.1, 0, 1);
+          Pice += extra; Pk = -extra;
+        }
       }
     } else if (throttle <= 0) { c.kLvl = 0; c.kCut = 0; c.kHold = 0; c.kSc = 0; } // (a gearshift keeps a cut under way)
     let Tengine = 0;
@@ -1577,7 +1603,7 @@
     // battery
     // deploying drains the battery; clipping and regeneration charge it at ETA (at most kMax at the battery)
     const inP = Math.min(sp.kMax * kScale, ((Pk < 0 ? -Pk : 0) + regenP) * ETA);
-    c.soc = endless ? 1 : U.clamp(c.soc + ((Pk > 0 ? -Pk : 0) + inP) * dt / sp.battery, 0, 1);
+    if (kit.hybrid) c.soc = endless ? 1 : U.clamp(c.soc + ((Pk > 0 ? -Pk : 0) + inP) * dt / sp.battery, 0, 1);
     // energy recovered this lap (at the battery, as the rules count it), against the circuit's allowance
     if (c.harvLap !== c.lap) { c.harvLap = c.lap; c.lapHarv = 0; }
     if (!endless) c.lapHarv += inP * dt;
@@ -1777,8 +1803,8 @@
       if (!w.front) Tb = Math.max(0, Tb - regenT);
       Tb += S.roll * Fz * sp.R * 0.3; // rolling resistance as a drag torque
       const kap0 = (w.omega * sp.R - vxw) / vDen;
-      tyreForce(kap0, tanA, Dx, Dy, kPk, tPk, TF, c.v2, vDen, kit.slideK);
-      tyreForce(kap0 + 0.004, tanA, Dx, Dy, kPk, tPk, TF2, c.v2, vDen, kit.slideK);
+      tyreForce(kap0, tanA, Dx, Dy, kPk, tPk, TF, c.v2, vDen, kit);
+      tyreForce(kap0 + 0.004, tanA, Dx, Dy, kPk, tPk, TF2, c.v2, vDen, kit);
       const slope = Math.max(0, (TF2[0] - TF[0]) / 0.004);
       const denom = I / dt + sp.R * sp.R * slope / vDen;
       const Tnet = Tdrive[k] - sp.R * TF[0];
@@ -1792,7 +1818,7 @@
       // forces at the new wheel speed
       w.kappa = (w.omega * sp.R - vxw) / vDen;
       if (Math.abs(vxw) < 0.5 && Math.abs(w.omega) < 1 && Tdrive[k] === 0) w.kappa *= Math.abs(vxw) / 0.5; // parked
-      tyreForce(w.kappa, tanA, Dx, Dy, kPk, tPk, TF, c.v2, vDen, kit.slideK);
+      tyreForce(w.kappa, tanA, Dx, Dy, kPk, tPk, TF, c.v2, vDen, kit);
       let fx = TF[0], fy = TF[1];
       w.tq = sp.R * fx;
       // camber thrust: a wheel leaning in pushes inboard, CAMBER_THRUST of its load per radian (about 1
@@ -2614,6 +2640,6 @@
     }
   }
 
-  F1.Car = { addClass, CLASSES, KIT, kitOf, baseSpec, compoundOf, marbZone, marbAcross, SPEC, SPEC_CLASSIC, PHYSICS, specOf, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, warmNum, lateFields, isLate, place, step, follow, shift, steerLimit, steerAssisted, latAccMax, aidLevels, AIDS, keySteer, keyBrake, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
+  F1.Car = { addClass, CLASSES, ALL_COMPOUNDS, paceKey, KIT, kitOf, baseSpec, compoundOf, marbZone, marbAcross, SPEC, SPEC_CLASSIC, PHYSICS, specOf, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, warmNum, lateFields, isLate, place, step, follow, shift, steerLimit, steerAssisted, latAccMax, aidLevels, AIDS, keySteer, keyBrake, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
   F1.Car.WAKE = WAKE;
 })(typeof window !== 'undefined' ? window : globalThis);

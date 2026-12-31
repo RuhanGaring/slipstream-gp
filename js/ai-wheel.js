@@ -3,6 +3,7 @@
   'use strict';
   (G.F1simMods = G.F1simMods || []).push(simModule);
   const F1 = G.F1;
+  const { stopsAt } = F1.AIPedals;
   const U = F1.U;
   const Tracks = F1.Tracks;
   const { P } = F1.AITune;
@@ -102,7 +103,7 @@
     // the demand falls, so the pedal comes off progressively into the apex (trail
     // braking) while the steering takes over the grip.
     // (P.aCapG: the same scale on the car's measured braking at this speed instead, js/ggv.js)
-    let aCap = (P.aCapG && F1.GGV ? P.aCapG * F1.GGV.brk(car.spec.phys, Math.max(0, u)) : P.aCap0 + P.aCapV * u * u) * Math.min(1, 820 / (car.spec.mass + car.fuel));
+    let aCap = (P.aCapG && F1.GGV ? P.aCapG * F1.GGV.brk(F1.Car.paceKey(car.spec), Math.max(0, u)) : stopsAt(car, u)) * Math.min(1, F1.Car.kitOf(car.spec).plan.mass / (car.spec.mass + car.fuel));
     if (car.wetness > 0.02) aCap *= Math.min(1, (car.grip == null ? 0.972 : car.grip) / 0.972); // wet brakes bite less
     const aReq = b && b.aReq != null ? b.aReq : 0;
     let thr = 0, brk = 0;

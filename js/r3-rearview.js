@@ -39,6 +39,12 @@
       if (gl_FragColor.a <= 0.0) discard;
     }`;
 
+  // the strip's place in a picture of this size: [left, top, right, bottom]
+  function strip(width, height) {
+    const wide = Math.min(height * TALL * SHAPE, width * WIDEST), left = (width - wide) / 2, top = height * TOP;
+    return [left, top, left + wide, top + wide / SHAPE];
+  }
+
   class RearView {
     constructor(renderer, scene) {
       this.renderer = renderer;
@@ -57,21 +63,21 @@
     // hdr: the scene is drawn in its own light and the picture is finished later (post effects on)
     fit(hdr) {
       const { width, height } = this.renderer.getDrawingBufferSize(this.canvas);
-      const wide = Math.round(Math.min(height * TALL * SHAPE, width * WIDEST)), tall = Math.round(wide / SHAPE);
+      const [left, top, right, bottom] = strip(width, height);
+      const wide = Math.round(right - left), tall = Math.round(bottom - top);
       if (this.picture && this.hdr === hdr && this.wide === wide && this.width === width && this.height === height) return;
       this.free();
       Object.assign(this, { hdr, wide, tall, width, height, frame: 0 });
       this.picture = hdr
         ? new THREE.WebGLRenderTarget(wide, tall, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(wide, tall, THREE.FloatType) })
         : new THREE.FramebufferTexture(wide, tall);
-      const left = -wide / width, top = 1 - 2 * TOP;
       const material = new THREE.ShaderMaterial({
         vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthTest: false, depthWrite: false,
         defines: hdr ? {} : { FINISHED: 1 },
         uniforms: {
           uPicture: { value: hdr ? this.picture.texture : this.picture },
           uSize: { value: new THREE.Vector2(wide, tall) },
-          uAt: { value: new THREE.Vector4(left, top - 2 * tall / height, -left, top) }
+          uAt: { value: new THREE.Vector4(-wide / width, 1 - 2 * (top + tall) / height, wide / width, 1 - 2 * top / height) }
         }
       });
       this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
@@ -143,5 +149,5 @@
     }
   }
 
-  F1.R3RearView = { create: (renderer, scene) => new RearView(renderer, scene), shows: mode => DRIVING.has(mode) };
+  F1.R3RearView = { create: (renderer, scene) => new RearView(renderer, scene), strip, shows: mode => DRIVING.has(mode) };
 })(typeof window !== 'undefined' ? window : globalThis);

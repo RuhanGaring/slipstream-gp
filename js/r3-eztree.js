@@ -553,6 +553,8 @@
   // the impostor card of a variant (null if the pictures could not be made: the old far model then)
   E.impOf = (v, renderer) => { if (!IMP.built) { try { E.impBuild(renderer); } catch (e) { console.warn('Slipstream: tree impostors failed', e); IMP.built = -1; } } return IMP.built > 0 ? v.impGeo : null; };
   // ---- the rings: every tree as (variant, position, matrix, colour, shrub) on a 50 m grid
+  // (and behind the camera, those the rear-view mirror shows: js/r3-rearview.js, its angle and the same 15 degrees more)
+  const COS_BEHIND = Math.cos(46 * Math.PI / 180);
   const VIEW = new THREE.Vector3(), CELL = 50, CAP = { near: 128, mid: 1024, cast: 1024 };
   // For each variant and ring a mesh of depth and coverage, drawn before the scene, and the lit one over it on the same
   // instances; and one that is only in the shadow maps (F1.R3Shadow.SHADOW_ONLY), the mid model at every range: a
@@ -595,9 +597,10 @@
     // than half of them stand behind the lens. The cone is 15 degrees wider than the picture to each side and filled anew
     // when the view has turned 8, so no tree is ever missing from a frame; looking steeply down, all of them)
     let vx = 0, vz = 0, cosV = -2; if (root.userData.ezR2) { const v = VIEW.set(0, 0, -1).applyQuaternion(cam.quaternion), h = Math.hypot(v.x, v.z); if (h > 0.9 && cam.isPerspectiveCamera) { const half = Math.atan(Math.tan(cam.fov * Math.PI / 360) * Math.hypot(cam.aspect, 0.35)) + 0.26; if (half < 1.5) { vx = v.x / h; vz = v.z / h; cosV = Math.cos(half); } } }
-    const turned = S.last && ((cosV > -2) !== (S.last.c > -2) || (cosV > -2 && (vx * S.last.vx + vz * S.last.vz < 0.99 || cosV < S.last.c - 0.02)));
+    const { behind } = E;
+    const turned = S.last && (behind !== S.last.behind || (cosV > -2) !== (S.last.c > -2) || (cosV > -2 && (vx * S.last.vx + vz * S.last.vz < 0.99 || cosV < S.last.c - 0.02)));
     if (S.last && !turned && Math.abs(p.x - S.last.x) + Math.abs(p.z - S.last.z) < 4 && S.dens === dens) return;
-    S.last = { x: p.x, z: p.z, vx, vz, c: cosV }; S.dens = dens;
+    S.last = { x: p.x, z: p.z, vx, vz, c: cosV, behind }; S.dens = dens;
     const M = 6, r1 = E.lite ? 0 : E.R1 + M, r1i = Math.max(0, E.R1 - E.B1 - M), r2 = R2 + M, gx = Math.floor(p.x / CELL), gz = Math.floor(p.z / CELL), rc = Math.ceil(r2 / CELL);
     const nN = S.near.map(() => 0), nM = S.mid.map(() => 0), nC = S.cast.map(() => 0);
     const put = (list, n, cap, it) => { const m = list[it.vi], j = n[it.vi]; if (j >= cap) return; m.instanceMatrix.array.set(it.m, j * 16); if (m.instanceColor) m.instanceColor.array.set(it.c, j * 3); n[it.vi] = j + 1; };
@@ -615,7 +618,8 @@
     cand.sort((u, v) => u.d2 - v.d2);
     for (const it of cand) {
       // (its crown may reach 12 m into the picture; its shadow may fall into it from anywhere, so the casters are all kept)
-      if (cosV > -2 && (it.x - p.x) * vx + (it.z - p.z) * vz < cosV * Math.sqrt(it.d2) - 14) { if (it.d2 < (U.uEzCam.value.w + M) ** 2) put(S.cast, nC, CAP.cast, it); continue; }
+      const ahead = (it.x - p.x) * vx + (it.z - p.z) * vz, far = Math.sqrt(it.d2);
+      if (cosV > -2 && ahead < cosV * far - 14 && !(behind && -ahead > COS_BEHIND * far - 14)) { if (it.d2 < (U.uEzCam.value.w + M) ** 2) put(S.cast, nC, CAP.cast, it); continue; }
       if (it.d2 < r1 * r1) put(S.near, nN, CAP.near, it);
       if (it.d2 > r1i * r1i) put(S.mid, nM, CAP.mid, it);
       if (it.d2 < (U.uEzCam.value.w + M) ** 2) put(S.cast, nC, CAP.cast, it);

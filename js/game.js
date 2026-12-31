@@ -529,9 +529,12 @@
     // and the moment on show while rewinding)
     if (F1.R3D) { F1.R3D.clock = Game.state === 'race' || Game.state === 'rewind' ? race.time : null; F1.R3D.rewindT = Game.state === 'rewind' && fb.P ? fb.P.T : null; }
     const tR3 = F1.Perf ? F1.Perf.t0() : 0;
+    const mirror = Game.state === 'race' && Game.hudOn && !vw && Game.settings.mirror !== 'off' && F1.R3RearView.shows(camMode);
+    const glass = mirror ? F1.R3RearView.strip(innerWidth, innerHeight) : null;
+    HUD.keepClear(glass);
     R3.render({
       cars: RP ? RP.cars() : race.cars, focus, mode: camMode, halo: Game.settings.halo,
-      mirror: Game.state === 'race' && Game.hudOn && !vw && Game.settings.mirror !== 'off', dt: Game.paused && !Game.net ? 0 : dt, zoomK: step.k * Game.settings.zoom, shake: Game.settings.shake === false ? 0 : cam.shake, fx: FX,
+      mirror, dt: Game.paused && !Game.net ? 0 : dt, zoomK: step.k * Game.settings.zoom, shake: Game.settings.shake === false ? 0 : cam.shake, fx: FX,
       assist: camMode === 'tv' ? null : assist, ghost: vw ? null : ghostPose(race),
       lightsOn: Game.state === 'replay' ? race.lightsOn : race.phase === 'lights' || race.phase === 'grid' ? race.lightsOn : 0,
       weather: race, sc: race.sc, scAhead, free: vw && vw.free, snap: vw && vw.snap,
@@ -561,7 +564,7 @@
         const near = man && close(c, d), q = R3.project(c.x, c.y, near ? 1.05 : 1.7, c.zRoad);
         if (!q) continue;
         if (man) { overlayInk = true; manTag(c, q.x, near ? q.y + 6 : q.y, d, near); continue; }
-        let clash = false;
+        let clash = !!glass && q.x + 20 > glass[0] && q.x - 20 < glass[2] && q.y - 22 < glass[3];
         for (let k = 0; k < PLACED.length && !clash; k += 2) clash = Math.abs(PLACED[k] - q.x) < 42 && Math.abs(PLACED[k + 1] - q.y) < 16;
         if (clash) continue;
         PLACED.push(q.x, q.y); ai++;

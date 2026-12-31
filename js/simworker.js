@@ -35,7 +35,7 @@
       'lodFocus', 'autoPlayer', 'physLod', 'physLodDist', 'ghost', 'ghostRec', 'handling', 'recover']);
     function ctx(race) {
       const cars = new Map(); race.cars.forEach((c, i) => cars.set(c, i));
-      const comps = new Map(); const C = F1.Car && F1.Car.COMPOUNDS;
+      const comps = new Map(); const C = F1.Car && F1.Car.ALL_COMPOUNDS;
       if (C) for (const k in C) comps.set(C[k], k);
       return { cars, comps };
     }
@@ -102,7 +102,7 @@
       if (x === null || typeof x !== 'object' || ArrayBuffer.isView(x)) return x;
       if (Array.isArray(x)) return x.map(e => dec(e, race));
       if ('$c' in x) return race.cars[x.$c];
-      if ('$k' in x) return F1.Car.COMPOUNDS[x.$k];
+      if ('$k' in x) return F1.Car.ALL_COMPOUNDS[x.$k];
       const o = {}; for (const k in x) o[k] = dec(x[k], race); return o;
     }
     // written into the same objects where they are plain data of the same shape, so references the
@@ -398,7 +398,7 @@
           case 'b': { const x = B[p++] === 1; if (o[k] !== x) o[k] = x; return; }
           case 's': { const i = B[p++], x = i < 0 ? null : strs[i]; if (o[k] !== x) o[k] = x; return; }
           case 'C': { const i = B[p++], x = i < 0 ? null : cars[i]; if (o[k] !== x) o[k] = x; return; }
-          case 'K': { const x = F1.Car.COMPOUNDS[vals[H.vi++]]; if (o[k] !== x) o[k] = x; return; }
+          case 'K': { const x = F1.Car.ALL_COMPOUNDS[vals[H.vi++]]; if (o[k] !== x) o[k] = x; return; }
           case 'T': {
             const tg = B[p++], v = B[p++];
             if (tg !== 0) {

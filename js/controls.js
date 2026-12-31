@@ -143,7 +143,7 @@
     brakeKey(p) {
       if (!this.keyboard.held('KeyS', 'ArrowDown')) return 0;
       const eased = this.game.settings.keyBrake !== 'full' && p.assist && !(p.assist.absL > 0) && Car.keyBrake;
-      return eased ? Car.keyBrake(p.speed) : 1;
+      return eased ? Car.keyBrake(p.speed, p) : 1;
     }
   }
 
