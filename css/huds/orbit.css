@@ -1,0 +1,146 @@
+/* Orbit's HUD (js/huds/orbit.js): dark glass, thin lines, wide round lettering of its own (tools/orbitfont.py), all in
+   capitals. It shares Streak's board, so css/huds/streak.css stands under this sheet and gives the places and sizes; here
+   is only what looks different, and the instrument low in the middle. Every selector begins at #hud-skin, #hint, #fb or
+   #touch. */
+@font-face { font-family: 'H Orbit'; src: url(../../assets/fonts/ui/orbit-400.woff2) format('woff2'); font-weight: 400 599; font-display: block; }
+@font-face { font-family: 'H Orbit'; src: url(../../assets/fonts/ui/orbit-700.woff2) format('woff2'); font-weight: 600 900; font-display: block; }
+/* (letters with accents, and signs the other does not have) */
+@font-face {
+  font-family: 'H Orbit More'; src: url(../../assets/fonts/ui/saira.woff2) format('woff2');
+  font-weight: 100 900; font-stretch: 50% 125%; font-display: block;
+}
+
+#hud-skin, #hint, #fb, #touch {
+  --glass: rgba(8, 12, 20, .74); --glass-deep: rgba(6, 9, 15, .9); --edge: rgba(190, 214, 255, .34); --faint: rgba(190, 214, 255, .14);
+  --bg: var(--glass); --ground: #060a12; --ink: #f4f8ff; --ink-2: #b4c1d6; --ink-3: #8795ad; --line: rgba(190, 214, 255, .24);
+  --accent: #f02fd0; --tag: #a81a92; --good: #43e97b; --warn: #ffe21a; --bad: #ff4438; --best: #c07bff; --info: #45b4ff;
+  --font: 'H Orbit', 'H Orbit More', 'Segoe UI', sans-serif; font-stretch: 112%; text-transform: uppercase; color: var(--ink);
+}
+#hud-skin b { font-weight: 700; }
+/* (off a phone the whole HUD is smaller than Streak's, down to the size its words can be read at) */
+body:not(.mobile) :is(#hud-skin, #hint, #fb) {
+  --hr: clamp(max(10.4px, min(13.6px, 1.0625vw, 1.8889vh)), min(.70833vw, 1.25926vh), 28px);
+}
+
+/* ---------- glass: the list, the clock, the car, the keys ---------- */
+#hud-skin :is(.h-head, .h-tr, .h-car, .h-hints) {
+  background: linear-gradient(160deg, rgba(16, 23, 37, .86), var(--glass) 60%);
+  box-shadow: inset 0 0 0 1px var(--faint), inset 0 1px 0 var(--edge);
+  border-radius: .5em;
+}
+#hud-skin .h-head { margin-bottom: .4em; padding: .5em .9em .55em; }
+#hud-skin .h-pos b { font-size: 2.7em; }
+#hud-skin .h-lap b { font-size: 1.3em; }
+
+/* the order: each row fades out toward the track */
+#hud-skin .tw { margin-bottom: 2px; background: linear-gradient(90deg, var(--glass-deep), rgba(7, 10, 17, .84)); border-radius: .25em; }
+#hud-skin .tw > b { color: var(--ink-2); }
+#hud-skin .tw > i { height: 100%; border-radius: 0; }
+#hud-skin .tw > em { color: #d5deee; }
+#hud-skin .tw.me { background: linear-gradient(90deg, #a81a92, #7a1170); box-shadow: 0 0 0 1px rgba(240, 47, 208, .8); }
+#hud-skin .tw.me > :is(b, em) { color: #fff; }
+#hud-skin .tw.me > i { box-shadow: none; }
+#hud-skin .tw.me > u { background: var(--ground); }
+#hud-skin .tw.fl > b { background: #8a3df0; color: #fff; border-radius: .25em 0 0 .25em; }
+#hud-skin .tw.pit > em { background: var(--ink); color: var(--ground); border-radius: .2em; }
+
+/* the clock: the sectors as slanted lamps */
+#hud-skin .h-sec { gap: .3em; padding: .55em .9em 0; }
+#hud-skin .h-sec i { height: .38em; background: var(--faint); transform: skewX(-28deg); border-radius: 1px; }
+#hud-skin .h-sec .live { background: #fff; }
+#hud-skin .h-cur { font-stretch: 120%; }
+#hud-skin .h-delta.on { border-radius: 0 0 .33em .33em; background: linear-gradient(90deg, rgba(20, 130, 70, .25), #12854a); }
+#hud-skin .h-delta.up { background: linear-gradient(90deg, rgba(200, 30, 50, .25), #c8203a); }
+#hud-skin .chip { border-radius: .3em; }
+#hud-skin .chip.red { background: #c8203a; }
+
+/* ---------- messages: light that fades out to both sides, over a lit line ---------- */
+#hud-skin .h-msgs .msg, #hud-skin .h-flag:is(.yellow, .sc, .blue) {
+  --lit: 190, 214, 255; color: var(--ink);
+  background:
+    linear-gradient(90deg, rgba(var(--lit), 0), rgb(var(--lit)) 30%, rgb(var(--lit)) 70%, rgba(var(--lit), 0)) bottom / 100% 2px no-repeat,
+    linear-gradient(90deg, rgba(6, 9, 15, 0), rgba(6, 9, 15, .9) 18%, rgba(6, 9, 15, .9) 82%, rgba(6, 9, 15, 0));
+}
+#hud-skin .msg { min-width: 27em; padding-inline: 3em; }
+#hud-skin .h-msgs .yellow { --lit: 255, 226, 26; }
+#hud-skin .h-msgs .red { --lit: 255, 68, 56; }
+#hud-skin .h-msgs .green { --lit: 67, 233, 123; }
+#hud-skin .h-msgs .blue { --lit: 69, 180, 255; }
+#hud-skin .h-msgs .purple { --lit: 192, 123, 255; }
+#hud-skin .h-flag:is(.yellow, .sc) {
+  --lit: 255, 226, 26; color: #120f00; text-transform: uppercase;
+  background: linear-gradient(90deg, rgba(255, 226, 26, 0), #ffe21a 20%, #ffe21a 80%, rgba(255, 226, 26, 0));
+}
+#hud-skin .h-flag.blue { text-transform: uppercase; background: linear-gradient(90deg, rgba(23, 103, 184, 0), #1767b8 10%, #1767b8 90%, rgba(23, 103, 184, 0)); }
+#hud-skin .h-lights { background: var(--glass-deep); border-radius: 3em; box-shadow: inset 0 0 0 1px var(--edge); }
+#hud-skin .h-lights i { background: #1d2636; box-shadow: inset 0 0 0 1px var(--faint); }
+#hud-skin .h-lights i.on { background: radial-gradient(circle, #ff8f86, #ff2a20 45%, #c90d10); }
+#hud-skin .h-big { background: linear-gradient(90deg, rgba(6, 9, 15, 0) 12%, rgba(6, 9, 15, .86) 34%, rgba(6, 9, 15, .86) 66%, rgba(6, 9, 15, 0) 88%); }
+
+/* ---------- the car and the stop ---------- */
+#hud-skin .h-win { border-radius: .5em; background: var(--ink); color: var(--ground); }
+#hud-skin .h-win .ty { background: var(--ground); }
+#hud-skin .h-dmg.on { background: #c8203a; border-radius: 0 0 .5em .5em; }
+#hud-skin .h-pit { bottom: 17em; background: var(--glass-deep); border-radius: .6em; box-shadow: inset 0 0 0 1px var(--edge); }
+#hud-skin .hp-r .sel { background: rgba(69, 180, 255, .2); box-shadow: inset 0 0 0 var(--lw) var(--info); }
+#hud-skin .hp-r .sel .ty { background: var(--ground); }
+#hud-skin .h-spot { background: linear-gradient(90deg, var(--warn), rgba(255, 226, 26, 0)); width: 1.6em; }
+#hud-skin .h-spot.near { background: linear-gradient(90deg, var(--bad), rgba(255, 68, 56, 0)); width: 2.4em; }
+#hud-skin .h-spot.r { transform: scaleX(-1); }
+#hint { bottom: calc(14.5 * var(--hr)); background: var(--glass-deep); border-radius: calc(.5 * var(--hr)); box-shadow: inset 0 0 0 1px var(--faint); }
+
+/* ---------- the instrument ---------- */
+/* (--unit: one unit of its drawing, 1 px at 1080p) */
+#hud-skin .h-dash { --unit: calc(var(--hr) * var(--u) / 16); width: calc(660 * var(--unit)); margin-left: calc(-330 * var(--unit)); bottom: calc(.6 * var(--hr)); }
+#hud-skin .h-dial { height: calc(254 * var(--unit)); font-size: var(--unit); }
+#hud-skin .o-at { left: calc(var(--x) * var(--unit)); top: calc(var(--y) * var(--unit)); transform: translate(-50%, -50%); line-height: 1; white-space: nowrap; }
+#hud-skin .o-at b { display: block; }
+#hud-skin .o-label { font-size: max(12px, calc(17 * var(--unit))); font-weight: 400; color: #d3dae6; }
+#hud-skin .o-charge { font-size: calc(33 * var(--unit)); }
+#hud-skin .o-gear { font-size: calc(94 * var(--unit)); }
+#hud-skin .o-word { font-size: max(12px, calc(18 * var(--unit))); font-weight: 400; }
+#hud-skin .o-speed { font-size: calc(37 * var(--unit)); }
+#hud-skin .o-rpm { font-size: calc(21 * var(--unit)); }
+#hud-skin .o-wings { font-size: max(12px, calc(18 * var(--unit))); white-space: pre; color: #d3dae6; text-shadow: 0 0 3px rgba(0, 0, 0, .8); }
+#hud-skin .o-wings.on { color: #fff; text-shadow: 0 0 8px rgba(240, 47, 208, .9), 0 0 3px rgba(0, 0, 0, .9); }
+#hud-skin .o-manual { font-size: max(12px, calc(15 * var(--unit))); font-weight: 400; color: #d3dae6; display: none; }
+#hud-skin .o-manual.on { display: block; }
+#hud-skin .o-tyre { width: calc(26 * var(--unit)); font-size: max(12px, calc(13 * var(--unit))); line-height: calc(20 * var(--unit)); border: calc(3 * var(--unit)) solid currentColor; border-radius: 50%; background: var(--ground); text-align: center; }
+#hud-skin .o-tyre:empty { display: none; }
+#hud-skin .o-lamp { font-size: calc(21 * var(--unit)); color: rgba(205, 218, 238, .2); }
+#hud-skin .o-lamp.fuel.on { color: #f0c63c; }
+#hud-skin .o-lamp.broken.on { color: var(--bad); }
+
+/* the battery's words have its colour; in the lit glass they are dark */
+#hud-skin .h-dial :is([data-k="bat"], .o-charge, .o-word) { color: #efe66b; }
+#hud-skin .h-dial.overtake .o-word { color: #6fd0ff; }
+#hud-skin .h-dial.lit :is([data-k="bat"], .o-charge) { color: #0a0c10; }
+
+/* the strip under it */
+#hud-skin .o-note {
+  left: 50%; bottom: 0; transform: translateX(-50%); min-width: calc(360 * var(--unit)); padding: 0 calc(60 * var(--unit));
+  font-size: max(12px, calc(17 * var(--unit))); line-height: calc(27 * var(--unit)); font-weight: 700; letter-spacing: .05em; text-align: center; white-space: nowrap;
+}
+#hud-skin .o-note.yellow { color: #120f00; background: linear-gradient(90deg, rgba(255, 226, 26, 0), #ffe21a 25%, #ffe21a 75%, rgba(255, 226, 26, 0)); }
+#hud-skin .o-note.red { background: linear-gradient(90deg, rgba(200, 32, 58, 0), #c8203a 25%, #c8203a 75%, rgba(200, 32, 58, 0)); }
+#hud-skin .o-note.blue { background: linear-gradient(90deg, rgba(23, 103, 184, 0), #1767b8 25%, #1767b8 75%, rgba(23, 103, 184, 0)); }
+
+/* ---------- the flashback, and a phone ---------- */
+#fb { background: var(--glass-deep); border-radius: calc(.6 * var(--hr)); box-shadow: inset 0 0 0 1px var(--edge); }
+#hud-skin.touch .msg { min-width: 220px; padding-inline: 1.5em; }
+#hud-skin.touch .h-dash { bottom: calc(6px + var(--safe-b)); }
+#hud-skin.touch :is(.o-label, .o-manual, .o-tyre, .o-wings) { display: none; }
+#hud-skin.touch :is(.o-label, .o-word, .o-manual) { font-size: 11px; }
+#hud-skin.touch .h-pos b { font-size: 24px; }
+#hud-skin.touch .h-lap b { font-size: 14px; }
+/* (a phone's board is laid out in px, not in --hr) */
+#hud-skin.touch .h-dash { --unit: calc(1px * var(--u)); }
+@media (orientation: portrait) {
+  #hud-skin.touch .h-dash { bottom: calc(var(--ped) + 66px); }
+  #hud-skin.touch .h-fines .chip { padding-inline: .45em; font-size: 11px; }
+  #hud-skin.touch .hp-h { display: none; }
+}
+#touch :is(.t-btn, .t-pedal) { border-radius: 8px; background: rgba(8, 12, 20, .74); box-shadow: inset 0 0 0 1px var(--edge); }
+#touch .t-pedal { background: rgba(8, 12, 20, .5); }
+#touch :is(.t-btn, .t-pedal).on { background: var(--ink); color: var(--ground); }
+#touch .t-drs.ready { background: #1767b8; }

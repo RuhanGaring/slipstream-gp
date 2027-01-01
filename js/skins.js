@@ -5,7 +5,7 @@
 // the screens' layout and the background. Only the default one comes with the game; the others are downloaded when
 // they are picked (js/offline.js) and kept from then on.
 // The HUD: css/huds/<id>.css and js/huds/<id>.js, complete by itself, so any of them goes with any theme. All of them
-// come with the game. With none picked the HUD is the theme's own partner.
+// come with the game. With none picked the HUD is the theme's own partner: the one of its name, or the one PARTNER gives.
 //
 // Which: the ones last chosen (localStorage slip_ui, slip_hud), else DEFAULT below. A theme whose files do not arrive
 // gives way to the default one, and that to the look the game had before (css/style.css and the plain markup js/ui.js
@@ -26,16 +26,21 @@
     { id: 'silver', name: 'Silver', say: 'A white studio in daylight with a red panel', hud: 'Rev counter and speed at the lower right' },
     { id: 'studio', name: 'Studio', say: 'A blue hall, its floor painted in your team\u2019s colours', hud: 'Wide panel at the lower right, short timing list' },
   ];
+  // HUDs without a theme of their own. over: the HUD whose board it shares, and whose files stand under its own
+  const HUDS = [{ id: 'orbit', name: 'Orbit', hud: 'Dark glass and lit rings: battery, gear and speed in one instrument', over: 'streak' }];
+  // the HUD that goes with a theme while the player has picked none, where it is not the one of the same name
+  const PARTNER = { streak: 'orbit' };
   // the theme of someone who has never chosen; also the one that stands in when another's files are missing
   const DEFAULT = 'streak';
   // (bare: core.css with a plain example of each hook, for whoever writes a theme; not offered, and not on players' disks)
   const known = id => id === 'bare' || LIST.some(s => s.id === id);
+  const knownHud = id => known(id) || HUDS.some(s => s.id === id);
   const read = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, write = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* storage unavailable */ } };
   const Q = new URLSearchParams(location.search), asked = Q.get('ui'), askedHud = Q.get('hud'), TEST = asked != null || askedHud != null;
   const defs = {}, hdefs = {};
   let id = null, def = null, hid = null, hdef = null, busy = null;
   // the HUD picked, null for the theme's own
-  let pick = TEST ? (known(askedHud) ? askedHud : null) : known(read('slip_hud')) ? read('slip_hud') : null;
+  let pick = TEST ? (knownHud(askedHud) ? askedHud : null) : knownHud(read('slip_hud')) ? read('slip_hud') : null;
   // the themes this browser has downloaded: the offline copy keeps them, and keeps them current
   const got = new Set((read('slip_themes') || '').split(' ').filter(known));
 
@@ -71,7 +76,12 @@
     });
   }
   const loadMenus = (k, first) => load('theme ' + k, [sheet('css/skins/core.css', 'skin', first), sheet('css/skins/' + k + '.css', 'skin', first)], 'js/skins/' + k + '.js', () => defs[k]);
-  const loadHud = k => load('HUD ' + k, [sheet('css/huds/' + k + '.css', 'hud', false)], 'js/huds/' + k + '.js', () => hdefs[k]);
+  async function loadHud(k) {
+    const under = (HUDS.find(s => s.id === k) || {}).over, files = under ? [under, k] : [k];
+    const links = files.map(f => sheet(`css/huds/${f}.css`, 'hud', false)); // (asked for in their order, which is the order they apply in)
+    if (under) await script(`js/huds/${under}.js`, () => hdefs[under]);
+    return load('HUD ' + k, links, `js/huds/${k}.js`, () => hdefs[k]);
+  }
 
   // ---------- on and off ----------
   function mark(k) { if (k) root.dataset.ui = k; else delete root.dataset.ui; }
@@ -109,7 +119,7 @@
     keysOf();
     return good;
   }
-  const hudFor = k => (k ? pick || k : null);
+  const partner = k => PARTNER[k] || k, hudFor = k => (k ? pick || partner(k) : null);
   // One change at a time. The files first, then everything at once, and the screen built again. true when it stands,
   // false when a file did not come (what is on the screen stays).
   function change(k, h) {
@@ -138,7 +148,7 @@
   function hudUse(k) {
     // (only when a change under way is through: it goes with the theme that is on then, not with the one before)
     if (busy) return busy.then(() => hudUse(k));
-    const was = pick; pick = known(k) ? k : null;
+    const was = pick; pick = knownHud(k) ? k : null;
     return change(id, hudFor(id)).then(ok => { if (!ok) pick = was; else if (!TEST) write('slip_hud', pick); return ok; });
   }
 
@@ -300,9 +310,9 @@
 
   const S = F1.Skin = {
     // id, hud: what is on. wanted: the theme chosen, also when its files did not come and another stands in for it
-    id: null, hud: null, wanted: null, LIST, DEFAULT, TEST, get def() { return def; }, get active() { return !!def; }, get hudPick() { return pick; },
+    id: null, hud: null, wanted: null, LIST, HUDLIST: HUDS.concat(LIST), DEFAULT, TEST, get def() { return def; }, get active() { return !!def; }, get hudPick() { return pick; },
     register(d) { defs[d.id] = d; }, registerHud(d) { hdefs[d.id] = d; },
-    use, hudUse, about, fetchAnd, screen, part, showroom, icon, hudIcon, glyphs, car, loop, hudLoop, esc, h, still,
+    partner, use, hudUse, about, fetchAnd, screen, part, showroom, icon, hudIcon, glyphs, car, loop, hudLoop, esc, h, still,
     // the themes whose files belong in the offline copy
     keeps: k => k === DEFAULT || k === S.wanted || got.has(k),
     bgSet, bgProgress, bgCovers: () => cover() && performance.now() - BG.at > 700, get bgOn() { return !!def && cover(); }, get bg() { return BG.host; },
@@ -328,7 +338,7 @@
   S.ready = !first ? Promise.resolve() : loadMenus(first, true).then(L => {
     if (L || first === DEFAULT) return L;
     begin(DEFAULT);
-    if (!pick) { const M1 = HUD1; HUD1 = M1.then(M => { if (M) M.forEach(l => l.remove()); return loadHud(DEFAULT); }); }
+    if (!pick) { const M1 = HUD1; HUD1 = M1.then(M => { if (M) M.forEach(l => l.remove()); return loadHud(hudFor(DEFAULT)); }); }
     return loadMenus(DEFAULT, true);
   }).then(L => L || new Promise(res => {
     // (not even that: back to the stylesheets the page itself names; the choice is kept for the next start)

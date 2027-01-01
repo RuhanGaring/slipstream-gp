@@ -9,7 +9,7 @@ from urllib.parse import urlsplit, unquote
 from playwright.async_api import async_playwright
 from PIL import Image, ImageChops
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-B, C = (sys.argv[1:] + ['studio', 'tag'][len(sys.argv) - 1:])[:2]; A = 'streak'   # (A: the default)
+B, C = (sys.argv[1:] + ['studio', 'tag'][len(sys.argv) - 1:])[:2]; A = 'streak'; AH = 'orbit'   # (A: the default theme, AH: its HUD)
 S = dict(log=[], down=False, bad={}, slow=None)
 TMP = pathlib.Path(tempfile.mkdtemp(prefix='skinstart_', dir=os.environ.get('SKINSTART_TMP') or ROOT.parent)); R = TMP / 'game'
 
@@ -50,7 +50,7 @@ STATE = """() => ({ id: F1.Skin.id, hud: F1.Skin.hud, wanted: F1.Skin.wanted, sa
   own: [...document.querySelectorAll('link[data-look=own]')].filter(l => !l.disabled && l.sheet).length, sheets: [...document.querySelectorAll('link[data-look=skin],link[data-look=hud]')].map(l => l.getAttribute('href').split('?')[0].replace(/^css.|.css$/g, '')).join(' '), box: !!document.getElementById('hud-skin') })"""
 CACHED = "async () => (await (await caches.open('sgp-assets-v1')).keys()).map(r => new URL(r.url).pathname.slice(1))"
 PICK = """k => { const L = []; return F1.Skin.fetchAnd(k, p => L.push(p)).then(r => ({ r, n: L.length, up: L.every((x, i) => !i || x >= L[i - 1]), end: L[L.length - 1] })); }"""
-HUDS = ['streak', 'neon', 'tag', 'silver', 'studio']
+HUDS = ['orbit', 'streak', 'neon', 'tag', 'silver', 'studio']
 
 
 def themes(L):
@@ -80,7 +80,7 @@ async def main():
             return pg, await pg.evaluate(STATE), await pg.screenshot(animations='disabled')
         c = await pw.chromium.launch_persistent_context(str(TMP / 'profile'), **kw)
         pg, st, on = await start(c, True); t, h = themes(await pg.evaluate(CACHED)); asked = themes(S['log'])[0]
-        check(f'first visit: {A}, menus and HUD, and nothing chosen in the storage', st['id'] == A and st['hud'] == A and st['own'] == 0 and not st['saved'] and not st['savedHud'], st)
+        check(f'first visit: {A} menus and {AH} HUD, and nothing chosen in the storage', st['id'] == A and st['hud'] == AH and st['own'] == 0 and not st['saved'] and not st['savedHud'], st)
         check('first visit: every HUD downloaded, and of the themes only the default', h == HUDS and t == [A] and asked == [A], f'themes {t}, HUDs {h}')
         await pg.close(); S['down'] = True
         pg, st, off = await start(c); check('no network: the same picture', st['id'] == A and same(on, off))
@@ -89,7 +89,7 @@ async def main():
             good = await pg.evaluate('k => F1.Skin.hudUse(k)', k); st = await pg.evaluate(STATE)
             check(f'no network, HUD {k} picked: it stands over {A}', good and st['hud'] == k and st['id'] == A and st['savedHud'] == k and st['box'], st if not good else '')
         await pg.close(); pg, st, _ = await start(c); check(f'no network, started again: the HUD {HUDS[-1]} still', st['id'] == A and st['hud'] == HUDS[-1], '')
-        await pg.evaluate('F1.Skin.hudUse(null)'); st = await pg.evaluate(STATE); check('the HUD as the menus again', st['hud'] == A and not st['savedHud']); await pg.close(); S['down'] = False
+        await pg.evaluate('F1.Skin.hudUse(null)'); st = await pg.evaluate(STATE); check('the HUD as the menus again', st['hud'] == AH and not st['savedHud']); await pg.close(); S['down'] = False
         # picked on the page itself, on a slow line
         S['slow'] = rf'(?:skins|ui)/{B}|fonts/ui'; pg, st, _ = await start(c, page='themes'); seen = []
         await pg.click(f'.th-ui .th-card[data-id={B}]')
@@ -118,7 +118,7 @@ async def main():
             good = [st['id'], st['hud']] == want and st['saved'] == ui and st['savedHud'] == hud and st['own'] == (0 if want[0] else 3) and st['box'] == bool(want[1])
             check(f'{name}: {want[0] or "the plain look"} with the HUD {want[1] or "of the plain look"}, the choice kept', good, '' if good else st); await c.close(); return shot
         js = f'js/skins/{B}.js'; hj = f'js/huds/{C}.js'; build = lambda k: f"F1.Skin.registerHud({{ id: '{k}', hud: {{ build() {{ null.x; }} }} }})".encode()
-        for a in [(f"{B}'s css missing", {f'css/skins/{B}.css': 404}, B, None, [A, A]), (f"{B}'s js missing, HUD {C} picked", {js: 404}, B, C, [A, C]), (f"{B}'s js with a mistake", {js: b'const x = ;'}, B, None, [A, A]),
+        for a in [(f"{B}'s css missing", {f'css/skins/{B}.css': 404}, B, None, [A, AH]), (f"{B}'s js missing, HUD {C} picked", {js: 404}, B, C, [A, C]), (f"{B}'s js with a mistake", {js: b'const x = ;'}, B, None, [A, AH]),
                   ('core.css missing', {'css/skins/core.css': 404}, B, None, [None, None]), (f"HUD {C}'s css missing", {f'css/huds/{C}.css': 404}, B, C, [B, A]), (f"HUD {C} failing to build", {hj: build(C)}, None, C, [A, A]),
                   ('no HUD to be had', {f'js/huds/{k}.js': 404 for k in HUDS}, None, None, [A, None]), ('the plain look asked for', {}, 'none', None, [None, None])]: await case(*a)
         await b.close()

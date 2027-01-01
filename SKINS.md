@@ -1,8 +1,8 @@
 # Themes: the look of the menus, and the HUDs
 
 The player chooses two things apart, in Settings, Display, Themes: the menus' theme (every menu screen's look and layout and
-the background) and the race HUD. Any HUD goes with any theme; with none picked the HUD is the theme's partner of the same
-name. Streak is the default for both. All HUDs come with the game; of the themes only the default does, the others are
+the background) and the race HUD. Any HUD goes with any theme; with none picked the HUD is the theme's partner: the one of the
+same name, or the one `PARTNER` in js/skins.js gives. The default theme is Streak, and Orbit its HUD. All HUDs come with the game; of the themes only the default does, the others are
 downloaded when they are picked. In the code a menu theme is called a skin. Written for the people who design them.
 
 ## 1. Files
@@ -11,6 +11,7 @@ downloaded when they are picked. In the code a menu theme is called a skin. Writ
 |---|---|
 | `css/skins/<id>.css`, `js/skins/<id>.js` | a theme's menus: all its styles and `@font-face` rules, its `F1.Skin.register({...})` |
 | `css/huds/<id>.css`, `js/huds/<id>.js` | a HUD, complete by itself: styles, fonts, `F1.Skin.registerHud({...})` |
+| `tools/orbitfont.py` | draws the lettering of the Orbit HUD, `assets/fonts/ui/orbit-400.woff2` and `orbit-700.woff2` |
 | `assets/ui/<id>/`, `assets/ui/huds/<id>/` | the pictures of the one and of the other (svg, webp). A theme all together, fonts included, under 1.5 MB |
 | `assets/ui/themes/ui-<id>.webp`, `hud-<id>.webp` | their pictures on the themes page (tools/themecards.py) |
 
@@ -229,6 +230,11 @@ It stands over any menu theme and must look the same over all of them:
 | `mouse(o)` | null, or each frame `{ locked, raw, out (-1 to 1), dead (0 to 1) }` while steering by mouse |
 | `remove()` | the HUD goes off: stop timers, take away what you put outside the box |
 
+**A HUD on another's board.** Orbit has an instrument of its own low in the middle and shares everything round it with Streak:
+`F1.boardWith({...})` (js/huds/streak.js) takes a panel with what `DIALS` there has (`width`, `height`, `map`, `carTones`, `tells`, `html`,
+`build`, `size`, `setup`, `update`, `remove`). Such a HUD stands in `HUDS` in js/skins.js with `over: 'streak'`: Streak's stylesheet and script are
+loaded first, and its own sheet holds only what looks different.
+
 **The model.** One object, reused: read it, never keep parts of it or change them.
 
 | field | unit, range |
@@ -242,7 +248,7 @@ It stands over any menu theme and must look the same over all of them:
 | `deploying`, `harvesting`, `ersMode` | bool, bool, 0 balanced, 1 hotlap, 2 charge |
 | `harvLap`, `harvCap`, `harvLimit` | energy recovered this lap and the most allowed, J; true when no more may be |
 | `overtake`, `overtakeOn` | `''`, `'ready'`, `'on'`; bool |
-| `xmode` | low-drag wing open |
+| `xmode`, `xmodeIn` | low-drag wing open; metres to the place where it may open next, null while none is near |
 | `limiter`, `boxing`, `inPit`, `manual` | pit limiter; called in this lap; in the lane; shifting by hand |
 | `pos`, `cars`, `lap`, `laps`, `tt`, `sim` | time trial and simulation handling (tyres, damage, battery detail and pit only when `sim`) |
 | `time.cur .last .best .delta` | seconds; `last`, `best` may be null (use `F1.U.fmtTime`, which shows dashes); `delta` null when there is nothing to compare, minus is faster (`F1.U.fmtGap`) |

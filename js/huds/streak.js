@@ -20,6 +20,7 @@
   const DW = 560, DH = 152, LX = 76, RX = DW - 76, CY = 76, RB = 72, RA = 58, A0 = Math.PI * 0.78, A1 = Math.PI * 2.22;
   const HEAT = [[84, 150, 255], [110, 205, 225], [47, 208, 122], [255, 190, 40], [255, 78, 64]];
   let e = null, rows = [], dg = null, cg = null, body = null, scale = 1, red0 = 0, mapSize = 0;
+  let panel = null; // (what stands low in the middle: DIALS, or the panel of a HUD that shares this board, see boardWith)
   const S = () => F1.HUD.set;
   const pct = v => Math.round(v * 100);
   function dialBody(red) {
@@ -52,7 +53,7 @@
   // the car from above: each tyre in the colour of its heat, emptied from the top as it wears; what is broken in red
   function plan(m) {
     const g = cg, P = m.damage.parts, C = 46; g.clearRect(0, 0, 92, 150);
-    const part = (k, f) => { const v = Array.isArray(k) ? Math.max(...k.map(x => P[x] || 0)) : P[k] || 0; g.fillStyle = v > 0.08 ? `rgb(${Math.round(190 + 65 * v)},${Math.round(130 - 60 * v)},${Math.round(120 - 60 * v)})` : '#8d7b82'; f(); };
+    const part = (k, f) => { const v = Array.isArray(k) ? Math.max(...k.map(x => P[x] || 0)) : P[k] || 0; g.fillStyle = v > 0.08 ? `rgb(${Math.round(190 + 65 * v)},${Math.round(130 - 60 * v)},${Math.round(120 - 60 * v)})` : panel.carTones.body; f(); };
     const poly = L => { g.beginPath(); L.forEach((p, k) => (k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); g.fill(); };
     part('fwL', () => poly([[C - 2, 8], [C - 34, 14], [C - 34, 21], [C - 2, 17]])); part('fwR', () => poly([[C + 2, 8], [C + 34, 14], [C + 34, 21], [C + 2, 17]]));
     part('nose', () => poly([[C - 4, 20], [C + 4, 20], [C + 7, 52], [C - 7, 52]]));
@@ -62,7 +63,7 @@
     m.tyre.wheels.forEach((w, k) => {
       const [x, y, W] = at[k], H = 34, c = HEAT[w.state + 2], wear = Math.max(0, Math.min(1, w.wear)) * H;
       if (w.off) { g.strokeStyle = RED; g.lineWidth = 2; g.setLineDash([4, 3]); g.strokeRect(x + 1, y + 1, W - 2, H - 2); g.setLineDash([]); return; }
-      g.fillStyle = '#4a383f'; g.fillRect(x, y, W, H); g.fillStyle = `rgb(${c})`; g.fillRect(x, y + wear, W, H - wear);
+      g.fillStyle = panel.carTones.worn; g.fillRect(x, y, W, H); g.fillStyle = `rgb(${c})`; g.fillRect(x, y + wear, W, H - wear);
       if (w.puncture) { g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(x + 2, y + 4); g.lineTo(x + W - 2, y + H - 4); g.moveTo(x + W - 2, y + 4); g.lineTo(x + 2, y + H - 4); g.stroke(); }
     });
   }
@@ -73,7 +74,7 @@
   const zoomNow = () => parseFloat(doc.documentElement.style.getPropertyValue('--hud-k')) || 1;
   function board(cv, w, hh) { const g = F1.HUD.canvas(cv, w * zoom, hh * zoom); cv.style.width = w + 'px'; cv.style.height = hh + 'px'; return g; }
   // on a phone the dials stand between the steering thumb and the pedals, in what is left there
-  const touchK = () => { const w = G.innerWidth, room = w > G.innerHeight ? w * 0.9 - 68 - 2 * Math.min(w * 0.17, 140) - 46 : w - 24; return Math.max(0.42, Math.min(0.62, room / 560)); };
+  const touchK = () => { const w = G.innerWidth, room = w > G.innerHeight ? w * 0.9 - 68 - 2 * Math.min(w * 0.17, 140) - 46 : w - 24; return Math.max(0.42, Math.min(0.62, room / 560)) * 560 / panel.width; };
   // in a low window the whole field listed would stand on the map: the rows close up as far as they can be read, and where
   // that is not enough the map steps aside while the list is whole
   function fitRows(m) {
@@ -82,9 +83,11 @@
     e.narrow = !m.touch && e.map.offsetLeft + 0.85 * mapSize > e.dash.offsetLeft; S().on(e.map, 'away', e.narrow); // (no room beside the dials)
   }
   function size(m) {
-    const k = parseFloat(getComputedStyle(e.box).fontSize) / 16, u = m.touch ? touchK() : 1; zoom = zoomNow(); scale = k * u;
+    const k = parseFloat(getComputedStyle(e.box).fontSize) / 16, u = m.touch ? touchK() : panel.share || 1; zoom = zoomNow(); scale = k * u;
     e.dash.style.setProperty('--u', u);
-    dg = board(e.dial, DW * scale, DH * scale); dg.scale(scale * zoom, scale * zoom); dialBody(m.rpmRed);
+    const ink = board(e.dial, panel.width * scale, panel.height * scale);
+    ink.scale(scale * zoom, scale * zoom);
+    panel.size(ink, scale * zoom, m);
     cg = board(e.plan, 92 * k, 150 * k); cg.scale(k * zoom, k * zoom);
     mapSize = Math.round(232 * k); board(e.map, mapSize, mapSize);
     fitRows(m);
@@ -92,8 +95,47 @@
   // (what is still to happen when the HUD goes)
   const waits = new Set();
   const later = (f, ms) => { const t = setTimeout(() => { waits.delete(t); f(); }, ms); waits.add(t); };
+  const DIALS = {
+    width: DW, height: DH, map: MINIMAP, carTones: { body: '#8d7b82', worn: '#4a383f' },
+    tells: `<div class="h-tells"><span class="chip c-x">X-mode</span><span class="chip c-ov">Overtake</span>
+      <span class="chip c-lim">Pit limiter</span><span class="chip c-box">Box this lap</span><span class="chip c-man">Manual</span></div>`,
+    html: `<span class="h-bat"><b data-k="soc"></b><small>%</small></span><span class="h-mode" data-k="mode"></span>
+      <b class="h-gear" data-k="gear"></b><b class="h-spd" data-k="speed"></b><span class="h-unit" data-k="unit"></span>`,
+    build(box) {
+      const chips = { x: '.c-x', ot: '.c-ov', lim: '.c-lim', bx: '.c-box', man: '.c-man' };
+      for (const name in chips) e[name] = box.querySelector(chips[name]);
+    },
+    size(ink, density, m) {
+      dg = ink;
+      dialBody(m.rpmRed);
+    },
+    setup(m) { S().text(e.t.unit, m.units === 'MPH' ? 'mph' : 'km/h'); },
+    update(m) {
+      const { text, on } = S(), t = e.t, out = !m.inPit;
+      text(t.speed, m.speed);
+      text(t.gear, m.gear);
+      // (two chips at the most, the pressing ones first; in the pit lane only the limiter, and no tip over the car)
+      let left = 2;
+      for (const [chip, wanted] of [[e.lim, m.limiter], [e.bx, m.boxing && out], [e.ot, m.overtake && out], [e.x, m.xmode && out], [e.man, m.manual && out]]) {
+        const shown = !!wanted && left > 0;
+        if (shown) left--;
+        on(chip, 'on', shown);
+      }
+      on(e.ot, 'use', m.overtakeOn);
+      if (m.fast) dials(m);
+      if (!m.slow) return;
+      text(t.soc, m.soc == null ? '' : pct(m.soc));
+      text(t.mode, m.harvLimit ? 'Limit' : ['Battery', 'Hotlap', 'Charge'][m.ersMode]);
+      on(t.mode, 'set', m.harvLimit || m.ersMode);
+    },
+    remove() {
+      dg = body = null;
+      red0 = 0;
+    },
+  };
   const HUD = {
     build(box, m) {
+      panel = panel || DIALS;
       box.innerHTML = `
         <div class="h-tl"><div class="h-head"><span class="h-pos"><b data-k="pos"></b><small data-k="cars"></small></span><span class="h-lap"><small data-k="ses"></small><span><b data-k="lap"></b><small data-k="laps"></small></span></span></div><div class="h-tower"></div></div>
         <div class="h-tr"><div class="h-sec"><i></i><i></i><i></i></div><b class="h-cur" data-k="cur"></b><div class="h-t"><span>Last</span><b data-k="last"></b></div><div class="h-t"><span>Best</span><b data-k="best"></b></div><div class="h-delta" data-k="delta"></div></div>
@@ -105,41 +147,39 @@
           <div class="h-car"><div><div class="h-ty" data-k="ty"></div><div class="h-t"><span>Wear</span><b data-k="wear"></b></div><div class="h-t"><span>Tyres</span><b data-k="temp"></b></div><div class="h-t"><span>Fuel</span><b data-k="fuel"></b></div></div><canvas></canvas><div class="h-dmg" data-k="dmg"></div></div></div>
         <div class="h-pit"><b class="hp-n" data-k="pittitle"></b><div class="hp-a" data-k="advice"></div>
           <div class="hp-r"></div><div class="hp-h" data-k="pithint"></div></div>
-        <div class="h-dash"><div class="h-tells"><span class="chip c-x">X-mode</span><span class="chip c-ov">Overtake</span><span class="chip c-lim">Pit limiter</span><span class="chip c-box">Box this lap</span><span class="chip c-man">Manual</span></div>
+        <div class="h-dash">${panel.tells}
           <div class="h-ms"><i class="dz"></i><i class="out"></i><i class="raw"></i><span data-k="ms"></span></div>
-          <div class="h-dial"><canvas></canvas><span class="h-bat"><b data-k="soc"></b><small>%</small></span><span class="h-mode" data-k="mode"></span><b class="h-gear" data-k="gear"></b><b class="h-spd" data-k="speed"></b><span class="h-unit" data-k="unit"></span></div></div>
+          <div class="h-dial"><canvas></canvas>${panel.html}</div></div>
         <div class="h-spot l"></div><div class="h-spot r"></div><div class="h-hints"></div>`;
       const g = s => box.querySelector(s);
-      e = { box, tl: g('.h-tl'), tower: g('.h-tower'), sec: qa(box, '.h-sec i'), tr: g('.h-tr'), lights: g('.h-lights'), lamp: qa(box, '.h-lights i'), msgs: g('.h-msgs'), big: g('.h-big'), map: g('.h-map'), win: g('.h-win'), car: g('.h-car'), plan: g('.h-car canvas'), pit: g('.h-pit'), pitRow: g('.hp-r'), dash: g('.h-dash'), dial: g('.h-dial canvas'), ms: g('.h-ms'), dz: g('.h-ms .dz'), out: g('.h-ms .out'), raw: g('.h-ms .raw'), x: g('.c-x'), ot: g('.c-ov'), lim: g('.c-lim'), bx: g('.c-box'), man: g('.c-man'), spotL: g('.h-spot.l'), spotR: g('.h-spot.r'), hints: g('.h-hints'), t: {} };
+      e = { box, tl: g('.h-tl'), tower: g('.h-tower'), sec: qa(box, '.h-sec i'), tr: g('.h-tr'), lights: g('.h-lights'), lamp: qa(box, '.h-lights i'), msgs: g('.h-msgs'), big: g('.h-big'), map: g('.h-map'), win: g('.h-win'), car: g('.h-car'), plan: g('.h-car canvas'), pit: g('.h-pit'), pitRow: g('.hp-r'), dash: g('.h-dash'), dial: g('.h-dial canvas'), ms: g('.h-ms'), dz: g('.h-ms .dz'), out: g('.h-ms .out'), raw: g('.h-ms .raw'), spotL: g('.h-spot.l'), spotR: g('.h-spot.r'), hints: g('.h-hints'), t: {} };
       for (const x of box.querySelectorAll('[data-k]')) e.t[x.dataset.k] = x;
+      panel.build(box);
       size(m); e.onsize = () => { if (e) size(F1.HUD.model); }; addEventListener('resize', e.onsize);
     },
     setup(m) {
       const s = S(); e.tower.textContent = ''; rows = [];
       for (let k = 0; k < (m.tt ? 0 : m.cars); k++) { const r = h('div', 'tw', '<b></b><i></i><span></span><em></em><u></u>'); e.tower.appendChild(r); rows.push({ el: r, c: r.children, key: '' }); }
       e.box.className = (m.touch ? 'touch' : '') + (m.tt ? ' tt' : '') + (m.sim ? ' sim' : ' arcade');
-      s.text(e.t.laps, m.of); s.text(e.t.ses, m.tt ? 'Time trial' : session(m)); s.text(e.t.unit, m.units === 'MPH' ? 'mph' : 'km/h');
+      s.text(e.t.laps, m.of); s.text(e.t.ses, m.tt ? 'Time trial' : session(m));
+      panel.setup(m);
       e.msgs.textContent = ''; e.big.classList.remove('on'); e.dark = false;
       e.hints.innerHTML = m.hints.map(([k, w]) => `<div><span>${k.split(' ').map(x => (x === '/' ? '/' : `<span class="key">${x}</span>`)).join('')}</span>${upper(w)}</div>`).join('');
       size(m);
     },
     update(m) {
       const { text: T, on, style, cls } = S(), t = e.t;
-      T(t.speed, m.speed); T(t.gear, m.gear); T(t.pos, m.pos === '-' ? '-' : 'P' + m.pos); T(t.cars, '/' + m.total); T(t.lap, (m.tt ? 'Lap ' : 'Lap ') + m.lap);
+      T(t.pos, m.pos === '-' ? '-' : 'P' + m.pos); T(t.cars, '/' + m.total); T(t.lap, (m.tt ? 'Lap ' : 'Lap ') + m.lap);
       T(t.cur, F1.U.fmtTime(m.time.cur)); T(t.last, F1.U.fmtTime(m.time.last)); T(t.best, F1.U.fmtTime(m.time.best));
       const dl = m.time.delta; T(t.delta, dl == null ? '' : F1.U.fmtGap(dl)); on(t.delta, 'on', dl != null); on(t.delta, 'up', dl > 0);
       for (let k = 0; k < 3; k++) cls(e.sec[k], m.sectors[k] || '');
-      // (two chips at the most, the pressing ones first; in the pit lane only the limiter, and no tip over the car)
-      let left = 2; const chip = (x, v) => { v = !!v && left > 0; if (v) left--; on(x, 'on', v); };
-      chip(e.lim, m.limiter); chip(e.bx, m.boxing && !m.inPit); chip(e.ot, m.overtake && !m.inPit); chip(e.x, m.xmode && !m.inPit); chip(e.man, m.manual && !m.inPit); on(e.ot, 'use', m.overtakeOn);
       on(doc.body, 'h-streak-pits', m.inPit);
       on(e.lights, 'on', m.lights.show); if (m.lights.show) e.lamp.forEach((x, k) => on(x, 'on', k < m.lights.on));
       style(e.spotL, 'opacity', m.spot.l.toFixed(2)); style(e.spotR, 'opacity', m.spot.r.toFixed(2)); on(e.spotL, 'near', m.spot.l > 0.75); on(e.spotR, 'near', m.spot.r > 0.75);
       if (m.lights.show) e.dark = m.lights.on > 2; on(e.hints, 'on', m.hintsOn && !m.touch && !e.dark); // (the keys leave the picture with the third light)
-      if (m.fast) dials(m);
+      if (m.slow && zoomNow() !== zoom) size(m);
+      panel.update(m);
       if (m.slow) {
-        if (zoomNow() !== zoom) size(m);
-        T(t.soc, m.soc == null ? '' : pct(m.soc)); T(t.mode, m.harvLimit ? 'Limit' : m.ersMode === 1 ? 'Hotlap' : m.ersMode === 2 ? 'Charge' : 'Battery'); on(t.mode, 'set', m.harvLimit || m.ersMode);
         T(t.flag, m.flag.text); cls(t.flag, 'h-flag ' + m.flag.kind);
         on(e.win, 'on', m.pitOpen && !m.pitMenu); if (m.pitTyre) S().html(t.fit, 'Fit ' + ring(m.pitTyre) + F1.Car.COMPOUNDS[m.pitTyre].name.toLowerCase());
         T(t.warn, m.warnings ? m.warnings + (m.warnings > 1 ? ' warnings' : ' warning') : ''); T(t.pen, m.penalty ? '+' + m.penalty + ' s penalty' : '');
@@ -173,7 +213,7 @@
       const b = e.t.big; b.textContent = txt; b.style.color = color || '#fff'; e.big.classList.add('on'); clearTimeout(e.bigT); e.bigT = setTimeout(() => { if (e) e.big.classList.remove('on'); }, 1300);
       if (!Skin.still() && b.animate) b.animate([{ transform: 'translateX(6%) scaleX(1.25)' }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.16,.8,.3,1)' });
     },
-    map(m, draw) { if (!m.touch) draw(e.map, mapSize, MINIMAP); },
+    map(m, draw) { if (!m.touch) draw(e.map, mapSize, panel.map); },
     pit(o) {
       e.pit.classList.toggle('on', !!o); if (!o) return;
       const s = S();
@@ -186,8 +226,16 @@
       const s = S(); s.style(e.dz, 'width', (o.dead * 100).toFixed(1) + '%'); s.style(e.raw, 'left', (50 + o.raw * 50).toFixed(1) + '%');
       s.style(e.out, 'left', (o.out < 0 ? 50 + o.out * 50 : 50).toFixed(1) + '%'); s.style(e.out, 'width', (Math.abs(o.out) * 50).toFixed(1) + '%'); s.text(e.t.ms, o.locked ? 'Mouse steering' : 'Mouse steering, cursor free');
     },
-    remove() { if (e) { removeEventListener('resize', e.onsize); clearTimeout(e.bigT); } waits.forEach(clearTimeout); waits.clear(); doc.body.classList.remove('h-streak-pits'); if (doc.body._on) delete doc.body._on['h-streak-pits']; e = null; rows = []; dg = cg = body = null; red0 = 0; },
+    remove() { if (e) { removeEventListener('resize', e.onsize); clearTimeout(e.bigT); } waits.forEach(clearTimeout); waits.clear(); doc.body.classList.remove('h-streak-pits'); if (doc.body._on) delete doc.body._on['h-streak-pits']; if (panel) panel.remove(); e = cg = panel = null; rows = []; },
   };
+
+  // The same board with another panel low in the middle (js/huds/orbit.js). own: what DIALS has; its look is a sheet of its own
+  F1.boardWith = own => Object.assign({}, HUD, {
+    build(box, m) {
+      panel = own;
+      HUD.build(box, m);
+    },
+  });
 
   Skin.registerHud({ id: 'streak', name: 'Streak', hud: HUD });
 })(window);

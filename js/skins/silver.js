@@ -660,7 +660,7 @@
       setKeysFront(el, 'section');
       const o = $(wrap, '.opts'), th = $(o, '.th-open'); foldInfo(o);
       // (the way to the themes: a row like the others, the first of them, with what is on as its value)
-      const own = $(o, '.opt.sec'), on = Skin.def ? Skin.def.name : '', hud = Skin.LIST.find(t => t.id === Skin.hudPick);
+      const own = $(o, '.opt.sec'), on = Skin.def ? Skin.def.name : '', hud = Skin.HUDLIST.find(t => t.id === Skin.hudPick);
       if (th) { th.className = 'opt th-open'; th.innerHTML = `<div class="on">Themes</div><div class="val"><i></i><div class="v">${on}</div>${icon('right')}</div>`; if (own) own.after(th); }
       btnRow(scr, wrap, o);
       panelNote(scr, wrap, [o, $(wrap, '.row-btn')], e => (e === th ? { v: on, t: 'Themes', p: `The look of the menus and of the race HUD.${hud ? ` The HUD in use: ${hud.name}.` : ''}` } : null), true); fit(o);

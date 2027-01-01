@@ -198,7 +198,7 @@
         c.innerHTML = `<b class="tag">${esc(L[0])}</b>${L.slice(1).map(x => `<span class="hd-n">${esc(title(x))}</span>`).join('')}`;
       }
       // (the way to the themes stands among the settings' rows, as one of them, with what is chosen now)
-      const th = q(el, '.th-open'), nm = k => (Skin.LIST.find(x => x.id === k) || { name: '' }).name;
+      const th = q(el, '.th-open'), nm = k => (Skin.HUDLIST.find(x => x.id === k) || { name: '' }).name;
       if (th) {
         const sec = th.nextElementSibling; if (sec && sec.classList.contains('sec')) sec.after(th);
         th.className = 'opt th-open'; th._opt = { label: 'Themes', value: () => 0 };
@@ -607,7 +607,7 @@
   const shots = {};
   function shot(src) { let i = shots[src]; if (!i) { i = shots[src] = new Image(); i.onload = () => { if (again) again(); }; i.src = src; } return i.complete && i.naturalWidth ? i : null; }
   function look(g, w, hh) {
-    const W = Math.min(w, hh * 16 / 9 / 1.18), H = W * 9 / 16, k = W * 0.46, a = shot(`assets/ui/themes/ui-${Skin.id}.webp`), b = shot(`assets/ui/themes/hud-${Skin.hudPick || Skin.id}.webp`);
+    const W = Math.min(w, hh * 16 / 9 / 1.18), H = W * 9 / 16, k = W * 0.46, a = shot(`assets/ui/themes/ui-${Skin.id}.webp`), b = shot(`assets/ui/themes/hud-${Skin.hud || Skin.id}.webp`);
     if (a) g.drawImage(a, 0, 0, W, H);
     if (b) { const x = Math.min(w, W * 1.06) - k, y = H * 1.18 - k * 9 / 16; g.fillStyle = '#0c0508'; g.fillRect(x - 6, y - 6, k + 12, k * 9 / 16 + 12); g.drawImage(b, x, y, k, k * 9 / 16); }
   }

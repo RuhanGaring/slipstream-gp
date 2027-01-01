@@ -1891,7 +1891,7 @@
     const ui = set('th-ui', 'Menus'), hud = set('th-hud', 'Race HUD');
     for (const t of Skin.LIST) card(ui, { kind: 'ui', id: t.id, name: t.name, say: t.say });
     card(hud, { kind: 'hud', id: null, name: 'Same as menus', say: 'The HUD that belongs to the theme of the menus' });
-    for (const t of Skin.LIST) card(hud, { kind: 'hud', id: t.id, name: t.name, say: t.hud });
+    for (const t of Skin.HUDLIST) card(hud, { kind: 'hud', id: t.id, name: t.name, say: t.hud });
     wrap.appendChild(say);
     const back = h('div', 'btn', '<span>BACK</span><span class="arrow">&#8592;</span>');
     wrap.appendChild(back);
@@ -1911,7 +1911,7 @@
         const t = load ? Math.round(thBusy.p * 100) + ' %' : w ? w[0] : use ? 'In use' : far ? mbF(c.far) : '';
         if (c.st.textContent !== t) c.st.textContent = t;
         // (the partner's picture stands on the card that follows the menus)
-        const src = `assets/ui/themes/${c.kind}-${c.id || Skin.id || Skin.DEFAULT}.webp`;
+        const src = `assets/ui/themes/${c.kind}-${c.id || Skin.partner(Skin.id || Skin.DEFAULT)}.webp`;
         if (c.img.getAttribute('src') !== src) c.img.setAttribute('src', src);
       }
       const at = UI.cur && UI.cur.el === el ? items[UI.focus] : null, c = at && cards.find(x => x.el === at.el);

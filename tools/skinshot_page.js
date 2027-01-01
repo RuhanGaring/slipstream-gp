@@ -221,6 +221,18 @@
     later: r => { run(-0.183, 4, 5); run(-0.183); },
     full: r => { F1.HUD.toggleTower(); run(0.412); F1.HUD.toggleTower(); },
     overtake: r => { Object.assign(r.player, { drsAvail: true, drsOpen: true, soc: 0.34, rpm: 11300, gear: 8, speed: 93.3 }); run(-0.02); },
+    boost: r => {
+      Object.assign(r.player, { ersMode: 1, soc: 0.15, rpm: 11787, gear: 4, speed: 50, aeroX: false });
+      run(-0.02);
+    },
+    // (the place where the wings open is 36 m on)
+    wings: r => {
+      const p = r.player, { xzone, ds } = r.track, far = Math.round(36 / ds);
+      const to = xzone.findIndex((open, k) => open && k >= far && !xzone[k - 1]);
+      Object.assign(p, { soc: 0.88, rpm: 10900, gear: 5, speed: 58, aeroX: false });
+      p.loc.i = to - far;
+      run(-0.02);
+    },
     harvest: r => { Object.assign(r.player, { drsAvail: true, soc: 0.21, deploy: 0, harvest: true, ersMode: 2, speed: 31.2, gear: 3, rpm: 9100, throttleOut: 0, aeroX: false }); r.player.ctl.throttle = 0; r.player.ctl.brake = 0.82; run(0.95); },
     lights: r => { r.phase = 'lights'; r.green = false; r.lightsOn = 3; Object.assign(r.player, { speed: 0, gear: 1, rpm: 9800, aeroX: false, lastLap: null, bestLap: null, secCls: null }); run(null); },
     go: r => { r.startTime = r.time - 0.4; Object.assign(r.player, { speed: 12, gear: 1, rpm: 10900, aeroX: false }); run(null); F1.HUD.big('GO', '#2bd66b'); },
@@ -255,11 +267,11 @@
   const CAR = ['pos', 'lap', 'interval', 'gapLeader', 'lapsDown', 'lastLap', 'bestLap', 'inPit'];
   T.hud = async name => {
     const r = await hudOpen(), p = r.player;
-    if (!kept) kept = { p: Object.fromEntries(KEYS.map(k => [k, p[k]])), w: p.wheels.map(w => [w.temp, w.wear, w.blister]), pos: r.cars.map(c => [c.x, c.y, c.speed, c.dist, c.loc.s]), start: r.startTime, sc: r.sc, order: r.order, laps: r.laps, fastest: r.fastest, car: r.cars.map(c => Object.fromEntries(CAR.map(k => [k, c[k]]))), off: p.dm ? JSON.stringify([p.dm.p, p.dm.off, p.dm.puncture]) : null };
+    if (!kept) kept = { p: Object.fromEntries(KEYS.map(k => [k, p[k]])), w: p.wheels.map(w => [w.temp, w.wear, w.blister]), pos: r.cars.map(c => [c.x, c.y, c.speed, c.dist, c.loc.s, c.loc.i]), start: r.startTime, sc: r.sc, order: r.order, laps: r.laps, fastest: r.fastest, car: r.cars.map(c => Object.fromEntries(CAR.map(k => [k, c[k]]))), off: p.dm ? JSON.stringify([p.dm.p, p.dm.off, p.dm.puncture]) : null };
     // back to the middle of an ordinary race
     Object.assign(p, kept.p); p.ctl.throttle = 1; p.ctl.brake = 0; p.brain.pit = null; p.assist.autoGear = true;
     p.wheels.forEach((w, k) => { [w.temp, w.wear, w.blister] = kept.w[k]; });
-    r.cars.forEach((c, k) => { [c.x, c.y, c.speed, c.dist, c.loc.s] = kept.pos[k]; });
+    r.cars.forEach((c, k) => { [c.x, c.y, c.speed, c.dist, c.loc.s, c.loc.i] = kept.pos[k]; });
     r.cars.forEach((c, k) => Object.assign(c, kept.car[k])); Object.assign(r, { order: kept.order, laps: kept.laps, fastest: kept.fastest });
     if (kept.off) { const [a, b, c] = JSON.parse(kept.off); p.dm.p = a; p.dm.off = b; p.dm.puncture = c; }
     Object.assign(r, { phase: 'race', green: true, lightsOn: 0, startTime: kept.start, sc: kept.sc, mode: 'sim' });

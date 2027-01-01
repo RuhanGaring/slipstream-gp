@@ -581,6 +581,7 @@ body.compact :where(#screens) .gx-more .opt { grid-template-columns: 10rem minma
 #scr-themes .th-set { width: min(63% - 4.8rem, 150rem); margin: 0 0 4.4rem; }
 #scr-themes .th-h { margin: 0 0 1.2rem; padding: 0 0 1rem; border-bottom: 3px solid var(--ink); color: var(--ink); font: 800 max(2rem, 12px)/1 var(--font); text-transform: uppercase; }
 #scr-themes .th-row { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.2rem; }
+body:not(.compact) #scr-themes .th-hud .th-row { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 #scr-themes .th-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; padding: 0; background: #f7f9fa; color: var(--ink); outline: 0; }
 #scr-themes .th-pic { grid-column: 1 / -1; background: #c3cbd2; }
 #scr-themes .th-nm { height: 4.8rem; margin: 0; padding: 0 0 0 1.2rem; font: 700 max(2.1rem, 12px)/4.8rem var(--num); white-space: nowrap; }

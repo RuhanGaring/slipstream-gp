@@ -718,7 +718,7 @@
     const el = scr.el, wrap = $(el, '.menu-wrap'), opts = $(el, '.opts'), row = scr.items[0].el; el.classList.add('tg-rows');
     if (scr.sections) { tabbar(scr, row); opts.before(row); }
     // (the way to the themes is a row like the others: its value is what is on now)
-    const th = $(opts, '.th-open'), name = id => (Skin.LIST.find(t => t.id === id) || {}).name || '';
+    const th = $(opts, '.th-open'), name = id => (Skin.HUDLIST.find(t => t.id === id) || {}).name || '';
     if (th) {
       const text = () => (Skin.hudPick && Skin.hudPick !== Skin.id ? `${name(Skin.id)}, HUD ${name(Skin.hudPick)}` : name(Skin.id));
       const hd = th.nextElementSibling; if (hd && hd.matches('.sec')) hd.after(th);

@@ -217,6 +217,15 @@
     t.ahead = t.me > 0 ? t.rows[t.me - 1] : null; t.behind = t.me >= 0 && t.me < t.n - 1 ? t.rows[t.me + 1] : null;
   }
 
+  // metres to the place where the wings may open next, null while there is none near
+  const WINGS_NEAR = 250;
+  function wingsIn(race, p) {
+    const { xzone, ds } = race.track, here = p.loc.i;
+    if (!xzone || xzone[here] || p.inPit || !race.green || !F1.Car.kitOf(p.spec).flaps) return null;
+    for (let k = 1; k * ds < WINGS_NEAR; k++) if (xzone[(here + k) % xzone.length]) return k * ds;
+    return null;
+  }
+
   function read(race, p, dt, settings, extra) {
     const m = M, tr = race.track;
     m.race = race; m.car = p; m.settings = settings; m.now = performance.now(); m.dt = dt;
@@ -239,6 +248,7 @@
     // (harvLimit once this lap's allowance is recovered: no more charge until the line)
     m.ersMode = p.ersMode || 0; m.harvLap = p.lapHarv || 0; m.harvCap = p.harvCap || 0; m.harvLimit = m.harvCap > 0 && m.harvLap >= m.harvCap;
     m.fuel = p.fuel || 0; m.warnings = p.warnings || 0; m.penalty = p.penalty || 0;
+    if (m.fast) m.xmodeIn = wingsIn(race, p);
     if (m.slow) {
       readFlag(race, p);
       if (race.sim) readCar(race, p);

@@ -2,7 +2,7 @@
 screen sizes, with a report of what is wrong on them: text cut off, text on text, contrast, drawn-with-letters icons.
 
   python tools/skinshot.py                      the game's own look
-  python tools/skinshot.py --skin tag           a theme, with its own HUD
+  python tools/skinshot.py --skin tag           a theme, with the HUD that goes with it
   python tools/skinshot.py --skin tag --hud neon --only hud:*      another HUD with it (tools/hudmix.py goes through all)
   python tools/skinshot.py --skin tag --only team,hud:race --sizes desktop
   python tools/skinshot.py --rev HEAD~3 --out D            the code of another commit (its js, css and index.html)
@@ -83,7 +83,7 @@ async def main(a):
             await pg.goto(url, wait_until='load')
             try: on = await pg.evaluate('__T.boot()')
             except Exception as e: print('\n'.join(sorted(set(errors)))); raise
-            if a.skin and on != [a.skin, a.hud or a.skin]: raise SystemExit(f'the page runs {on}, not {[a.skin, a.hud or a.skin]}')
+            if a.skin and (on[0] != a.skin or a.hud and on[1] != a.hud): raise SystemExit(f'the page runs {on}, not {[a.skin, a.hud]}')
             return pg
         async def work(size, names, k):
             async with gate:
