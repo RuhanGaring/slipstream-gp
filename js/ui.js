@@ -1202,7 +1202,7 @@
   };
 
   // ---------- watching a saved race: js/savedui.js ----------
-  S.saved = () => F1.SavedUI.screen({ h, foot, go });
+  S.saved = o => F1.SavedUI.screen({ h, foot, go }, o);
 
   // ---------- importing a track ----------
   // (the work: js/acimport.js. This screen picks the files and the layout, shows how far it is, and keeps the

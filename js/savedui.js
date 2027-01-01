@@ -15,8 +15,9 @@
     return true;
   }
 
-  // kit: the menu's own makers of an element and of the prompts at the foot, and its way to another screen (js/ui.js)
-  function screen({ h, foot, go }) {
+  // kit: the menu's own makers of an element and of the prompts at the foot, and its way to another screen (js/ui.js).
+  // why: the reason the last file could not be played, where there is one
+  function screen({ h, foot, go }, { why } = {}) {
     const el = h('div', 'wk acx-page'), body = h('div', 'acx stage'), left = h('div', 'acx-l'), items = [];
     const words = (cls, text) => {
       const p = h('p', cls);
@@ -35,6 +36,7 @@
       word.textContent = text;
       word.hidden = false;
     };
+    if (why) say(why);
     let busy = false;
     const watch = file => {
       if (busy || !file) return;
