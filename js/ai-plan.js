@@ -5,12 +5,13 @@
   const F1 = G.F1;
   const U = F1.U;
   const Tracks = F1.Tracks;
-  const { P } = F1.AITune;
-  const { relS, runAfter, nextCornerSign, brakeRoom, relTo, edgeOf, latV, halfOf } = F1.AIRoad;
+  const { P, DRIVERS } = F1.AITune;
+  const { relS, runAfter, nextCornerSign, brakeRoom, relTo, edgeOf, latV, isPerson, halfOf } = F1.AIRoad;
   const { misjudge, paceOf } = F1.AIDriver;
   const { brakesOf } = F1.AIPedals;
   const { besideAt } = F1.AIOwn;
   const { closingOn, threatOf, hazard } = F1.AILook;
+  const { moreRoom } = F1.AICare;
   const { SEP, LN, laneNew, laneCar, laneSet, pulledOut, weigh } = F1.AIWays;
   const { pitSoon } = F1.AIPit;
 
@@ -46,7 +47,7 @@
         cold: cold * 0.8,
       };
       const cause = c.push + c.dirty + c.side + c.rear + c.wet + c.cold;
-      if (cause > 0.05 && b.rng() < st.err * P.errK * cause * (b.cautionT > 0 ? 0.5 : 1)) misjudge(race, car, b, br.z, c);
+      if (cause > 0.05 && b.rng() < st.err * P.errK * DRIVERS.slips * cause * (b.cautionT > 0 ? 0.5 : 1)) misjudge(race, car, b, br.z, c);
     }
   }
 
@@ -143,7 +144,7 @@
         let k = 0;
         for (let q = -15; q <= 15; q++) k += tr.line.kap[(apex + q + tr.N) % tr.N];
         b.defended = z.s0;
-        if (Math.abs(k) > 0.002 && (!b.style || threatOf(b, car, v) >= 1 - 0.5 * U.clamp(b.style.nerve, 0, 1))) { b.mode = 'defend'; b.defSide = Math.sign(k); b.defZone = z.s0; b.defLat = null; }
+        if (Math.abs(k) > 0.002 && (!b.style || DRIVERS.defend * threatOf(b, car, v) >= 1 - 0.5 * U.clamp(b.style.nerve, 0, 1))) { b.mode = 'defend'; b.defSide = Math.sign(k); b.defZone = z.s0; b.defLat = null; }
       }
     }
     // cover: an attacker with a run who pulls out of the tow gets the door shut on the side
@@ -153,7 +154,7 @@
       if (b.gapBehind > car.spec.len + 1.5 && b.gapBehind < 14 && Math.abs(rel) > 1.5 && b.closeBehind > 0.5 && br.room > 60 && br.room < 450 && !b.alongside && car.ctl.brake < 0.05
         && br.room > v * v / (2 * 38) * (1 - (br.z.vOut * br.z.vOut) / Math.max(1, v * v)) + 15) {
         b.defended = br.z.s0;
-        if (!b.style || threatOf(b, car, v) >= 0.9 - 0.5 * U.clamp(b.style.nerve, 0, 1)) { b.mode = 'defend'; b.defSide = Math.sign(rel); b.defZone = br.z.s0; b.defLat = U.clamp(a.loc.d, -limL, limR); }
+        if (!b.style || DRIVERS.defend * threatOf(b, car, v) >= 0.9 - 0.5 * U.clamp(b.style.nerve, 0, 1)) { b.mode = 'defend'; b.defSide = Math.sign(rel); b.defZone = br.z.s0; b.defLat = U.clamp(a.loc.d, -limL, limR); }
       }
     }
   }
@@ -222,6 +223,7 @@
     laneNew();
     for (let k = 0; k < b.near.length; k++) {
       const o = b.near[k], ds = b.nds[k]; if (Math.abs(ds) > 40) continue;
+      const sep = SEP + DRIVERS.room + moreRoom(race, o);
       // (a car further on counts by its place beside the line, which crosses the road on the way there: one 10 m ahead in the same tracks
       // looked as if it were beside him, and he braked from 175 to 103 km/h to leave it room. But only if he could still stop behind it
       // with both on the brakes: from one he will be level with first he keeps clear, on the side he is on)
@@ -232,18 +234,18 @@
       // (Two cars coming together from both sides of the road, each for the same free lane, had a third of a second from the 4.8 m at which
       // they first made room to the touch. An AI car goes where it has decided to, a player's as it moves now)
       let meet = 0; if (Math.abs(ds) < 20 && Math.abs(dd) > 1.6) {
-        const sg = Math.sign(dd), T = P.sepMeet, mine = latV(tr, car) * sg, to = o.isPlayer && !race.autoPlayer ? o.loc.d + latV(tr, o) * T * 0.6 : besideAt(tr, race.time, o, T, (o.loc.i + Math.round(o.speed * T / tr.ds)) % tr.N);
-        const comes = Math.max(0, (o.loc.d - to) * sg); if ((comes > 0.3 || mine > 0.5) && Math.abs(dd) - comes - Math.max(0, mine) * T <= 4.8) meet = comes + SEP;
+        const sg = Math.sign(dd), T = P.sepMeet, mine = latV(tr, car) * sg, to = isPerson(race, o) ? o.loc.d + latV(tr, o) * T * 0.6 : besideAt(tr, race.time, o, T, (o.loc.i + Math.round(o.speed * T / tr.ds)) % tr.N);
+        const comes = Math.max(0, (o.loc.d - to) * sg); if ((comes > 0.3 || mine > 0.5) && Math.abs(dd) - comes - Math.max(0, mine) * T <= 4.8) meet = comes + sep;
       }
       if (Math.abs(dd) > 4.8 && !meet || Math.abs(ds) > car.spec.len + 0.4 && Math.abs(dd) < 1.6) continue;
       // (more while the two are coming together, by what they cover until the steering bites, and for a car at an angle to this
       // one, which is wider than it is straight)
-      let room = SEP + P.sepLead * Math.max(0, (latV(tr, car) - latV(tr, o)) * Math.sign(dd)) + P.sepYaw * Math.abs(Math.sin(car.h - o.h));
+      let room = sep + P.sepLead * Math.max(0, (latV(tr, car) - latV(tr, o)) * Math.sign(dd)) + P.sepYaw * Math.abs(Math.sin(car.h - o.h));
       // (that extra stops the two coming together, it does not send him off: with a car's width between them already he stays where he is. One crossing
       // the road ahead of him at 24 m/s asked for fourteen metres, and he turned for the far edge)
-      room = Math.min(room, Math.max(SEP, Math.abs(dd)));
+      room = Math.min(room, Math.max(sep, Math.abs(dd)));
       // (what lies between the two is shared: each comes over as far as the other leaves room, and never further than its half)
-      if (meet) room = Math.max(room, Math.min(meet, Math.max(SEP, (Math.abs(dd) + SEP) / 2)));
+      if (meet) room = Math.max(room, Math.min(meet, Math.max(sep, (Math.abs(dd) + sep) / 2)));
       laneCar(ds, at, dd > 0, ds > 0 ? closingOn(tr, car, o, ds) : closingOn(tr, o, car, -ds), car.spec.len, room);
     }
   }
@@ -271,6 +273,10 @@
     if (car.wetness > 0.05) {
       const wl = 0.55 + P.wetEdge * Math.min(1, car.wetness * 1.5);
       lo = Math.max(lo, wl - halfOf(tr, 0, i)); hi = Math.min(hi, halfOf(tr, 1, i) - wl);
+    }
+    if (DRIVERS.wall > 0) {
+      lo = Math.max(lo, DRIVERS.wall - halfOf(tr, 0, i));
+      hi = Math.min(hi, halfOf(tr, 1, i) - DRIVERS.wall);
     }
     const v = Math.max(0, car.u);
     const sinceStart = race.time - race.startTime;

@@ -76,12 +76,12 @@
     if (k.has('KeyA')) { f.x += cz * sp; f.z -= cx * sp; }
     if (k.has('KeyD')) { f.x -= cz * sp; f.z += cx * sp; }
     if (k.has('KeyE')) f.y += sp;
-    if (k.has('KeyQ')) f.y = Math.max(0.5, f.y - sp);
+    if (k.has('KeyQ')) f.y -= sp;
     const turn = 1.4 * dt;
     if (k.has('ArrowLeft')) f.yaw -= turn;
     if (k.has('ArrowRight')) f.yaw += turn;
-    if (k.has('ArrowUp')) f.pitch = Math.min(1.5, f.pitch + turn);
-    if (k.has('ArrowDown')) f.pitch = Math.max(-1.5, f.pitch - turn);
+    if (k.has('ArrowUp')) f.pitch += turn;
+    if (k.has('ArrowDown')) f.pitch -= turn;
   }
 
   // ---------- overlay ----------
@@ -132,7 +132,7 @@
     q('.vw-fwd').addEventListener('click', () => key('KeyL'));
     // the free camera looks round with the mouse held down on the picture
     window.addEventListener('pointerdown', e => { if (V.on && V.mode === 'free' && e.target.tagName === 'CANVAS') V.drag = { x: e.clientX, y: e.clientY }; });
-    window.addEventListener('pointermove', e => { if (!V.drag) return; V.free.yaw += (e.clientX - V.drag.x) * 0.004; V.free.pitch = U.clamp(V.free.pitch - (e.clientY - V.drag.y) * 0.004, -1.5, 1.5); V.drag = { x: e.clientX, y: e.clientY }; });
+    window.addEventListener('pointermove', e => { if (!V.drag) return; V.free.yaw += (e.clientX - V.drag.x) * 0.004; V.free.pitch -= (e.clientY - V.drag.y) * 0.004; V.drag = { x: e.clientX, y: e.clientY }; });
     window.addEventListener('pointerup', () => { V.drag = null; });
     window.addEventListener('wheel', e => { if (V.on && V.mode === 'free') V.free.fov = U.clamp(V.free.fov + Math.sign(e.deltaY) * 4, 15, 100); }, { passive: true });
   }

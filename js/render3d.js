@@ -13293,7 +13293,8 @@ void main() {
       const f = o.free;
       if (f) {
         camera.position.set(f.x, f.y, f.z);
-        camera.up.set(0, 1, 0);
+        // (its own up, so that it can look straight down and past it)
+        camera.up.set(-Math.cos(f.yaw) * Math.sin(f.pitch), Math.cos(f.pitch), -Math.sin(f.yaw) * Math.sin(f.pitch));
         C.look.set(f.x + Math.cos(f.yaw) * Math.cos(f.pitch), f.y + Math.sin(f.pitch), f.z + Math.sin(f.yaw) * Math.cos(f.pitch));
         camera.lookAt(C.look);
         setFov(f.fov || 60, dt, true);

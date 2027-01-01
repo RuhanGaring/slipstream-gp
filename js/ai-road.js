@@ -237,6 +237,9 @@
   // comes down the row at once) and the speed between them lost over what is left of the gap
   const latV = (tr, o) => o.vx * tr.nx[o.loc.i] + o.vy * tr.ny[o.loc.i];
 
+  // whether a person drives that car: nobody knows what it is going to do
+  const isPerson = (race, o) => o.isPlayer && !race.autoPlayer;
+
   // The road's edge either side (sd 0 the driver's left, 1 the right), metres from its middle: an imported track's painted line,
   // each side for itself, on our own circuits half the width. outBy: how far a place across the road is past it (under 0: on it)
   const halfOf = (tr, sd, i) => (tr.edge ? tr.edge[sd][i] : tr.hwA[i]);
@@ -259,6 +262,6 @@
 
   F1.AIRoad = {
     pitRun, HOT_LOAD, loadAt, relS, insideOf, bucket10, runAfter, nextCornerSign, lineBend, turnOf, gripV, bendV, sweepIn, brakeRoom, relTo,
-    edgeOf, laneTable, forgetLanes, laneK, across, slopeOf, turnIn, latV, halfOf, outBy, upcomingZone, profAt,
+    edgeOf, laneTable, forgetLanes, laneK, across, slopeOf, turnIn, latV, isPerson, halfOf, outBy, upcomingZone, profAt,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -126,8 +126,25 @@
     return { A: this.chunks[ci], R: this.rchunks[ci], k: r - ci * CHUNK };
   };
   Recorder.prototype.raceAt = function (f, i) { const p = this.at(f); return p.R[p.k * NR + i]; };
+  // the last frame at or before race time t
+  Recorder.prototype.frameAt = function (t) {
+    let lo = this.first, hi = this.frames - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (this.raceAt(m, 0) <= t) lo = m; else hi = m; }
+    return lo;
+  };
+  // the recording of a race out of a file (s: js/savedrace.js), for the race it is played on
+  Recorder.from = function (race, s) {
+    const rec = new Recorder(race), car = CHUNK * rec.n * NF;
+    rec.frames = s.frames;
+    for (let k = 0; k * CHUNK < s.frames; k++) {
+      rec.chunks.push(s.A.subarray(k * car, (k + 1) * car));
+      rec.rchunks.push(s.R.subarray(k * CHUNK * NR, (k + 1) * CHUNK * NR));
+    }
+    rec.events = s.events.map(e => Object.assign({ f: rec.frameAt(e.t) }, e));
+    return rec;
+  };
 
-  // ---------- saving a session for analysis ----------
+  // ---------- saving a session, to watch again (js/savedrace.js) or to analyse ----------
   // Everything the recorder holds, every car at twenty samples a second, as a file the player can
   // keep and tools can read: who was in the race, the lap times, and the samples (little-endian
   // 32-bit floats, base64: frames x cars x NF). tools/raceread.js compares the player with the AI.
@@ -139,6 +156,7 @@
       v: 1, track: race.track.id, trackName: race.track.name, mode: race.mode, sim: !!race.sim, laps: race.laps, hz: HZ, frames: n, nf: NF, nr: NR,
       fields: ['x', 'y', 'h', 'speed', 'u', 'steer', 'zh', 'pitch', 'roll', 'ax', 'ay', 'rpm', 'gear', 's', 'd', 'throttle', 'brake', 'flags', 'compound', 'pos', 'lap', 'soc', 'dist'],
       player: race.player ? race.player.id : -1,
+      scene: { weather: race.cfg.weather, cloud: race.cfg.cloud, rainLv: race.cfg.rainLv, tod: race.cfg.tod },
       cars: race.cars.map(c => ({ id: c.id, code: c.driver.code, name: c.driver.last, team: c.team.name, skill: c.driver.skill, player: !!c.isPlayer, pace: c.profPace, lapTimes: (c.lapTimes || []).map(l => ({ t: l.t, valid: l.valid, secs: l.secs, comp: l.comp })), best: c.bestLap, finish: c.finishTime, pos: c.pos, pits: c.pitStops, retired: !!c.retired, tyres: c.tyreHist, assist: c.isPlayer ? c.assist : undefined })),
       events: this.events, samples: b64(A), race_samples: b64(R),
     }, extra || {});
@@ -199,8 +217,7 @@
   // the frame position for race time T: the last sample at or before it, plus the fraction
   Player.prototype.locate = function () {
     const rec = this.rec, T = this.T;
-    let lo = this.f0, hi = this.f1;
-    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (rec.raceAt(m, 0) <= T) lo = m; else hi = m; }
+    const lo = rec.frameAt(T);
     const ta = rec.raceAt(lo, 0), tb = rec.raceAt(Math.min(this.f1, lo + 1), 0);
     this.t = lo + (tb > ta ? U.clamp((T - ta) / (tb - ta), 0, 1) : 0);
   };
@@ -272,5 +289,5 @@
     if (race.sc && sr.sc) Object.assign(race.sc, sr.sc);
   };
 
-  F1.Replay = { HZ, Recorder, Player, saveRace };
+  F1.Replay = { HZ, NF, NR, Recorder, Player, saveRace };
 })(typeof window !== 'undefined' ? window : globalThis);

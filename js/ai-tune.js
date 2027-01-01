@@ -93,5 +93,53 @@
   // turn-in; WR cars reckoned with; cars within WL metres along the road are level)
   const WN = 34, WF = 20, WH = 0.125, WR = 8, WL = 6.2, WQ = [2, 4, 8, 12, 16];
 
-  F1.AITune = { P, WN, WF, WH, WR, WL, WQ };
+  // How they race, as the player sets it on the F7 panel's AI drivers tab.
+  const DRIVERS = {
+    // around a person's car (js/ai-care.js). you: how much of the rest of this row there is. youRoom: m more beside it,
+    // youGap: s more behind it, youClose: m from middle to middle that are too few beside it, youEase: m/s slower than it to
+    // drop back, youLate: braking late to pass it is worth this many times less
+    you: 1, youRoom: 0.35, youGap: 0.05, youClose: 2.6, youEase: 3, youLate: 4,
+    // with every car: what a touch is feared, m more beside one, the gap behind one; what a place is worth, how ready he is to
+    // brake late for it (0 never), how soon he defends
+    others: 1, room: 0, gap: 1, attack: 1, dive: 1, defend: 1,
+    // his share of the plan's corner speed, mistakes, how much he differs from lap to lap, m more from the road's edge
+    pace: 1, slips: 1, form: 1, wall: 0,
+  };
+  const tunes = (group, name, obj, rows) => F1.Car.addTunes('AI drivers: ' + group, name, obj, rows);
+  tunes('around you', 'DRIVERS', DRIVERS, [
+    ['you', 'Care around you, overall (1 normal, 0 none)', 0, 3, 0.05],
+    ['youRoom', 'More room beside you (m)', 0, 1.5, 0.05],
+    ['youGap', 'Longer gap behind you (s)', 0, 0.5, 0.01],
+    ['youClose', 'Back out when closer beside you than (m)', 2, 4, 0.05],
+    ['youEase', 'How hard they drop back (km/h slower than you)', 0, 40, 0.1, 3.6],
+    ['youLate', 'Avoid diving late at you (0 no different)', 0, 20, 0.5],
+  ]);
+  tunes('with every car', 'DRIVERS', DRIVERS, [
+    ['others', 'Fear of contact (1 normal)', 0, 3, 0.05],
+    ['room', 'More room beside other cars (m)', 0, 1.5, 0.05],
+    ['gap', 'Gap to the car ahead (1 normal)', 0.5, 3, 0.05],
+  ]);
+  tunes('with every car', 'AI', P, [['cautionT', 'Careful after causing a crash, for (s)', 0, 120, 1]]);
+  tunes('attack and defence', 'DRIVERS', DRIVERS, [
+    ['attack', 'Keen to overtake (1 normal)', 0, 2, 0.05],
+    ['dive', 'Brake late for a pass (1 normal, 0 never)', 0, 4, 0.05],
+    ['defend', 'Quick to defend (1 normal, 0 never)', 0, 3, 0.05],
+  ]);
+  tunes('pace and mistakes', 'DRIVERS', DRIVERS, [
+    ['pace', 'Cornering pace (% of normal)', 85, 103, 0.5, 100],
+    ['slips', 'Mistakes (1 normal, 0 none)', 0, 10, 0.1],
+    ['form', 'Good and bad laps: how much they differ (1 normal)', 0, 5, 0.1],
+  ]);
+  tunes('start and first lap', 'AI', P, [
+    ['reactMin', 'Quickest reaction at the lights (s, from the next race)', 0, 1, 0.01],
+    ['lap1K', 'Cornering pace at the start (% of their own)', 80, 100, 0.5, 100],
+    ['lap1T', 'The start\u2019s care lasts (s)', 0, 120, 1],
+  ]);
+  tunes('walls, rain and flags', 'DRIVERS', DRIVERS, [['wall', 'Further from walls and the edge of the road (m)', 0, 1.5, 0.05]]);
+  tunes('walls, rain and flags', 'AI', P, [
+    ['wetMargin', 'Care in the rain (% slower than the grip allows)', 0, 25, 0.5, 100],
+    ['yellowZK', 'Pace past a yellow flag (% of their own)', 50, 100, 1, 100],
+  ]);
+
+  F1.AITune = { P, DRIVERS, WN, WF, WH, WR, WL, WQ };
 })(typeof window !== 'undefined' ? window : globalThis);

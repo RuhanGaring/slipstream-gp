@@ -1444,6 +1444,26 @@
     else if (race.mode === 'tt') HUD.message('TIME TRIAL', 'blue', race.ghost ? 'GHOST ' + U.fmtTime(race.ghost.t) : 'SET A BENCHMARK LAP', 3);
   }
 
+  // A race out of a file, its circuit loaded: nobody drives it, its replay plays at once and leads back to the menu.
+  function enterSaved(race, saved) {
+    Game.race = race;
+    Game.net = null;
+    Game.spectate = true;
+    Object.assign(race, { phase: 'race', green: true, autoPlayer: true });
+    race.rec = F1.Replay.Recorder.from(race, saved);
+    Audio.musicStop();
+    Game.watchReplay(() => {
+      Game.lastLaunch = null; // (the whole file hangs on it)
+      Game.quitToMenu();
+    });
+  }
+  // Watch the race in a file the player chose. Refused with the reason, as a text for them, when it cannot be.
+  Game.watchFile = async file => {
+    const saved = await F1.SavedRace.read(file);
+    Game.flow = { kind: 'spectate', mode: saved.mode, track: saved.track, team: 0, driver: 0 };
+    launch({ track: saved.track, mode: saved.mode, spectate: true, saved, over: { laps: saved.laps } });
+  };
+
   // What of a session's settings its scenery and light are made for.
   const SCENE_SETTINGS = ['track', 'weather', 'cloud', 'rainLv', 'tod'];
   // Whether a session with the settings cfg can start on what stands there from this race: nothing to build, no shaders under way.
@@ -1510,6 +1530,7 @@
         if ((o.quali != null || o.practice) && Game.weekend && !Game.weekend.ai) aiBaseTimes();
         const cfg = cfgFromFlow(o);
         if (o.net) o.net.cfg(cfg); // (multiplayer: the settings the session has agreed on)
+        if (o.saved) F1.SavedRace.setUp(cfg, o.saved);
         // (the automatic quality's heavier changes, held back through the last race)
         { const was = heavyStep; autoHeavy(); if (heavyStep !== was && R3ok) R3.setQuality(autoGfx()); }
         const tB = performance.now();
@@ -1517,7 +1538,7 @@
         U.measure('race: build', tB);
         // (the race's own thread builds its copy of the circuit meanwhile: started as the race began, the
         // page ran the physics itself on the grid until it was ready)
-        if (simWanted() && race.mode !== 'tt') { simLink = F1.SimWorker.link(race); if (simLink) F1.SimWorker.Link.onFail = l => { if (l === simLink) simLink = null; }; }
+        if (simWanted() && race.mode !== 'tt' && !o.saved) { simLink = F1.SimWorker.link(race); if (simLink) F1.SimWorker.Link.onFail = l => { if (l === simLink) simLink = null; }; }
         // hold the shot: continue on Enter once ready, or by itself after a few seconds
         let went = false;
         const goRace = () => {
@@ -1529,7 +1550,7 @@
           setTimeout(() => {
             if (gone()) { fade.classList.remove('on'); return; }
             load.on = false;
-            enterRace(race, o);
+            if (o.saved) enterSaved(race, o.saved); else enterRace(race, o);
             if (race.flying) holdT = FADE_S; // (its car is at speed already: not while nobody can see the road)
             fade.classList.remove('on');
             launching = false;

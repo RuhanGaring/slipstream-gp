@@ -678,7 +678,38 @@
     'g:RHO': 'Air density. Downforce and drag scale with it: lower (hot day, altitude, Mexico) gives less of both.',
     'g:GRAV': 'Gravity. Changes the weight of the car and so its mechanical grip.',
   };
+  const AI_TIPS = {
+    'DRIVERS.you': 'The main one. It turns everything in this group up or down together: at 0 the AI drivers treat you like '
+      + 'each other, at 2 they do twice as much for you.',
+    'DRIVERS.youRoom': 'The space they leave beside your car on top of what they leave each other, where the road is wide enough.',
+    'DRIVERS.youGap': 'How much further behind you they stay than behind each other. At 200 km/h a tenth of a second is 5.6 m.',
+    'DRIVERS.youClose': 'An AI driver partly beside you, with your nose in front, lifts and drops back when you are closer than '
+      + 'this and the room above, or about to be. Measured from the middle of your car to the middle of theirs: the cars are 2 m wide.',
+    'DRIVERS.youEase': 'How much slower than you they go while they back out. Higher: the place beside you is free sooner, and '
+      + 'they lose more time.',
+    'DRIVERS.youLate': 'How much they avoid braking later than usual to get past you into a corner. At 0 they dive at you as '
+      + 'readily as at each other.',
+    'DRIVERS.others': 'How much they fear touching any car. Higher: fewer risky passes, on you and on each other.',
+    'DRIVERS.room': 'More space kept beside every car they are level with, where the road is wide enough.',
+    'DRIVERS.gap': 'The gap they keep behind the car ahead. Higher: fewer hits from behind, and fewer passes.',
+    'AI.cautionT': 'A driver who hits somebody takes fewer risks for this long afterwards.',
+    'DRIVERS.attack': 'What gaining a place is worth to them. Higher: they try more passes and take more risk for them.',
+    'DRIVERS.dive': 'How ready they are to brake later than usual to get past into a corner. Applies to every car.',
+    'DRIVERS.defend': 'How soon they cover the inside when somebody is about to pass. They still move only once per straight.',
+    'DRIVERS.pace': 'How fast they take the corners; their lap times follow it. Above 100 they slide and make mistakes.',
+    'DRIVERS.slips': 'How often they get a corner wrong: braking too late, running wide, a slide on the throttle. It takes a '
+      + 'cause, such as a car close behind, worn tyres or rain. Good drivers make few, so the normal number is small.',
+    'DRIVERS.form': 'How much quicker or slower each driver is from one lap to the next.',
+    'AI.reactMin': 'How soon the quickest of them moves when the lights go out. The others take up to an eighth of a second '
+      + 'more, and more still on an easier difficulty.',
+    'AI.lap1K': 'How fast they take the corners at the start of the race, in the crowd.',
+    'AI.lap1T': 'How long after the start they stay that careful.',
+    'DRIVERS.wall': 'How much further from the edge of the road, and so from the walls, they drive. It costs them lap time.',
+    'AI.wetMargin': 'How much slower than the grip allows they drive on a wet road. Higher: fewer slides in the rain.',
+    'AI.yellowZK': 'How much they slow down where a yellow flag is waved.',
+  };
   function physTip(k) {
+    if (AI_TIPS[k.slice(2)]) return AI_TIPS[k.slice(2)];
     if (PHYS_TIPS[k]) return PHYS_TIPS[k];
     let m;
     if ((m = /^s:gears:(\d+)$/.exec(k))) return 'Overall ratio of gear ' + (+m[1] + 1) + ' (engine turns per wheel turn, final drive included). Higher is shorter: more acceleration and less speed in that gear; the gaps between gears decide where each change lands on the power curve.';
@@ -857,9 +888,9 @@
   const UIKEY = 'slip_tyretune_ui';
   const ui = (() => { try { return Object.assign({ tab: 'cars', scope: '', tyPage: 'rubber', physScope: 'player', x: null, y: null, min: false }, JSON.parse(localStorage.getItem(UIKEY) || '{}')); } catch (e) { return { tab: 'cars', scope: '', tyPage: 'rubber', physScope: 'player', x: null, y: null, min: false }; } })();
   const uiStore = () => { try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch (e) {} };
-  const TABS = [['cars', 'Cars'], ['physics', 'Physics'], ['ffb', 'Force feedback'], ['tyres', 'Tyres'], ['sun', 'Sun'], ['night', 'Night'], ['light', 'Light'], ['road', 'Road'], ['picture', 'Picture'], ['grass', 'Grass']];
+  const TABS = [['cars', 'Cars'], ['physics', 'Physics'], ['ai', 'AI drivers'], ['ffb', 'Force feedback'], ['tyres', 'Tyres'], ['sun', 'Sun'], ['night', 'Night'], ['light', 'Light'], ['road', 'Road'], ['picture', 'Picture'], ['grass', 'Grass']];
   if (!TABS.some(([id]) => id === ui.tab)) ui.tab = 'cars'; // (a tab kept from before that is gone now)
-  const tabOf = (A, d) => (A === WP || /^FFB/.test(d.group) ? 'ffb' : A !== SC ? 'tyres' : d.phys ? 'physics' : d.bd != null || /^Tunnel/.test(d.group) ? 'cars' : /^Sun/.test(d.group) ? 'sun' : /^Night/.test(d.group) ? 'night' : /^Road/.test(d.group) ? 'road' : /^Grass/.test(d.group) ? 'grass'
+  const tabOf = (A, d) => (A === WP || /^FFB/.test(d.group) ? 'ffb' : A !== SC ? 'tyres' : /^AI drivers/.test(d.group) ? 'ai' : d.phys ? 'physics' : d.bd != null || /^Tunnel/.test(d.group) ? 'cars' : /^Sun/.test(d.group) ? 'sun' : /^Night/.test(d.group) ? 'night' : /^Road/.test(d.group) ? 'road' : /^Grass/.test(d.group) ? 'grass'
     : /^(Saturation|Picture|Lum-sat)/.test(d.group) ? 'picture' : 'light');
 
   // The Tyres tab, by what you see on the tyre: a page each (the chips), with its preview, where it sits across the
@@ -1116,6 +1147,8 @@
       pane.tyres.append(tyChips, tyPv, tyMap);
     }
 
+    pane.ai.appendChild(el('div', 'tt-note', 'Works at once, in the race you are in. Multiplayer races always use the normal values.'));
+
     let syncNight = () => {};
     // Sun: the hour previewed (not saved): the race's clock pinned there, through G.__tod (js/render3d.js
     // todHour), so the light can be looked at from noon to sunset without waiting for it
@@ -1216,7 +1249,8 @@
       const tab = at ? 'tyres' : tabOf(A, d), skey = at ? 'tyres|' + at.page + '|' + at.title : tab + '|' + (d.bd != null ? 'body' : d.group) + '|' + (d.bd != null ? d.bd : '');
       let sec = secOf.get(skey);
       if (!sec) {
-        const det = el('details', null, `<summary>${at ? at.title : d.bd != null ? 'Body shading' : d.group}<em></em></summary><div class="tt-rows"></div>`); det.open = at ? true : !/^Physics\+/.test(d.group); // (the full physics list starts folded)
+        const name = d.group.replace(/^AI drivers: ./, m => m.slice(-1).toUpperCase()); // (the tab says whose they are)
+        const det = el('details', null, `<summary>${at ? at.title : d.bd != null ? 'Body shading' : name}<em></em></summary><div class="tt-rows"></div>`); det.open = at ? true : !/^Physics\+/.test(d.group); // (the full physics list starts folded)
         sec = { det, rows: det.querySelector('.tt-rows'), cnt: det.querySelector('em'), tab, bd: d.bd, page: at && at.page, items: [] };
         secOf.set(skey, sec); secs.push(sec); pane[tab].appendChild(det);
       }

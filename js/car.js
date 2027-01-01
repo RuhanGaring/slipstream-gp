@@ -2598,12 +2598,23 @@
     add(g, 'g:RHO', 'Air density (kg/m\u00b3)', 0.9, 1.4, 0.005);
     add(g, 'g:GRAV', 'Gravity (m/s\u00b2)', 5, 15, 0.01);
     // defaults, keys and readers
-    for (const t of TUNE) {
-      const a = t.key.split(':');
-      t.kind = a[0]; t.f = a[1]; t.i = a.length > 2 ? +a[2] : -1;
-      t.id = 'px_' + t.key.replace(/[:.]/g, '_');
-      t.base = t.kind === 'g' ? getGlobal(t.f) : t.f === 'pwr' ? SPEC.pwr[t.i][1] : t.i >= 0 ? SPEC[t.f][t.i] : SPEC[t.f];
-      t.def = +(t.base * t.sc).toPrecision(6);
+    TUNE.forEach(finishTune);
+  }
+  function finishTune(t) {
+    const a = t.key.split(':');
+    t.kind = a[0]; t.f = a[1]; t.i = a.length > 2 ? +a[2] : -1;
+    t.id = 'px_' + t.key.replace(/[:.]/g, '_');
+    t.base = t.kind === 'g' ? getGlobal(t.f) : t.f === 'pwr' ? SPEC.pwr[t.i][1] : t.i >= 0 ? SPEC[t.f][t.i] : SPEC[t.f];
+    t.def = +(t.base * t.sc).toPrecision(6);
+  }
+  // values of another part of the game for the same panel: the numbers in obj, known as name.
+  // rows: [field, label, least, most, step, the panel's unit against obj's (1)]
+  function addTunes(group, name, obj, rows) {
+    GOBJ[name] = obj;
+    for (const [field, label, min, max, step, sc = 1] of rows) {
+      const t = { group, key: 'g:' + name + '.' + field, label, min, max, step, sc };
+      finishTune(t);
+      TUNE.push(t);
     }
   }
   // a spec value with its delta: the car's base value (or one the curated rows above set) plus (panel - default) / sc
@@ -2719,6 +2730,6 @@
     }
   }
 
-  F1.Car = { addClass, CLASSES, ALL_COMPOUNDS, paceKey, KIT, kitOf, baseSpec, compoundOf, marbZone, marbAcross, SPEC, SPEC_CLASSIC, PHYSICS, DEFAULT_PHYSICS, specOf, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, warmNum, lateFields, isLate, place, step, follow, shift, steerLimit, steerAssisted, analogBrake, keyEase, latAccMax, aidLevels, AIDS, keySteer, keyBrake, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
+  F1.Car = { addClass, CLASSES, ALL_COMPOUNDS, paceKey, KIT, kitOf, baseSpec, compoundOf, marbZone, marbAcross, SPEC, SPEC_CLASSIC, PHYSICS, DEFAULT_PHYSICS, specOf, COMPOUNDS, toptOf, tempGrip, ERS_MODES, SURF_PROPS, makeCar, warmNum, lateFields, isLate, place, step, follow, shift, steerLimit, steerAssisted, analogBrake, keyEase, latAccMax, aidLevels, AIDS, keySteer, keyBrake, padSteer, steerRatio, SIN, powerFrac, setTyreTemp, syncWheels, applyTune, applyTuneAll, addTunes, tuneState, TUNE, getGlobal, setGlobal, RHO, GRAV, hotPress, blanketToCold, freshTyres, washRubber };
   F1.Car.WAKE = WAKE;
 })(typeof window !== 'undefined' ? window : globalThis);

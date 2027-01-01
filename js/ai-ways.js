@@ -4,18 +4,22 @@
   (G.F1simMods = G.F1simMods || []).push(simModule);
   const F1 = G.F1;
   const U = F1.U;
-  const { P, WN, WF, WH, WR, WL, WQ } = F1.AITune;
-  const { lineBend, bendV, edgeOf, laneTable, laneK, across, slopeOf, turnIn } = F1.AIRoad;
+  const { P, DRIVERS, WN, WF, WH, WR, WL, WQ } = F1.AITune;
+  const { lineBend, bendV, edgeOf, laneTable, laneK, across, slopeOf, turnIn, isPerson } = F1.AIRoad;
   const { paceOf } = F1.AIDriver;
   const { brakesOf, brakesAt, engineOf, pull, liftOf, lift, towOf, envOf } = F1.AIPedals;
   const { aimAt, shallow } = F1.AIWheel;
   const { ways } = F1.AIOwn;
   const { yieldsTo, hazard } = F1.AILook;
+  const { careFor, moreGap } = F1.AICare;
 
   // (a car on the inside of a hairpin is 7 m long measured along the middle of the road, and the gap to the next one that much shorter)
   const along = (tr, i, y) => Math.max(0.55, Math.min(1.5, 1 - tr.kap[i] * y));
   const SEP = 3.35; // a car's width and a margin, middle to middle (m)
   const wT = new Float64Array(WN + 1);
+  // (the care around each of them and the longer gap behind it, s: none but for a person's car, js/ai-care.js)
+  const wCare = new Float64Array(WR);
+  const wMore = new Float64Array(WR);
   const wS = new Float64Array(WR * (WN + 1)), wY = new Float64Array(WR * (WN + 1)), wV = new Float64Array(WR * (WN + 1)), wO = new Array(WR).fill(null), wW = new Float64Array(WR), wLag = new Float64Array(WR), wGap = new Float64Array(WR), wCut = new Float64Array(WR), wDy = new Float64Array(WR), wK = new Int32Array(WR);
   // (the way being tried, the best so far, and what each driver last decided: the others see him set off on it and count on it,
   // and his own pedals follow it. Place, side, speed and the braking a car ahead asks for, at each step)
@@ -94,11 +98,11 @@
     wK.subarray(0, n).sort((x, y) => b.nds[y] - b.nds[x]);
     for (let r = 0; r < n; r++) wO[r] = b.near[wK[r]];
     for (let r = 0; r < n; r++) {
-      const o = wO[r], c = o.brain, g = b.nds[wK[r]], row = r * R, human = o.isPlayer && !race.autoPlayer, i = o.loc.i, stop = hazard(b, o), pr = c && c.prof || b.prof, kO = stop ? 1 : human ? 0.95 : c.kCor; let len = o.spec.len / along(tr, i, o.loc.d);
-      let s = g, y = o.loc.d, v = Math.max(0, o.speed); wLag[r] = 0; wS[row] = s; wY[row] = y; wV[row] = v;
+      const o = wO[r], c = o.brain, g = b.nds[wK[r]], row = r * R, human = isPerson(race, o), i = o.loc.i, stop = hazard(b, o), pr = c && c.prof || b.prof, kO = stop ? 1 : human ? 0.95 : c.kCor; let len = o.spec.len / along(tr, i, o.loc.d);
+      let s = g, y = o.loc.d, v = Math.max(0, o.speed); wLag[r] = 0; wCare[r] = careFor(race, o); wMore[r] = moreGap(race, o); wS[row] = s; wY[row] = y; wV[row] = v;
       // (what being ahead of it is worth: the place, and the time a slower car would cost from behind it. Nothing for a car on another
       // lap, one that waves this one by or one that is stopped)
-      wW[r] = stop || Math.abs(o.dist - car.dist) > tr.L * 0.5 || yieldsTo(race, o, car) ? 0 : P.wayPos * (0.6 + 0.8 * nerve) + (P.wayPos ? P.wayPace * U.clamp(paceOf(car) / Math.max(1, paceOf(o)) - 1, 0, 0.04) : 0);
+      wW[r] = stop || Math.abs(o.dist - car.dist) > tr.L * 0.5 || yieldsTo(race, o, car) ? 0 : DRIVERS.attack * P.wayPos * (0.6 + 0.8 * nerve) + (P.wayPos ? P.wayPace * U.clamp(paceOf(car) / Math.max(1, paceOf(o)) - 1, 0, 0.04) : 0);
       const W = !human && !stop && ways.get(o), age = W ? race.time - W.t : 9;
       if (age >= 0 && age < 2.5 * P.wayT) {
         const M = W.p, A = W.T; let q = 0; while (q < WN - 1 && A[q + 1] < age) q++;
@@ -164,11 +168,14 @@
   // out there at 190 km/h where it managed 95 to 140, and cars with nobody near went in 8 m off the line)
   function worth(tr, b, car, T, n, way, r, sg, late, z, v0, care, vE) {
     const N = tr.N, off = tr.line.off, K = tr.line.kap, FB = lineBend(tr), E = tr.aiEdge, prof = b.prof, EV = envOf(tr, car, prof), i = car.loc.i, kMe = b.kCor, R = WN + 1, L0 = car.spec.len; let len = L0 / along(tr, i, car.loc.d);
-    let s = 0, y = car.loc.d, e = y - off[i], v = v0, val = late ? -P.wayLate : 0, fade = 1, done = false, safe = 1, moved = 0, p1 = slopeOf(tr, car);
+    let s = 0, y = car.loc.d, e = y - off[i], v = v0, fade = 1, done = false, safe = 1, moved = 0, p1 = slopeOf(tr, car);
+    let val = late ? -P.wayLate / DRIVERS.dive * (1 + DRIVERS.youLate * wCare[r]) : 0;
     for (let q = 0; q < n; q++) { wLag[q] = wCut[q] = 0; wGap[q] = wS[q * R]; wDy[q] = y - wY[q * R]; }
     wNow[0] = 0; wNow[R] = y; wNow[2 * R] = v; wNow[3 * R] = 0;
     const place = turn => { done = true; for (let q = 0; q < n; q++) { if (!wW[q]) continue; let rel = -wGap[q]; if (turn && z.ins && Math.abs(rel) < WL && Math.abs(wDy[q]) > 1.6) rel += wDy[q] * z.ins > 0 ? 2.8 : -2.8; val += wW[q] * U.clamp(0.5 + rel / 11, 0, 1); } };
     const eng = engineOf(car), coast = liftOf(car);
+    const head = P.wayHead * DRIVERS.gap;
+    const risk = (q, x) => Math.min(1, x * (1 + wCare[q])); // (what may go wrong with car q)
     for (let t = 1; t <= WN; t++) {
       const h = wT[t] - wT[t - 1], j = (i + Math.round((s + v * h) / tr.ds)) % N, O = off[j], bend = Math.abs(K[j]), slow = bend > 1 / 500 || tr.brk[j], aB = brakesAt(car, v, prof, j); len = L0 / along(tr, j, y);
       let lo = -99, hi = 99, first = -1, stack = 0, cap = Math.min(EV[(j + Math.round(P.wayLead * v / tr.ds)) % N] * (late ? 1.02 : 1), slow ? prof[j] * kMe * (late && tr.brk[j] ? 1.03 : 1) : 99), tow = 1, ask = 0;
@@ -211,9 +218,9 @@
         if (a > P.wayBrk * aB) { const u = Math.max(0, v - h * Math.min(aB, a)); if (u < w) { w = u; ask = Math.min(aB, a); } } else if (a > lift(v, coast)) { const u = Math.max(0, v - h * lift(v, coast)); if (u < w) { w = u; ask = Math.max(ask, 0.01); } }
         // (on his way past it he keeps his foot in and takes the tow: the gap he likes is for a car he means to stay behind. What would run into it
         // is braked for above all the same)
-        if (g < 25 && a0 < 2.2 && !(way === 2 && q === r && g > len + P.passOn)) { const vs = wV[q * R + t] + (g - len - 1.5 - P.wayHead * v) / 0.8; if (w > vs) { w = Math.min(w, Math.max(vs, v - h * lift(v, coast), 0)); ask = Math.max(ask, 0.01); } }
+        if (g < 25 && a0 < 2.2 && !(way === 2 && q === r && g > len + P.passOn)) { const vs = wV[q * R + t] + (g - len - 1.5 - (head + wMore[q]) * v) / 0.8; if (w > vs) { w = Math.min(w, Math.max(vs, v - h * lift(v, coast), 0)); ask = Math.max(ask, 0.01); } }
       }
-      if (first >= 0) safe *= 1 - Math.min(0.9, P.wayStop * h * stack * (v / 80) ** 2 * U.clamp(1 - (wGap[first] - len) / Math.max(1, P.wayGap * v), 0, 1));
+      if (first >= 0) safe *= 1 - Math.min(0.9, (1 + wCare[first]) * P.wayStop * h * stack * (v / 80) ** 2 * U.clamp(1 - (wGap[first] - len) / Math.max(1, P.wayGap * v), 0, 1));
       const s0 = s, v1 = (v + w) / 2; s += v1 * h / Math.max(0.6, 1 - tr.kap[j] * y); v = w;
       { const O2 = off[(i + Math.round(s / tr.ds)) % N], f = 1 - Math.exp(-h * v / (P.look0 + P.lookV * v + 0.01)); if (Math.abs(eT) >= Math.abs(e)) moved += Math.min(5 * h, Math.abs(eT - e) * f); // (going back to the line is no move to pay for)
         sideStep(tr, prof, i + s0 / tr.ds, y, p1, v1, h, lo, hi, LN.a > -1e8 || LN.b < 1e8, wT[t - 1]); y = SW.y; p1 = SW.p; e = y - O2; }
@@ -222,8 +229,8 @@
       for (let q = 0; q < n; q++) {
         const x = q * R + t, g0 = wGap[q], dy0 = wDy[q]; let g = wS[x] - wLag[q] - s, yq = wY[x];
         if (g < WL && g > -WL) {
-          // (level already: the other car leaves its room as well)
-          if (Math.abs(dy0) > 1.6 && Math.abs(g0) < WL + 2) { const m = dy0 > 0 ? Math.min(yq, y - SEP) : Math.max(yq, y + SEP); if (m !== yq) yq = U.clamp(m, -E.LL[j], E.RL[j]); }
+          // (level already: the other car leaves its room as well. A person need not)
+          if (!wCare[q] && Math.abs(dy0) > 1.6 && Math.abs(g0) < WL + 2) { const m = dy0 > 0 ? Math.min(yq, y - SEP) : Math.max(yq, y + SEP); if (m !== yq) yq = U.clamp(m, -E.LL[j], E.RL[j]); }
           // (a car crossing the road is turned across it, and wider by that)
           const a = Math.abs(y - yq) - (Math.abs(dy0) > 1.6 ? Math.min(1.2, turn + 2.6 * Math.abs(wY[x] - wY[x - 1]) / Math.max(1, wS[x] - wS[x - 1])) : 0);
           if (a < 2.1) { if (g0 < -WL + 1) {
@@ -231,25 +238,25 @@
             // of a car that cannot is a crash like any other)
             const c = wV[x] - v; if (c > 0) wCut[q] = Math.max(wCut[q], U.clamp(c / (Math.max(4, brakesOf(car, wV[x]) - Math.max(0, wV[x - 1] - wV[x]) / h) * Math.max(0.1, wT[t] - 0.25)) - 0.6, 0, 1));
             wLag[q] += g + WL; g = -WL;
-          } else if (Math.abs(g) < len + 0.3) safe *= 1 - fade * (0.4 + 0.6 * Math.min(1, (2.1 - a) / 2.1)); } // (one coming up from behind stays there)
-          else if (a < 3) safe *= 1 - P.wayNear * fade * Math.min(1, h * 4) * (3 - a) / 0.9;
+          } else if (Math.abs(g) < len + 0.3) safe *= 1 - risk(q, fade * (0.4 + 0.6 * Math.min(1, (2.1 - a) / 2.1))); } // (one coming up from behind stays there)
+          else if (a < 3) safe *= 1 - risk(q, P.wayNear * fade * Math.min(1, h * 4) * (3 - a) / 0.9);
         }
         wGap[q] = g; wDy[q] = y - yq;
       }
       if (!done && z && s >= z.d) place(true);
     }
     if (!done) place(false);
-    for (let q = 0; q < n; q++) safe *= 1 - wCut[q];
+    for (let q = 0; q < n; q++) safe *= 1 - risk(q, wCut[q]);
     wRisk = 1 - safe;
     return val + (s + 0.8 * v) / vE - P.wayHit * care * (1 - safe) - P.wayMove * moved;
   }
   function weigh(race, car, b, v, br) {
-    const tr = race.track, st = b.style, nerve = st ? U.clamp(st.nerve, 0, 1) : 0.5, T = laneTable(tr, b.prof), z = turnIn(tr, car.loc.s), care = (1.3 - 0.6 * nerve) * (b.cautionT > 0 ? 2 : 1);
+    const tr = race.track, st = b.style, nerve = st ? U.clamp(st.nerve, 0, 1) : 0.5, T = laneTable(tr, b.prof), z = turnIn(tr, car.loc.s), care = DRIVERS.others * (1.3 - 0.6 * nerve) * (b.cautionT > 0 ? 2 : 1);
     const far = z ? U.clamp(z.d / Math.max(8, v, 0.5 * (v + Math.min(85, Math.sqrt(v * v + 16 * z.d)))) + P.wayOn, 3.6, P.wayFar) : 4.5, h2 = Math.max(WH, (far - WF * WH) / (WN - WF));
     for (let t = 1; t <= WN; t++) wT[t] = wT[t - 1] + (t <= WF ? WH : h2);
     b.turnD = z ? z.d : 1e3; b.turnB = z ? (car.loc.s + z.brk + tr.L) % tr.L : null;
     wSince = race.time - race.startTime; const n = reckon(race, car, b, T, nerve); besideK(tr, b.prof, car.loc.i, n); const vE = U.clamp(b.prof[(car.loc.i + Math.round(v * far * 0.8 / tr.ds)) % tr.N], 15, 90), brake = br.room < v * far * 0.6, old = b.way, oldO = b.target, oldS = b.side; let best = -1e9, bestR = 0, mine = -1e9, mineR = 0, mineL = 0;
-    const judge = (way, r, sg) => { for (let late = 0; late <= (brake && way === 2 ? 1 : 0); late++) {
+    const judge = (way, r, sg) => { for (let late = 0; late <= (brake && way === 2 && DRIVERS.dive > 0 ? 1 : 0); late++) {
       const w = worth(tr, b, car, T, n, way, r, sg, late, z, v, care, vE), o = r < 0 ? null : wO[r];
       if (way === old && sg === oldS && (o === oldO || way === 0)) { if (w > mine) { mine = w; mineR = wRisk; mineL = late; const x = wMine; wMine = wNow; wNow = x; } }
       else if (w > best) { best = w; bestR = wRisk; b.way = way; b.target = o; b.side = sg; b.late = late; const x = wBest; wBest = wNow; wNow = x; }

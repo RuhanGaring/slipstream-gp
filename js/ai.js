@@ -12,6 +12,7 @@
 //   ai-wheel.js   steering and pedals to a place and a speed
 //   ai-own.js     the path beside the line he is on
 //   ai-look.js    the other cars, and following one
+//   ai-care.js    what he does for a person's car and for no other
 //   ai-ways.js    the ways on, each tried a few seconds ahead
 //   ai-pit.js     the pit lane
 //   ai-plan.js    the planner: where on the road he wants to be
@@ -21,7 +22,7 @@
   const F1 = G.F1;
   const U = F1.U;
   const Tracks = F1.Tracks;
-  const { P } = F1.AITune;
+  const { P, DRIVERS } = F1.AITune;
   const { pitRun, HOT_LOAD, loadAt, relS, insideOf, bucket10, nextCornerSign, edgeOf } = F1.AIRoad;
   const { laneTable, forgetLanes, halfOf, outBy, upcomingZone } = F1.AIRoad;
   const { cornerMap, readGrip, gripAt, makeBrain, wetPlan } = F1.AIDriver;
@@ -29,6 +30,7 @@
   const { control } = F1.AIWheel;
   const { ownWay, ownD, ownAt, ways } = F1.AIOwn;
   const { yieldsTo, trails, sense, hazard, follow } = F1.AILook;
+  const { moreGap, backOut } = F1.AICare;
   const { pedalsOf } = F1.AIWays;
   const { canJoinLane, pitW, pitTarget, pitLaneV, pitSoon, pitOpen, pitDrive } = F1.AIPit;
   const { plan } = F1.AIPlan;
@@ -62,7 +64,11 @@
       // how the driver is going today: a new rhythm each lap. Time behind a car is what makes them
       // try something
       b.stuckBehind = b.gapAhead < 30 ? (b.stuckBehind || 0) + dt : Math.max(0, (b.stuckBehind || 0) - dt * 3);
-      if (st.formLap !== car.lap) { st.formLap = car.lap; const g = b.rng() + b.rng() + b.rng() - 1.5; st.form = 1 + g * st.rhythm; }
+      if (st.formLap !== car.lap) {
+        st.formLap = car.lap;
+        const g = b.rng() + b.rng() + b.rng() - 1.5;
+        st.form = 1 + g * st.rhythm * DRIVERS.form;
+      }
       if (b.cutS != null && Tracks.fwd(tr, b.cutS, car.loc.s) < 30) { b.cutS = null; b.thrCutT = 0.5 + b.rng() * 0.5; }
     }
   }
@@ -145,7 +151,8 @@
     const nearBrake = tr.brk[i] || tr.brk[(i + Math.round(60 / tr.ds)) % tr.N];
     // (sitting in a tow on a straight, a driver closes right up to the gearbox)
     // (with no run to try, a driver hangs back a little and saves his tyres)
-    const wait = (b.style && v - blk.speed < 0.5 ? 2.5 * (1 - Math.min(1, b.style.nerve)) : 0) + (b.cautionT > 0 ? 0.08 * v : 0);
+    const wary = (b.cautionT > 0 ? 0.08 : 0) + moreGap(race, blk); // (s)
+    const wait = (b.style && v - blk.speed < 0.5 ? 2.5 * (1 - Math.min(1, b.style.nerve)) : 0) + wary * v;
     // (P.launchT > 0: off the grid the field runs nose to tail for that long, closer gaps by
     // P.launchGap. Off: 0.6 for 8 s gave 22% more ground in the first 10 s with no more lap 1
     // contacts, but over whole 20-car races it cost contacts, retirements and 2 s to the winner,
@@ -153,7 +160,7 @@
     const launchPh = race.time - race.startTime < P.launchT;
     // (setting up the exit: further back through the corner, see plan)
     const exitW = b.exitZ && (nearBrake || Math.abs(tr.line.kap[i]) > 1 / 500) ? P.exitK * v : 0;
-    const want = (b.mode === 'tow' && blk === b.target && !nearBrake ? 1.2 + 0.03 * v : 1.5 + P.gapV * v + wait + exitW + (nearBrake && !P.folT ? P.gapBrk * v : 0)) * (launchPh ? P.launchGap : lap1 ? P.lap1Gap : 1);
+    const want = (b.mode === 'tow' && blk === b.target && !nearBrake ? 1.2 + 0.03 * v : 1.5 + P.gapV * v + wait + exitW + (nearBrake && !P.folT ? P.gapBrk * v : 0)) * (launchPh ? P.launchGap : lap1 ? P.lap1Gap : 1) * DRIVERS.gap;
     const closing = v - blk.speed;
     // (the car ahead braking caps this one to its speed; P.capClose: only while this one is
     // actually closing on it, so a queue does not brake in a cascade, earlier and earlier down
@@ -169,7 +176,7 @@
       if (b.folN % 3 === 1 || b.folO !== blk.id) {
         const trouble = race.time - race.startTime > 8 && blk.speed < 0.8 * b.prof[blk.loc.i] * Math.min(1, b.kNow) && !(blk.ax > 1);
         b.fcNow = race.time;
-        b.folF = follow(tr, b, car, blk, bds, Math.min(1.02, b.kNow), (towing ? 0.8 : 1.5 + wait) * (lap1 ? P.lap1Gap : 1), towing ? 0.02 : P.folT * (lap1 ? P.lap1Gap : 1) + (b.cautionT > 0 ? 0.08 : 0), trouble);
+        b.folF = follow(tr, b, car, blk, bds, Math.min(1.02, b.kNow), (towing ? 0.8 : 1.5 + wait) * (lap1 ? P.lap1Gap : 1), towing ? 0.02 : P.folT * DRIVERS.gap * (lap1 ? P.lap1Gap : 1) + (b.cautionT > 0 ? 0.08 : 0), trouble);
       }
       b.folO = blk.id;
       // slower through the corners by that share; on the way out of them, less throttle (below)
@@ -413,7 +420,7 @@
     // pace learned live (js/race.js THINK): a speed factor per 10 m the look-ahead has found the car can
     // carry, and the one it is trying now
     const paceAt = j => (b.paceF || 1) * (b.paceMem ? b.paceMem[Math.floor(j * tr.ds / 10) % b.paceMem.length] : 1);
-    let vt = b.prof[leadIdx] * b.noise * gripAt(b, tr, leadIdx) * paceAt(leadIdx);
+    let vt = b.prof[leadIdx] * b.noise * gripAt(b, tr, leadIdx) * paceAt(leadIdx) * DRIVERS.pace;
     if (b.style) { const st = b.style, slow = U.clamp((70 - vt) / 40, 0, 1); if (tr.brk[leadIdx] || Math.abs(tr.line.kap[leadIdx]) > 1 / 500) vt *= st.form * (st.slow * slow + st.fast * (1 - slow)); }
     // off-line penalty in corners, and a slower car with a damaged front wing
     const kl = Math.abs(tr.line.kap[leadIdx]);
@@ -457,6 +464,7 @@
     if (b.near) {
       vt = carAhead(race, car, v, leadIdx, vt, lap1);
       vt = whoseCorner(race, car, vt, vtP);
+      vt = backOut(race, car, vt);
     }
     const vtT = vt;
     boxForWing(race, car);

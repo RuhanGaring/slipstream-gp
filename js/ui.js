@@ -393,6 +393,7 @@
     const T_TT = t('tt', 'SOLO', 'TIME TRIAL', 'Hot laps against your own ghost.', flowTo('tt'));
     const T_GEN = t('gen', 'CREATE', 'CIRCUIT GENERATOR', genMaps().length ? `A new layout from any seed. ${genMaps().length} saved.` : 'A brand-new Grand Prix layout from any seed.', () => go2('race', 'gen'));
     const T_SPEC = t('spectate', 'WATCH', 'SPECTATE', 'A full race from every camera, with a TV director.', () => { F1.Game.flow = { kind: 'spectate', team: 0, driver: 0 }; go('mode'); });
+    const T_FILE = t('saved', 'WATCH', 'SAVED RACE', 'Play a race you saved as a file, from every camera.', () => go('saved'));
     // what the record tile adds: the last results, and the next trophy to go for
     const next = T.find(x => !P.trophies[x[0]]), log = P.log.slice(0, 6);
     T_PROFILE.foot = (log.length ? `<div class="t-log">${log.map(r => `<i class="${r.dnf ? 'dnf' : r.pos === 1 ? 'p1' : r.pos <= 3 ? 'pod' : ''}">${r.dnf ? 'DNF' : 'P' + r.pos}</i>`).join('')}</div>` : '') +
@@ -473,7 +474,7 @@
         Object.assign({}, T_WEEKEND, { id: 'weekend-r', text: 'Practice, knockout qualifying, then the race from your grid slot.' }),
         Object.assign({}, T_TT, { id: 'tt-r' }), T_SPEC,
         ...(T_LAST ? [Object.assign({}, T_LAST, { id: 'last-r', map: null })] : T_DAILY ? [Object.assign({}, T_DAILY, { id: 'daily-r', map: null })] : []),
-        T_GEN,
+        T_GEN, T_FILE,
       ], bandTracks],
       ['SEASONS', [
         Object.assign({}, T_CAREER, { id: 'career-s' }),
@@ -1200,6 +1201,9 @@
     return scr;
   };
 
+  // ---------- watching a saved race: js/savedui.js ----------
+  S.saved = () => F1.SavedUI.screen({ h, foot, go });
+
   // ---------- importing a track ----------
   // (the work: js/acimport.js. This screen picks the files and the layout, shows how far it is, and keeps the
   // list of what was brought in. Its look, the same in every theme: css/import.css)
@@ -1222,7 +1226,7 @@
       .then(e => { if (AX.tok !== tok) return; AX.job = null; axTo('done', { made: e.def.id }); }, e => { if (AX.tok === tok) axFail(e); });
   }
   S.acImport = (o = {}) => {
-    const el = h('div', 'wk'), flow = F1.Game.flow, A = F1.ACImport, body = h('div', 'acx stage'), left = h('div', 'acx-l'), right = h('div', 'acx-r'), items = [];
+    const el = h('div', 'wk acx-page'), flow = F1.Game.flow, A = F1.ACImport, body = h('div', 'acx stage'), left = h('div', 'acx-l'), right = h('div', 'acx-r'), items = [];
     if (o.gone) Object.assign(AX, { step: 'pick', msg: o.gone });
     const no = A ? A.blocked() : 'This copy of the game cannot import tracks.';
     const list = A ? A.list().slice().reverse() : [], mb = b => (b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB');
@@ -1234,7 +1238,7 @@
     };
     // the browser's own file window: it opens on a click or a key, not on a gamepad's button
     const pick = folder => {
-      if (navigator.userActivation && !navigator.userActivation.isActive) { axTo('pick', { msg: 'Use the mouse or the Enter key here: the browser does not open its file window for a gamepad.' }); return; }
+      if (navigator.userActivation && !navigator.userActivation.isActive) { axTo('pick', { msg: F1.SavedUI.GAMEPAD_FILES }); return; }
       const i = document.createElement('input'); i.type = 'file';
       if (folder) i.webkitdirectory = true; else i.accept = '.zip,.rar,.7z,application/zip';
       i.addEventListener('change', () => { const F = [...i.files]; if (F.length) axOpen(folder ? F.map(f => ({ path: f.webkitRelativePath || f.name, file: f })) : F[0]); });

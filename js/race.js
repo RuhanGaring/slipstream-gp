@@ -212,7 +212,8 @@
     // (a multiplayer race: the field and this machine's own car in it as the session has them, js/netsim.js)
     const net = cfg.net && F1.NetSim ? F1.NetSim.field(cfg.net, roster) : null;
     const pIdx = net ? roster.indexOf(net.mine) : roster.findIndex(r => r.team === playerTeam && r.di === (cfg.driver || 0));
-    let field = net ? net.list : mode === 'tt' ? [roster[pIdx]] : roster.slice(0, cfg.field || 20);
+    // (a saved race watched again has the cars of its file, in their order: js/savedrace.js)
+    let field = net ? net.list : cfg.cast ? cfg.cast.map(k => roster[k]) : mode === 'tt' ? [roster[pIdx]] : roster.slice(0, cfg.field || 20);
     if (mode !== 'tt' && !field.includes(roster[pIdx])) { field[field.length - 1] = roster[pIdx]; }
 
     const wearK = cfg.wearK || 1, wearRate = (sim ? Math.max(1, 22 / Math.max(3, race.laps)) : 1) * wearK; // (wearK: a room's tyre wear)
