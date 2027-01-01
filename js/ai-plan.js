@@ -274,10 +274,8 @@
       const wl = 0.55 + P.wetEdge * Math.min(1, car.wetness * 1.5);
       lo = Math.max(lo, wl - halfOf(tr, 0, i)); hi = Math.min(hi, halfOf(tr, 1, i) - wl);
     }
-    if (DRIVERS.wall > 0) {
-      lo = Math.max(lo, DRIVERS.wall - halfOf(tr, 0, i));
-      hi = Math.min(hi, halfOf(tr, 1, i) - DRIVERS.wall);
-    }
+    lo += DRIVERS.wall;
+    hi -= DRIVERS.wall;
     const v = Math.max(0, car.u);
     const sinceStart = race.time - race.startTime;
     const br = brakeRoom(tr, car);
