@@ -1586,7 +1586,7 @@
       const afterBuild = () => {
       if (gone()) return;
       if (F1.LearnJob && F1.LearnJob.stopDeep) F1.LearnJob.stopDeep(); // (a deep training would take the race's threads; the best plan so far is kept)
-      const st = (def.gen || def.light || def.imported) && F1.LearnJob ? F1.LearnJob.status(def.id) : null;
+      const st = (def.gen || def.light || def.imported) && F1.LearnJob && !o.saved ? F1.LearnJob.status(def.id) : null;
       if (st && st.state !== 'done' && !(o.net && !o.net.host)) { // (a guest's machine drives no AI)
         const show = s => {
           if (s.id !== def.id) return;
@@ -1607,6 +1607,16 @@
         learn(2);
       } else U.later(build, 60);
     };
+    // (a real circuit whose data could not be fetched, offline before it was ever downloaded:
+    // back to the menu, not a loading screen that never ends)
+    const failed = err => {
+      if (gone()) return;
+      console.warn('circuit could not be loaded', err);
+      launching = false;
+      // (an imported track the browser has cleared; a saved race whose circuit has changed since)
+      const why = { gone: () => UIm.go('acImport', { gone: err.message }), changed: () => UIm.go('saved', { why: err.message }) };
+      Game.quitToMenu(why[err && err.code]);
+    };
     U.later(() => {
       showLoading();
       loadingLine('', 1);
@@ -1620,6 +1630,11 @@
         if (gone()) return;
         const tL = performance.now();
         const tr = Race.getTrack(def.id);
+        const changed = o.saved && F1.SavedRace.misfit(o.saved, tr);
+        if (changed) {
+          failed(changed);
+          return;
+        }
         if (UIm.loadingTrack) UIm.loadingTrack(tr);
         if (!Game.world || Game.world.tr !== tr) loadingLine('BUILDING THE CIRCUIT', 0);
         const built = buildWorldAsync(tr).catch(e => console.warn('stepped build failed, building whole', e));
@@ -1631,15 +1646,7 @@
           loadAt(0.3);
           afterBuild();
         });
-      }), err => {
-        // (a real circuit whose data could not be fetched, offline before it was ever downloaded:
-        // back to the menu, not a loading screen that never ends)
-        if (gone()) return;
-        console.warn('circuit could not be loaded', err);
-        launching = false;
-        Game.quitToMenu();
-        if (err && err.code === 'gone') UIm.go('acImport', { gone: err.message }); // (an imported track the browser has cleared)
-      });
+      }), failed);
     }, 380);
   }
   // Loading leaves some hundreds of megabytes of used-up working data behind, and the browser cleared
@@ -1763,7 +1770,8 @@
     else if (!restartHere(Game.lastLaunch)) launch(Game.lastLaunch);
   };
 
-  Game.quitToMenu = () => {
+  // home: shows the screen it leads to
+  Game.quitToMenu = (home = () => UIm.go('main')) => {
     setBlur(false);
     const net = Game.net; Game.net = null; if (net) net.left();
     if (!net) countDriven();
@@ -1782,7 +1790,7 @@
       // for seconds and it stood behind the menus)
       if (R3ok) R3.wipe();
       document.getElementById('shade').className = 'on';
-      if (net) net.home(); else UIm.go('main');
+      if (net) net.home(); else home();
       Audio.musicStart();
       fade.classList.remove('on');
     }, 380);
